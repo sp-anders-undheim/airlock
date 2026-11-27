@@ -1,6 +1,6 @@
 # Airlock — Open Questions & Pinned Topics
 
-> Status: **Draft v0.3**. Each item gets resolved into the other docs once a decision is made.
+> Status: **Draft v0.4**. Each item gets resolved into the other docs once a decision is made.
 
 ## Decided
 
@@ -38,6 +38,16 @@
 | Q19 | **Further Docker modes** | Host daemon with user-namespace remapping, rootless Docker, Podman. They use the same Docker API, so mostly testing and documentation. | Later |
 | Q20 | **Extra idle conditions** | No keyboard input, no user processes, hard max session age, as configurable parameters. | Later |
 | Q21 | **Network diagnostics toolkit** | An opt-in image with `NET_RAW` (tcpdump, mtr). Requires per-session network isolation first. | Later |
+| Q22 | **Where the theme setting lives** | The SSH menu has themes (Default, Solarized, Nord, Gruvbox, Dracula, Monochrome) with Rich or Muted accents. Is the choice per user and shared with the web UI's theme setting (§3), or per device or connection? The approved web mockups ([user-main](../mockups/web/user-main/APPROVED.md)) already use the **same theme names as SSH**; the web picker lives in *All settings…*, which is not designed yet. Whether web also offers Rich/Muted accents is part of this question. | Open |
+| Q23 | **Web command palette shortcut** | `Ctrl+Shift+Space` (only the Shift combination is intercepted, so `Ctrl+Space` reaches the shell). Does it work on real users' OS and IME setups (some use it to switch input method)? Fallback offered in settings: `Ctrl+Shift+L`. `Ctrl+Shift+B` and `Alt+1/2` were rejected (browser clashes). | Open |
+| Q24 | **SSH prefix in the web terminal** | Should the web terminal also honour the detach prefix (`Ctrl-g q` detaches when the terminal has focus), or does `Ctrl-g` always go to the shell because the web has buttons? Currently: always to the shell. | Open |
+| Q25 | **Landing page after web login** | Always the home screen ([UX §3.2](02-ux-flows.md#32-home-screen)), or straight into the workspace (e.g. when sessions are running, or as a user setting)? | Open |
+| Q26 | **Closing a browser tab** | Closing the tab or window detaches (the session keeps running, per the disconnect policy) **without a warning**. OK, or ask with `beforeunload` while sessions are attached? | Open |
+| Q27 | **SSH key management in the web UI** | Let users add and remove SSH public keys in the web UI (avatar menu or All settings…)? Ties into Q2 option (a). | Open |
+| Q28 | **Max editor groups in v1** | 2 (as mocked up), or 3–4 (e.g. a 2×2 grid)? With a session limit of 3, more than 3 groups is pointless. | Open |
+| Q29 | **Idle toast "Keep alive"** | Means "open the session in a tab" (v1 idle = no terminal attached, Q1), or a separate *Extend by 8h* without attaching? The latter is a new, admin-configurable policy feature. | Open |
+| Q30 | **Quick font size control** | Keep a font size − / + in the avatar menu (handy when screen sharing), or only in All settings…? | Open |
+| Q31 | **Toast reminders and stack cap** | Proposed re-reminders: idle at 5 min left, quota at 98 %. Cap the toast stack (e.g. 3 plus "+N more")? | Open |
 
 ## Later iterations (backlog)
 
@@ -47,4 +57,3 @@
 - Mapping IdP groups to roles
 - Shared directories
 - Multiple storage pools and connections to external storage
-| Q22 | **Where the theme setting lives** | The SSH menu has themes (Default, Solarized, Nord, Gruvbox, Dracula, Monochrome) with Rich or Muted accents. Is the choice per user and shared with the web UI's theme setting (§3), or per device or connection? Do both UIs offer the same theme names? | Open |

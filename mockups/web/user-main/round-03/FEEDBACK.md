@@ -3,8 +3,8 @@
 > Fill in what you like 👍, dislike 👎 and want changed ✏️. Bullet points are fine, and so are rants.
 
 ## Overall
-- Direction for next round:
-- Variants for next round:
+- Direction for next round: none — **approved** (see below)
+- Variants for next round: —
 
 ## Home — home.html
 - 👍
@@ -24,8 +24,9 @@
 - Q5 (still open from round 02: Ctrl+Shift+Space, Ctrl-g in web, landing page, closing a browser tab, SSH keys in web):
 
 ## Approved?
-- [ ] Yes, home.html and workspace.html (with tweaks below)
-- Tweaks:
+- [x] Yes, home.html and workspace.html, including the final in-place edit (commit `23cf003`). Approved in chat on 2026-11-28: *"Perfect, now we can commit"*. See [../APPROVED.md](../APPROVED.md).
+- Tweaks: none new. Carried into APPROVED.md: icons are placeholders (use an icon pack / SVG), "All settings…" incl. theme picker is designed later.
+- Open questions Q1–Q5 were not answered; they are tracked as Q23–Q31 (plus the existing Q22 for the theme) in docs/04-open-questions.md.
 
 ## Note: final in-place edit request (after round 03, applied to workspace.html)
 

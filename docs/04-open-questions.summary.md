@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.3** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.4** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -18,7 +18,22 @@
 | Q8 | How long stopped sessions stick around |
 | Q10 | Which images and roles get opt-in `sudo` |
 | Q18 | Which storage service provides the pool (**PoC blocker**) |
-| Q22 | Is the SSH theme the same setting as the web theme? |
+| Q22 | Is the SSH theme the same setting as the web theme? (Web mockups already borrowed the SSH theme names.) |
+
+## 🌐 Open, from the web mockups (user-main round 03)
+Not blockers, but the implementer will trip over them. Details in [04-open-questions.md](04-open-questions.md).
+
+| # | Question |
+|---|----------|
+| Q23 | Is `Ctrl+Shift+Space` safe on real setups (IME!), fallback `Ctrl+Shift+L`? |
+| Q24 | Does `Ctrl-g q` detach in the browser too, or does `Ctrl-g` always go to the shell? |
+| Q25 | After web login: home screen, or straight into the workspace? |
+| Q26 | Closing a browser tab detaches silently. OK, or nag? |
+| Q27 | Manage SSH public keys in the web UI (ties into Q2)? |
+| Q28 | Max editor groups: 2, or a 2×2 grid for the ambitious? |
+| Q29 | Idle toast *Keep alive*: open the tab, or a new "extend 8h" policy? |
+| Q30 | Font size − / + in the avatar menu for screen sharing, or only in settings? |
+| Q31 | Toast re-reminders (idle 5 min, quota 98 %) and a stack cap? |
 
 ## 📌 Pinned for later
 - SSH login with SSO (Q2), MFA (Q3), network restrictions (Q4), backups (Q11), credentials (Q15)
@@ -27,3 +42,4 @@
 
 ## Things you need to decide / look at
 - **Q18 first.** No storage, no homes, no Airlock. 😬
+- Then skim Q23–Q31 before anyone implements the web workspace.

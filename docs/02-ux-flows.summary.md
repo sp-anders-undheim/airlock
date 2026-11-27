@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.3** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.4** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -40,9 +40,27 @@ flowchart LR
 - **SFTP/SCP** goes to your home directory, no session needed.
 
 ## Web
-- Dashboard with session cards, plus a **New session** button.
-- Tabs and split panes, clipboard, themes and fonts, and later a VS Code-ish editor.
-- Later: drag and drop upload, file browser, snippets, share links.
+The web design is approved too: user-main round 03 ([APPROVED.md](../mockups/web/user-main/APPROVED.md)). 🏆 Two screens, one terminal-obsessed audience.
+
+```mermaid
+flowchart LR
+  login([Web login]) -.->|Q25| home[Home screen]
+  login -.->|Q25| ws[Workspace]
+  home -->|Resume R / Open| ws
+  home -->|New session N| pick[New session picker] --> start[Starting… tab] --> ws
+  ws -->|logo / ⌂ Home| home
+  ws -->|Ctrl+Shift+Space| pal[Command palette]
+```
+- **Header everywhere:** logo · search bar (= command palette, `Ctrl+Shift+Space`) · home storage meter · avatar. That's it.
+- **Avatar menu:** account + navigation. Theme, font and keys live in **All settings…**, which isn't designed yet (own round).
+- **Home screen** = the SSH intro screen wearing a browser: Resume #n, New session…, Your sessions (n/3), home bar, SSH hint.
+- **Workspace:** sidebar with sessions, **session action buttons** (Detach · Restart · Stop │ Split right · Split down, only for a running attached tab), then Home / Images / Help.
+- **One tab = one session attachment.** The tab *is* the header; hover it for details, right-click for actions. No terminal header, no footer.
+- **Splits = VS Code editor groups** (max 2 in v1), each with its own tab strip. Drag a tab to split or move it. Split *moves* the tab, because a session can't be attached twice.
+- **Warnings are toasts** bottom-right (idle, quota), MOTD centre-bottom. The terminal never resizes for them. You're welcome.
+- Also covered: new-session picker (deprecated / end-of-life tags), starting with pull %, pull error, "taken over from SSH".
+- Icons are placeholders — the real thing gets a proper icon pack.
+- Still to come: clipboard, theme/font settings, a VS Code-ish editor; later drag and drop upload, file browser, snippets, share links.
 
 ## Admin UI
 - Users and roles, image catalogue, quotas, session policy, stats.
@@ -55,3 +73,5 @@ flowchart LR
 - Try `Ctrl-g q` with a few real users before it's set in stone. Q6a is decided, but needs testing.
 - Is the SSH theme the same setting as the web theme (Q22)?
 - How long stopped sessions hang around (Q8).
+- Nine fresh web questions, Q23–Q31: palette shortcut, `Ctrl-g` in the browser, landing page, closing a tab silently, SSH keys in the web, max groups, what *Keep alive* means, font size in the avatar menu, toast reminders. See [04-open-questions.md](04-open-questions.md).
+- The mockup's Restart tooltip says *SSH: `Ctrl-g r`*, which doesn't exist. Drop the hint, or add the key on purpose.

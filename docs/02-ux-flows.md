@@ -1,6 +1,6 @@
 # Airlock — UX Flows
 
-> Status: **Draft v0.3**. Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1).
+> Status: **Draft v0.4**. Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03).
 
 SSH and web are **two views of the same backend**. Everything a user can do in the SSH menu, they can also do in the web UI. The web UI adds comfort features on top.
 
@@ -175,32 +175,87 @@ Split panes with the categories on the left:
 
 ## 3. Web experience
 
+The web UI has two user screens: the **home screen** (§3.2) and the **terminal workspace** (§3.3). Their design is approved: see [mockups/web/user-main/APPROVED.md](../mockups/web/user-main/APPROVED.md) (round 03, `home.html` + `workspace.html`), which has the full detail, reference screenshots, the states that were and weren't mocked up, and implementer notes. This section summarises it. All icons in the mockups are placeholders; the implementation uses an icon pack / SVG icons.
+
+**Shared chrome (both screens):**
+
+- **Header (40 px):** logo · centred **search bar** (`Sessions, images, commands…`, opens the command palette) · **home storage meter** (`🏠 Home 1.2 / 5 GiB`, red and bold at ≥ 90 %) · **avatar**. Nothing else; the workspace header shows no session context. On the home screen the logo is followed by *Home*.
+- **Command palette:** drops from the top centre. Opened by the search bar or **`Ctrl+Shift+Space`** (alternative offered in settings: `Ctrl+Shift+L`; see Q23). Only the Shift combination is intercepted, so `Ctrl+Space` still reaches the shell. `↑↓` select, `Enter` run, `Esc` close. Sections: *Sessions* (open or start), *Focused tab · #n* (workspace only: Detach, Restart…, Stop…, Split right/down with…, Move tab to other group, Focus other group) and *Airlock* (New session…, Home or Image catalogue, All settings…, Toggle sidebar, Help & SSH access).
+- **Avatar menu:** account and navigation only: name, role and login type; *All settings…* (theme, font, keys); Image catalogue; Keyboard shortcuts; Help & SSH access; Sign out (sessions keep running).
+- **All settings…:** one page for Appearance (theme, with the same names as SSH §2.7), Terminal (font size, copy on select, paste behaviour), Keys (palette shortcut; the SSH detach prefix, §2.4) and Account (login type, sign out everywhere). **Not designed yet**; it gets its own mockup round. Theme scope is Q22.
+- **MOTD:** a toast at the centre-bottom, dismissable with ✕, shown again only when the message text changes. It never overlaps the warning toasts.
+- Single-letter shortcuts (`R`, `N`) only work when the focus is **not** in a terminal.
+
 ### 3.1 Login
 
-Users sign in on a login page that is backed by the configured auth provider (a static user form in v1, an SSO redirect later).
+Users sign in on a login page that is backed by the configured auth provider (a static user form in v1, an SSO redirect later). Whether the user lands on the home screen or directly in the workspace after login is open (Q25).
 
-### 3.2 Dashboard
+### 3.2 Home screen
+
+One centred column, the web twin of the SSH intro screen (§2.2):
 
 ```
-┌ Airlock ───────────────────────────────────────────── alice ▾ ┐
-│ [+ New session]                         Home: 1.2 / 5 GiB      │
-│                                                                │
-│ Sessions                                                       │
-│ ┌──────────────────────────┐ ┌──────────────────────────┐      │
-│ │ #1 ansible:latest        │ │ #2 db-clients:2.3        │      │
-│ │ ● running · 2h 14m       │ │ ○ stopped · 1d           │      │
-│ │ [Open] [Restart] [Stop]  │ │ [Start] [Remove]         │      │
-│ └──────────────────────────┘ └──────────────────────────┘      │
-│                                                                │
-│ ★ Favourite images:  ansible · k8s-tools · db-clients          │
-└────────────────────────────────────────────────────────────────┘
+┌ Airlock  Home ──── [🔍 Sessions, images, commands… Ctrl+Shift+Space] ── 🏠 1.2/5 GiB ── (A) ┐
+│                                                                                             │
+│              Welcome back, alice                                                            │
+│              2 of 3 sessions · home 1.2 / 5 GiB                                             │
+│                                                                                             │
+│              ┌ ▶ Resume #1 ansible:latest (deploy) ────────────────────── R ┐              │
+│              ┌ ＋ New session…  ★ ansible:latest · ★ k8s-tools:latest ──── N ┐              │
+│                                                                                             │
+│              Your sessions (2/3)                                                            │
+│              ● #1 ansible:latest   deploy        3d 2h        Open ▸                        │
+│              ○ #2 db-clients:2.3                 stopped 1d   Start ▸                       │
+│                                                                                             │
+│              Home ▬▬▬▬▬───────── 1.2 / 5 GiB                                                │
+│              Same sessions over SSH: ssh alice@airlock.example.com                         │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+- **Resume #n** reopens the last used session in the workspace (`R`). **New session…** opens the workspace with the New session picker (`N`). Session rows open a running session or start a stopped one.
+- **Idle warning:** inline on the Resume card, e.g. *stops in 25 min: no terminal attached for 7h 35m (idle-timeout 8h)* (§1.1).
+- **Quota and session limit:** an inline red banner when home is ≥ 90 % full; *New session* is disabled with *Session limit reached (3/3)* when the limit is hit. (Home is not a terminal, so inline banners are fine here; the workspace uses toasts.)
+- **Empty:** *Welcome, alice*, one line explaining session and home, and *New session…* as the main card. No session list.
 
 ### 3.3 Terminal workspace
 
-- **Tabs and split panes** let one user view several sessions side by side. Each pane is still one attachment to one session.
-- **Clipboard integration** for copy and paste between the browser and the terminal.
-- **Theme and font settings**, saved per user.
+```
+┌ Airlock ────────── [🔍 Sessions, images, commands…] ─────────── 🏠 1.2/5 GiB ── (A) ┐
+│ Sessions        ⇤ │ ● #1 ansible:latest deploy ↑ ✕ │ ● #3 k8s-tools:latest ✕ │ ＋  ⋯ ◫ │
+│ ● #1 ansible:latest│ alice@ansible:latest #1 ~ $                                       │
+│ ○ #2 db-clients:2.3│                                                                    │
+│ ● #3 k8s-tools     │                                                                    │
+│ ＋ New session   N │                                                                    │
+│                    │                                                                    │
+│ ● #1 ansible deploy│                                                                    │
+│ ⏏  ↻  ■ │ ◫  ⬓    │                                                                    │
+│ ⌂ Home             │                                          ┌ ! #1 … stops in 25 min ┐│
+│ 📦 Image catalogue │                                          │ Keep alive · Let it stop│
+│ ? Help & SSH access│                                          └─────────────────────────┘│
+└────────────────────┴────────────────────────────────────────────────────────────────────┘
+```
+
+- **Sidebar:** the *Sessions* list (state dot, `#n image:tag`, name, ↑ when a newer image exists), ＋ New session (`N`), the **session actions** block, then ⌂ Home · Image catalogue · Help & SSH access. A collapse button turns it into a 48 px icon rail. No favourites in the sidebar; favourites appear only at the top of the New session picker.
+- **Session actions:** a caption (`● #1 ansible:latest deploy`, or *#3 k8s-tools:latest · right group* with two groups) and icon buttons **Detach · Restart… · Stop… │ Split right · Split down**, with tooltips (label, explanation, SSH equivalent such as `Ctrl-g q`; only keys that exist in §2.4, so no `Ctrl-g r` hint for Restart — the mockup shows one by mistake). Restart shows **↑** when a newer image exists. They act on the **focused group's active tab** and are **shown only when that tab is a running, attached session**. With two groups open, the split buttons are disabled. In the collapsed rail the buttons stack vertically.
+- **Tabs:** **one tab = one attachment to one session** (§1). The tab is the session header: state dot, `#n image:tag`, name, ↑ (newer image), ⇄ SSH (taken over), pull % (starting). ✕ detaches; the session keeps running. Hovering a tab shows a card with state, image and version, update, scratch and limits. Right-click: Detach · Restart… · Stop… · Split right · Split down · Move to other group · Rename…. There is **no** terminal header bar and **no** footer status bar; the terminal fills the full height below the tab strip.
+- **Editor groups (split, VS Code style):** each group has its own tab strip, its own ＋ (new session in this group) and group actions (⋯, ✕ close group). Side by side → two tab strips at the top; stacked → the lower group's strip sits in the middle. The focused group is highlighted; the unfocused one is dimmed and shows its actions on hover only. A 5 px sash resizes. **Max 2 groups in v1** (Q28).
+  - Because a session has only one attachment, *Split right/down* **moves** the tab into a new group (VS Code would duplicate it). If it was the only tab in its group, the new group opens with a session picker.
+  - Closing a group detaches its tabs (sessions keep running). Closing the last tab of a group closes the group.
+- **Drag and drop:** with one group, dragging a tab to an edge half of the terminal splits (*#3 opens in a new group*). With two groups, dropping on the other group moves the tab there, with an insertion marker on its strip; edge zones are off.
+- **New session:** a modal: image list (★ favourites first) → tag list (`latest` preselected with the version it points to; deprecated tags flagged with their end-of-life date; end-of-life tags disabled) → details → optional name. Opened from a group's ＋, the session opens in that group.
+- **Starting:** a card in the new tab with the step list and pull progress; the tab shows the %.
+- **Pull error:** a card with the failing step and a reference, and *Retry · Pick another image · Close tab*.
+- **Taken over from SSH** (§1): a card over the dimmed terminal saying where and when the session was opened (*SSH at 14:02, client, source IP*) and that it keeps running, with **Take it back** · Close tab · Switch to another session. The tab shows ⇄ SSH.
+- **Empty:** one *New session…* button, a note that favourites are in the picker, a palette tip and the SSH hint.
+- **Warnings are floating toasts, bottom-right**, overlaying the terminal so it **never resizes**, and they never take keyboard focus from it. *Idle:* *#1 ansible:latest (deploy) stops in 25 min* with **Keep alive · open #1 in a tab** (v1 idle = no terminal attached, §1.1; Q29) / *Let it stop* / ✕. *Quota:* *Home is 94% full* with a meter, **Manage storage…** / *Remind me at 98%* / ✕. They stack upwards and stay until dismissed or resolved. Re-reminder thresholds and a stack cap are Q31.
+- **Keys:** in the web terminal, `Ctrl-g` currently goes straight to the shell; whether the SSH prefix (§2.4) also works in the browser is Q24. Closing a browser tab detaches without a warning (Q26). `Ctrl+Shift+B` and `Alt+1/2` were rejected because they clash with browsers.
+- **Not designed yet** (later rounds or in the same style during implementation): All settings… incl. theme picker; the Restart dialog with the *newer image* choice and Stop / Remove confirmations (reuse the wording of the SSH dialogs in [mockups/cli/ssh-main-menu/APPROVED.md](../mockups/cli/ssh-main-menu/APPROVED.md)); Rename; the session picker for a new empty group; Image catalogue, Help & SSH access and Keyboard shortcuts pages; connection lost / reconnecting.
+
+Still planned for the workspace:
+
+- **Clipboard integration** for copy and paste between the browser and the terminal (copy on select and paste behaviour in All settings…).
+- **Theme and font settings**, saved per user (in All settings…; a quick font size control in the avatar menu is Q30).
+- **SSH public key management** in the web UI, if Q2 goes that way (Q27).
 - **In-browser editor** (VS Code-like) for editing files in home and scratch. This is the largest web feature, so it may come after the PoC.
 
 ### 3.4 Later iterations
