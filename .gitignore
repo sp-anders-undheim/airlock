@@ -1,0 +1,7 @@
+# Raw test output, not committed (see .github/agents/tester.agent.md)
+work/*/test-logs/
+
+# Mockup prototype leftovers
+__pycache__/
+*.pyc
+.venv/

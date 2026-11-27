@@ -1,0 +1,33 @@
+# PLAN — <NN>-<slug>
+
+> Written before coding. Author: <agent role> · Date: <YYYY-MM-DD>
+
+## Goal
+<!-- One or two sentences. What will exist when this is done? -->
+
+## Context read
+<!-- Design docs (with sections), mockups, previous work items consulted. -->
+- docs/…
+- mockups/…
+- work/…
+
+## Scope
+- [ ] …
+
+## Out of scope
+- …
+
+## Approach / steps
+1. …
+
+## Test strategy
+<!-- Fast unit tests the Implementer runs itself, and what is delegated to the Tester (E2E, heavy suites). -->
+- Unit: …
+- Delegated to Tester: …
+
+## Risks
+- …
+
+## Open questions / decisions needed
+<!-- Link to docs/04-open-questions.md IDs where relevant. Ask the human before coding if any are blocking. -->
+- …
