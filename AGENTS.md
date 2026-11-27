@@ -63,3 +63,11 @@ If you change a full doc, update its `.summary.md` in the same commit.
 - Ask the human when requirements are ambiguous. Don't guess on design decisions.
 - Keep the chat output short. Detail belongs in the work item files.
 - Clean up temporary files, and leave the repository in a working state at the end of every session.
+
+## 7. Role agents
+
+The role files in [.github/agents/](.github/agents/) describe five roles: Web Designer, CLI Designer, Implementer, Tester and Doc Writer. The human may not be able to pick one from a dropdown, so roles are used like this:
+
+- **Adopt the role yourself.** When the human says something like "act as the CLI Designer" or "follow `cli-designer.agent.md`", read that file and follow it for the rest of the session, together with this file. This applies to the Web Designer, CLI Designer, Implementer and Doc Writer, because their work involves back-and-forth with the human.
+- **Delegate only the Tester.** If you can start subagents, hand heavy, slow or E2E test runs to the **Tester** instead of running them in your own context. Give it the work item path, what to test, and what "done" looks like, since it does not see this chat. It writes `TEST-REPORT.md` and returns a short summary. If you can't start subagents, follow `tester.agent.md` yourself and keep noisy output in `work/*/test-logs/`.
+- Don't delegate anything that needs the human's input. Subagents can't easily ask the human questions.
