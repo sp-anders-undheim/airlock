@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · user-main · round 02</title>
+<style>
+body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f4f5f7; color:#1d2430; }
+header { padding:18px 28px 8px; }
+h1 { margin:0; font-size:20px; } header p { margin:4px 0 0; color:#667085; }
+h2.group { margin:26px 28px 0; font-size:17px; border-bottom:2px solid #1d2430; padding-bottom:4px; }
+h2.group span { font-weight:400; color:#667085; font-size:14px; }
+.v { margin:16px 28px 24px; background:#fff; border:1px solid #dfe2e7; border-radius:10px; overflow:hidden; }
+.vh { display:flex; align-items:baseline; gap:14px; padding:12px 16px; border-bottom:1px solid #dfe2e7; flex-wrap:wrap; }
+.vh h3 { margin:0; font-size:16px; } .vh .idea { color:#667085; flex:1; }
+.vh a { color:#2457c5; font-weight:600; text-decoration:none; }
+.states { padding:8px 16px; font-size:12.5px; color:#667085; border-bottom:1px solid #eef0f3; }
+.states a { color:#2457c5; margin-right:10px; text-decoration:none; white-space:nowrap; }
+.frame { position:relative; width:100%; aspect-ratio:1440/900; overflow:hidden; background:#ddd; }
+.frame iframe { position:absolute; top:0; left:0; width:1440px; height:900px; border:0; transform-origin:0 0; }
+.note { margin:0 28px; padding:10px 14px; background:#fff6d6; border:1px solid #f0d58c; border-radius:8px; font-size:13px; }
+kbd { font:12px ui-monospace,monospace; padding:0 4px; border:1px solid #c8ccd3; border-bottom-width:2px; border-radius:3px; background:#fff; }
+</style>
+</head>
+<body>
+<header><h1>Airlock — user main web screen · round 02</h1>
+<p>All five variants use round 01 variant A's design language (dark Nord default, same type, colours and components).
+Hover the yellow <b>Mockup state</b> pill (bottom-right of each variant) to switch states, or use the links below. <kbd>Ctrl+Shift+Space</kbd> opens the command palette inside any variant.</p></header>
+<div class="note">Icons are placeholders (emoji / unicode). The implementation will use an icon pack / SVG icons. Home screens link into <code>workspace-1.html</code> (Resume, Open, New session); any workspace would do. Screenshots are in <code>screenshots/</code>. Feedback goes in <code>FEEDBACK.md</code> (or just tell me in chat).</div>
+
+<h2 class="group">Home / start screen <span>· 3 levels of detail</span></h2>
+
+<div class="v"><div class="vh"><h3>home-simple</h3><span class="idea">One calm column: Resume #N, New session, your sessions, home storage. Mirrors the SSH intro screen almost 1:1 (<kbd>R</kbd> / <kbd>N</kbd>).</span><a href="home-simple.html" target="_blank">open ↗</a></div>
+<div class="states" data-f="home-simple" data-s="normal idle quota empty palette settings"></div>
+<div class="frame"><iframe src="home-simple.html#normal" title="home-simple"></iframe></div></div>
+
+<div class="v"><div class="vh"><h3>home-medium</h3><span class="idea">Round 01 C's launcher in A's clothes: Resume + New session cards, sessions table with actions, then Home storage · Limits · SSH · Messages.</span><a href="home-medium.html" target="_blank">open ↗</a></div>
+<div class="states" data-f="home-medium" data-s="normal idle quota empty palette settings"></div>
+<div class="frame"><iframe src="home-medium.html#normal" title="home-medium"></iframe></div></div>
+
+<div class="v"><div class="vh"><h3>home-complex</h3><span class="idea">Dashboard: detailed session cards (version, scratch, CPU/RAM, idle timer, newer-image notice), catalogue news, activity, home + scratch storage, shared dirs, SSH help.</span><a href="home-complex.html" target="_blank">open ↗</a></div>
+<div class="states" data-f="home-complex" data-s="normal quota empty palette settings"></div>
+<div class="frame"><iframe src="home-complex.html#normal" title="home-complex"></iframe></div></div>
+
+<h2 class="group">Workspace <span>· 2 takes on A + B</span></h2>
+
+<div class="v"><div class="vh"><h3>workspace-1 · Sidebar + tabs + global footer</h3><span class="idea">A's sidebar kept (bigger collapse button). Tabs above the terminal, one footer bar acting on the focused pane, drop zones on the four edges, settings as a dropdown under the avatar.</span><a href="workspace-1.html" target="_blank">open ↗</a></div>
+<div class="states" data-f="workspace-1" data-s="running tab-menu split split-down drop-zone palette settings collapsed new new-deprecated starting pull-error takeover idle quota empty"></div>
+<div class="frame"><iframe src="workspace-1.html#split" title="workspace-1"></iframe></div></div>
+
+<div class="v"><div class="vh"><h3>workspace-2 · Home tab + pane footers</h3><span class="idea">No sidebar: a pinned ⌂ Home tab holds the session list. Each pane has its own footer, drag-to-split uses a dock compass, starting shows as a boot log in the tab, settings is a right-hand drawer, chrome collapses to focus mode.</span><a href="workspace-2.html" target="_blank">open ↗</a></div>
+<div class="states" data-f="workspace-2" data-s="home running tab-menu split split-down drop-zone palette settings focus new new-deprecated starting pull-error takeover idle quota empty"></div>
+<div class="frame"><iframe src="workspace-2.html#split" title="workspace-2"></iframe></div></div>
+
+<script>
+function fit(){ document.querySelectorAll('.frame').forEach(f => f.querySelector('iframe').style.transform = `scale(${f.clientWidth/1440})`); }
+addEventListener('resize', fit); fit();
+document.querySelectorAll('.states').forEach(el => {
+  const f = el.dataset.f, ifr = el.nextElementSibling.querySelector('iframe');
+  el.innerHTML = 'States: ' + el.dataset.s.split(' ').map(s => `<a href="${f}.html#${s}" data-s="${s}">${s}</a>`).join('');
+  el.querySelectorAll('a').forEach(a => a.addEventListener('click', e => { if (e.ctrlKey||e.metaKey) return; e.preventDefault(); ifr.src = `${f}.html#${a.dataset.s}`; }));
+});
+</script>
+</body>
+</html>

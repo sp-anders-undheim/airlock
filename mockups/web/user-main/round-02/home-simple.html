@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · Home · simple</title>
+<style>
+/* ---- themes (names match SSH Options › Appearance); Nord is the mockup default ---- */
+:root, [data-theme="nord"] {
+  --bg:#2e3440; --panel:#3b4252; --panel2:#434c5e; --line:#4c566a; --fg:#e5e9f0; --dim:#9aa3b5;
+  --accent:#88c0d0; --ok:#a3be8c; --warn:#ebcb8b; --err:#bf616a; --term:#242933; --termfg:#d8dee9; --sel:#4c566a;
+}
+[data-theme="default"] { --bg:#1b1f24; --panel:#22272e; --panel2:#2d333b; --line:#3d444d; --fg:#e6edf3; --dim:#8b949e;
+  --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --err:#f85149; --term:#0d1117; --termfg:#e6edf3; --sel:#30363d; }
+[data-theme="dracula"] { --bg:#21222c; --panel:#282a36; --panel2:#343746; --line:#44475a; --fg:#f8f8f2; --dim:#9ea8cf;
+  --accent:#bd93f9; --ok:#50fa7b; --warn:#f1fa8c; --err:#ff5555; --term:#1e1f29; --termfg:#f8f8f2; --sel:#44475a; }
+[data-theme="gruvbox"] { --bg:#1d2021; --panel:#282828; --panel2:#32302f; --line:#504945; --fg:#ebdbb2; --dim:#a89984;
+  --accent:#fabd2f; --ok:#b8bb26; --warn:#fe8019; --err:#fb4934; --term:#1d2021; --termfg:#ebdbb2; --sel:#504945; }
+[data-theme="solarized"] { --bg:#eee8d5; --panel:#fdf6e3; --panel2:#f5efdc; --line:#d6cfb8; --fg:#073642; --dim:#657b83;
+  --accent:#268bd2; --ok:#859900; --warn:#b58900; --err:#dc322f; --term:#002b36; --termfg:#93a1a1; --sel:#e4ddc8; }
+[data-theme="monochrome"] { --bg:#111; --panel:#1a1a1a; --panel2:#222; --line:#444; --fg:#eee; --dim:#999;
+  --accent:#fff; --ok:#eee; --warn:#fff; --err:#fff; --term:#000; --termfg:#ddd; --sel:#333; }
+
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; }
+body { font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg);
+  display:grid; grid-template-rows:40px 1fr; overflow:hidden; }
+.mono, pre, kbd, code { font-family:ui-monospace,"SFMono-Regular","DejaVu Sans Mono",Menlo,Consolas,monospace; }
+kbd { font-size:11px; padding:0 4px; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; color:var(--dim); white-space:nowrap; }
+a { color:var(--accent); }
+button, .btn { font:inherit; color:var(--fg); background:var(--panel2); border:1px solid var(--line); border-radius:4px; padding:3px 9px; cursor:pointer; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+button:hover, .btn:hover { border-color:var(--accent); }
+.primary { background:var(--accent) !important; color:var(--bg) !important; border-color:var(--accent) !important; font-weight:600; }
+.danger { color:var(--err); }
+button:disabled, .btn.off { opacity:.45; cursor:not-allowed; pointer-events:none; }
+.dim { color:var(--dim); } .ok{color:var(--ok);} .warn{color:var(--warn);} .err{color:var(--err);} .acc{color:var(--accent);}
+.grow { flex:1; }
+.tag { font-size:10.5px; padding:0 5px; border-radius:8px; border:1px solid currentColor; white-space:nowrap; }
+
+/* ---- top bar (same as the workspace) ---- */
+header { position:relative; display:flex; align-items:center; gap:14px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+.logo { font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:6px; color:var(--fg); text-decoration:none; }
+.logo svg { width:18px; height:18px; color:var(--accent); }
+.crumb { color:var(--dim); white-space:nowrap; } .crumb b { color:var(--fg); font-weight:600; }
+.cmdbar { position:absolute; left:50%; top:6px; transform:translateX(-50%); width:min(440px,36vw); height:27px; display:flex; align-items:center; gap:8px;
+  background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:0 6px 0 10px; color:var(--dim); cursor:pointer; font-size:12.5px; }
+.cmdbar:hover { border-color:var(--accent); color:var(--fg); }
+.cmdbar span.t { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.store { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--dim); white-space:nowrap; }
+.bar { width:70px; height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; display:inline-block; }
+.bar i { display:block; height:100%; background:var(--ok); }
+.full .bar i, .bar.full i { background:var(--err); } .store.full { color:var(--err); font-weight:600; }
+.bar.warnbar i { background:var(--warn); }
+.user { display:flex; align-items:center; gap:6px; cursor:pointer; padding:3px 6px; border-radius:5px; border:1px solid transparent; white-space:nowrap; }
+.user:hover, .user.open { border-color:var(--line); background:var(--panel2); }
+.avatar { width:24px; height:24px; border-radius:50%; background:var(--accent); color:var(--bg); display:grid; place-items:center; font-weight:700; font-size:11px; }
+
+/* ---- user settings menu ---- */
+.layer-bg { position:fixed; inset:0; z-index:30; }
+.layer-bg.dim-bg { background:rgba(0,0,0,.45); }
+.umenu { position:fixed; right:8px; top:42px; width:300px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 14px 40px rgba(0,0,0,.5); z-index:40; }
+.umenu .who { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; }
+.umenu h4 { margin:10px 14px 6px; font-size:10.5px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); }
+.themes { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:0 14px; }
+.th { display:flex; align-items:center; gap:7px; padding:4px 6px; border:1px solid var(--line); border-radius:5px; cursor:pointer; font-size:12px; }
+.th.on { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.sw { display:flex; } .sw i { width:9px; height:14px; display:block; } .sw i:first-child { border-radius:3px 0 0 3px; } .sw i:last-child { border-radius:0 3px 3px 0; }
+.mrow { display:flex; align-items:center; justify-content:space-between; padding:5px 14px; gap:8px; }
+select { font:inherit; font-size:12px; background:var(--panel2); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:2px 4px; }
+.mlink { display:block; padding:7px 14px; color:var(--fg); text-decoration:none; border-top:1px solid var(--line); }
+.mlink:hover { background:var(--panel2); }
+
+/* ---- command palette (top-centre) ---- */
+.pal { position:fixed; left:50%; top:6px; transform:translateX(-50%); width:min(620px,92vw); background:var(--panel); border:1px solid var(--accent); border-radius:8px; box-shadow:0 20px 50px rgba(0,0,0,.6); overflow:hidden; z-index:41; }
+.pal .in { display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid var(--line); }
+.pal .in input { flex:1; background:none; border:0; outline:0; color:var(--fg); font:inherit; font-size:14px; }
+.pal h5 { margin:8px 12px 2px; font-size:10.5px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); font-weight:600; }
+.pi { display:flex; gap:10px; padding:5px 12px; align-items:center; cursor:pointer; color:var(--fg); text-decoration:none; }
+.pi.sel { background:var(--sel); box-shadow:inset 3px 0 var(--accent); } .pi:hover { background:var(--panel2); }
+.pi .m { font-family:ui-monospace,monospace; } .pi .d { color:var(--dim); font-size:12px; }
+.pal .foot { padding:6px 12px; border-top:1px solid var(--line); font-size:11.5px; color:var(--dim); display:flex; gap:14px; }
+
+/* ---- shared page bits ---- */
+.page { overflow:auto; position:relative; }
+.box { background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+.box > h3 { margin:0; padding:9px 14px; font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; font-weight:600; }
+.box .pad { padding:10px 14px; }
+.banner { display:flex; gap:10px; align-items:center; padding:8px 14px; border:1px solid var(--line); border-radius:7px; font-size:12.5px; }
+.banner.b-warn { background:color-mix(in srgb, var(--warn) 16%, var(--bg)); border-color:color-mix(in srgb, var(--warn) 50%, var(--line)); }
+.banner.b-err { background:color-mix(in srgb, var(--err) 18%, var(--bg)); border-color:color-mix(in srgb, var(--err) 50%, var(--line)); }
+.toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); width:min(560px,90%); z-index:8; display:flex; gap:10px; align-items:flex-start;
+  background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:7px; padding:10px 12px; box-shadow:0 12px 30px rgba(0,0,0,.5); }
+.toast small { display:block; color:var(--dim); margin-top:3px; }
+
+/* ---- home-simple ---- */
+.col { width:min(620px,92%); margin:0 auto; padding:44px 0 110px; display:grid; gap:14px; }
+.hello h1 { margin:0; font-size:22px; font-weight:600; } .hello p { margin:4px 0 0; color:var(--dim); }
+.big { display:flex; align-items:center; gap:14px; padding:14px 16px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); text-decoration:none; }
+.big:hover { border-color:var(--accent); }
+.big.main { border-color:var(--accent); box-shadow:inset 4px 0 var(--accent); }
+.big .ic { font-size:20px; width:28px; text-align:center; color:var(--accent); }
+.big .t { flex:1; min-width:0; } .big .t b { font-size:15px; } .big .t div { color:var(--dim); font-size:12.5px; margin-top:2px; }
+.big.off { opacity:.5; pointer-events:none; }
+.rows a { display:flex; align-items:center; gap:10px; padding:8px 14px; border-top:1px solid var(--line); color:var(--fg); text-decoration:none; }
+.rows a:first-child { border-top:0; } .rows a:hover { background:var(--panel2); }
+.rows .n { font-family:ui-monospace,monospace; color:var(--dim); width:24px; } .rows .i { font-family:ui-monospace,monospace; font-weight:600; }
+.rows .go { color:var(--dim); font-size:12px; }
+.foothint { text-align:center; color:var(--dim); font-size:12px; }
+
+/* ---- mockup state switcher (NOT part of the design) ---- */
+#mock { position:fixed; right:10px; bottom:10px; z-index:60; font:11px system-ui,sans-serif; background:#ffe066; color:#222;
+  border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.4); padding:4px 8px; max-width:240px; }
+#mock .list { display:none; } #mock:hover .list { display:block; }
+#mock a { display:block; color:#222; padding:1px 0; text-decoration:none; } #mock a.cur { font-weight:700; text-decoration:underline; }
+</style>
+</head>
+<body data-theme="nord">
+<header>
+  <a class="logo" href="#normal" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16"/></svg>Airlock</a>
+  <div class="crumb"><b>Home</b></div>
+  <div class="cmdbar" onclick="go('palette')" title="Command palette (Ctrl+Shift+Space)"><span>🔍</span><span class="t">Sessions, images, commands…</span><kbd>Ctrl+Shift+Space</kbd></div>
+  <div class="grow"></div>
+  <div class="store" id="store"></div>
+  <div class="user" id="user" onclick="go(state==='settings'?'normal':'settings')"><div class="avatar">A</div>alice ▾</div>
+</header>
+<div class="page" id="page"></div>
+<div id="layer"></div>
+<div id="mock"><b>Mockup state ▴</b> <span id="mockcur"></span><div class="list" id="mocklist"></div></div>
+<script>
+/* Mockup only. Icons are placeholders (emoji/unicode); the implementation uses an icon pack / SVG icons.
+   Links into the workspace go to workspace-1.html; workspace-2.html would work the same way. */
+const KEY = 'Ctrl+Shift+Space', WS = 'workspace-1.html';
+let state = 'normal', motd = true;
+function go(s){ location.hash = s; }
+window.addEventListener('hashchange', ()=>render(location.hash.slice(1)||'normal'));
+const dot = st => st==='running' ? '<span class="ok">●</span>' : st==='starting' ? '<span class="warn">◐</span>' : '<span class="dim">○</span>';
+const THEMES = [['default','Default',['#0d1117','#58a6ff','#3fb950']],['solarized','Solarized',['#fdf6e3','#268bd2','#859900']],['nord','Nord',['#2e3440','#88c0d0','#a3be8c']],
+  ['gruvbox','Gruvbox',['#282828','#fabd2f','#b8bb26']],['dracula','Dracula',['#282a36','#bd93f9','#50fa7b']],['monochrome','Monochrome',['#000','#fff','#888']]];
+function settings(){
+  const cur = document.body.dataset.theme;
+  return `<div class="layer-bg" onclick="if(event.target===this)go('normal')"><div class="umenu">
+    <div class="who"><div class="avatar" style="width:34px;height:34px;font-size:15px">A</div><div><b>alice</b><br><span class="dim" style="font-size:12px">Alice Berg · user · static login</span></div></div>
+    <h4>Theme <span style="text-transform:none;letter-spacing:0">· same names as SSH</span></h4>
+    <div class="themes">${THEMES.map(t=>`<div class="th ${t[0]===cur?'on':''}" onclick="document.body.dataset.theme='${t[0]}';render('settings')"><span class="sw">${t[2].map(c=>`<i style="background:${c}"></i>`).join('')}</span>${t[1]}</div>`).join('')}</div>
+    <h4>Terminal</h4><div class="mrow"><span>Font size</span><span><button>−</button> <span class="mono">13 px</span> <button>+</button></span></div>
+    <h4>Keys</h4><div class="mrow"><span>Command palette</span><select><option>${KEY}</option><option>Ctrl+Shift+L</option></select></div>
+    <a class="mlink" href="#">⚙ All settings…</a><a class="mlink" href="#">↪ Sign out</a></div></div>`;
+}
+function palette(sessions){
+  const it = (sel,m,d,k,href) => `<a class="pi ${sel?'sel':''}" href="${href||'#'}"><span class="m">${m}</span><span class="grow"></span><span class="d">${d}</span>${k?`<kbd>${k}</kbd>`:''}</a>`;
+  return `<div class="layer-bg dim-bg" onclick="if(event.target===this)go('normal')"><div class="pal"><div class="in"><span class="acc">›</span><input placeholder="Type a session, image or command…"><kbd>Esc</kbd></div>
+    ${sessions.length?`<h5>Sessions</h5>${sessions.map((s,i)=>it(i===0,`${dot(s.st)} #${s.n} ${s.img} <span class="dim">${s.name||''}</span>`, s.st==='running'?'open in workspace':'start & open','', WS+'#running')).join('')}`:''}
+    <h5>Airlock</h5>${it(!sessions.length,'＋ New session…','image › tag › name','N',WS+'#new')}${it(0,'📦 Image catalogue','','')}${it(0,'⚙ Settings · theme, font, keys','','')}${it(0,'? Help & SSH access','','')}
+    <div class="foot"><span>↑↓ select · Enter run · Esc close</span><span class="grow"></span><span>Opened with <kbd>${KEY}</kbd> or the search bar</span></div></div></div>`;
+}
+function storeHdr(q){ const st = document.getElementById('store'); st.className = 'store' + (q>4.5?' full':'');
+  st.innerHTML = `🏠 <span>Home</span><span class="bar"><i style="width:${q/5*100}%"></i></span><span>${q} / 5 GiB${q>4.5?' !':''}</span>`; }
+const motdToast = () => motd ? `<div class="toast"><span style="font-size:16px">📢</span><div class="grow"><b>Maintenance Sat 06:00–08:00</b>
+  <small>Web and SSH are unavailable for ~10 min. Running sessions keep running. — Airlock admins</small></div><button onclick="motd=false;render(state)" title="Dismiss (shown again only when the message changes)">✕</button></div>` : '';
+function common(s, STATES, sessions, quota){
+  storeHdr(quota);
+  document.getElementById('layer').innerHTML = s==='settings' ? settings() : s==='palette' ? palette(sessions) : '';
+  document.getElementById('user').classList.toggle('open', s==='settings');
+  document.getElementById('mockcur').textContent = STATES[s];
+  document.getElementById('mocklist').innerHTML = Object.entries(STATES).map(([k,v]) => `<a href="#${k}" class="${k===s?'cur':''}">${v}</a>`).join('');
+}
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.shiftKey && e.code==='Space') { e.preventDefault(); go(state==='palette'?'normal':'palette'); return; }
+  if (e.target.tagName==='INPUT') { if (e.key==='Escape') go('normal'); return; }
+  if (e.key==='Escape') go('normal');
+  if (e.key==='n' && state!=='quota') location.href = WS+'#new';
+  if (e.key==='r' && state!=='empty') location.href = WS+'#running';
+});
+const STATES = { 'normal':'Normal (2/3 sessions)', 'idle':'Resume session about to idle-stop', 'quota':'Home quota near full + 3/3',
+  'empty':'Empty — no sessions yet', 'palette':'Command palette ('+KEY+')', 'settings':'User settings (avatar menu)' };
+const S = [ {n:1, img:'ansible:latest', name:'deploy', st:'running', l2:'running 2h 14m · detached · last used 12 min ago (web)'},
+            {n:2, img:'db-clients:2.3', name:'', st:'stopped', l2:'stopped 1 day ago · start it to open'} ];
+const S3 = {n:3, img:'k8s-tools:latest', name:'prod-eu', st:'running', l2:'running 20m · attached over SSH'};
+function render(s){
+  if (!STATES[s]) s = 'normal'; state = s;
+  let list = S, quota = 1.2, banner = '', resume = S[0], idle = false;
+  if (s==='quota') { list = [S[0], S[1], S3]; quota = 4.7;
+    banner = `<div class="banner b-err"><span class="err">!</span><span class="grow">Your home is <b>94% full</b> (4.7 / 5 GiB). When it is full, programs can fail to write to <code>~</code>. Move big files to <code>/scratch</code> or ask an admin for more space.</span></div>`; }
+  if (s==='idle') idle = true;
+  if (s==='empty') { list = []; quota = 0.1; }
+  const n = list.length, full = n >= 3;
+  const resumeCard = n ? `<a class="big main" href="${WS}#running"><span class="ic">▶</span><span class="t"><b>Resume #${resume.n} <span class="mono">${resume.img}</span></b> <span class="dim">(${resume.name})</span>
+      <div>${idle ? '<span class="warn">! stops in 25 min: no terminal attached for 7h 35m (idle-timeout 8h)</span>' : resume.l2}</div></span><kbd>R</kbd></a>` : '';
+  const newCard = `<a class="big ${n?'':'main'} ${full?'off':''}" href="${WS}#new"><span class="ic">＋</span><span class="t"><b>New session…</b>
+      <div>${full ? '<span class="err">Session limit reached (3/3). Stop or remove a session first.</span>' : n ? 'Pick an image and tag · ★ ansible:latest · ★ k8s-tools:latest' : 'Pick an approved tooling image, e.g. ★ ansible:latest or ★ k8s-tools:latest'}</div></span><kbd>N</kbd></a>`;
+  const rows = list.map(x => `<a href="${WS}#running">${dot(x.st)}<span class="n">#${x.n}</span><span class="i">${x.img}</span><span class="dim">${x.name}</span><span class="grow"></span><span class="dim" style="font-size:12px">${x.st==='running'?x.l2.split(' · ')[0]:'stopped 1d'}</span><span class="go">${x.st==='running'?'Open ▸':'Start ▸'}</span></a>`).join('');
+  document.getElementById('page').innerHTML = `<div class="col">
+    <div class="hello"><h1>${n?'Welcome back, alice':'Welcome, alice'}</h1><p>${n?`${n} of 3 sessions · home ${quota} / 5 GiB`:'No sessions yet. A session is your own container from an approved image; your home <code>/home/alice</code> is mounted in every one.'}</p></div>
+    ${banner}
+    ${n ? resumeCard + newCard : newCard}
+    ${n ? `<div class="box"><h3>Your sessions (${n}/3)</h3><div class="rows">${rows}</div></div>` : ''}
+    <div class="box"><div class="pad" style="display:flex;align-items:center;gap:10px"><span>🏠 Home</span><span class="bar ${quota>4.5?'full':''}" style="flex:1;width:auto"><i style="width:${quota/5*100}%"></i></span><span class="${quota>4.5?'err':'dim'}">${quota} / 5 GiB</span></div></div>
+    <div class="foothint">Same sessions over SSH: <code>ssh alice@airlock.example.com</code> · <kbd>${KEY}</kbd> commands</div>
+  </div>${motdToast()}`;
+  common(s, STATES, list, quota);
+}
+render(location.hash.slice(1)||'normal');
+</script>
+</body>
+</html>
