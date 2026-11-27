@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · Workspace (round 03)</title>
+<style>
+/* ---- themes (names match SSH Options › Appearance); Nord is the mockup default.
+        The picker itself moved to "All settings…" (designed later); the variables stay so themes keep working. ---- */
+:root, [data-theme="nord"] {
+  --bg:#2e3440; --panel:#3b4252; --panel2:#434c5e; --line:#4c566a; --fg:#e5e9f0; --dim:#9aa3b5;
+  --accent:#88c0d0; --ok:#a3be8c; --warn:#ebcb8b; --err:#bf616a; --term:#242933; --termfg:#d8dee9; --sel:#4c566a;
+}
+[data-theme="default"] { --bg:#1b1f24; --panel:#22272e; --panel2:#2d333b; --line:#3d444d; --fg:#e6edf3; --dim:#8b949e;
+  --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --err:#f85149; --term:#0d1117; --termfg:#e6edf3; --sel:#30363d; }
+
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; }
+body { font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg);
+  display:grid; grid-template-rows:40px 1fr; overflow:hidden; }
+.mono, pre, kbd, code { font-family:ui-monospace,"SFMono-Regular","DejaVu Sans Mono",Menlo,Consolas,monospace; }
+kbd { font-size:11px; padding:0 4px; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; color:var(--dim); white-space:nowrap; }
+button { font:inherit; color:var(--fg); background:var(--panel2); border:1px solid var(--line); border-radius:4px; padding:3px 9px; cursor:pointer; white-space:nowrap; }
+button:hover { border-color:var(--accent); }
+button.primary { background:var(--accent); color:var(--bg); border-color:var(--accent); font-weight:600; }
+button.danger { color:var(--err); }
+button.link { background:none; border-color:transparent; color:var(--dim); }
+button.link:hover { color:var(--fg); border-color:var(--line); }
+button:disabled { opacity:.45; cursor:not-allowed; }
+.dim { color:var(--dim); } .ok{color:var(--ok);} .warn{color:var(--warn);} .err{color:var(--err);} .acc{color:var(--accent);}
+.grow { flex:1; }
+.tag { font-size:10.5px; padding:0 5px; border-radius:8px; border:1px solid currentColor; white-space:nowrap; }
+
+/* ---- top bar ---- */
+header { position:relative; display:flex; align-items:center; gap:14px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+.logo { font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:6px; color:var(--fg); text-decoration:none; }
+.logo svg { width:18px; height:18px; color:var(--accent); }
+.crumb { color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:calc(50vw - 260px); } .crumb b { color:var(--fg); font-weight:600; }
+.cmdbar { position:absolute; left:50%; top:6px; transform:translateX(-50%); width:min(440px,30vw); height:27px; display:flex; align-items:center; gap:8px;
+  background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:0 6px 0 10px; color:var(--dim); cursor:pointer; font-size:12.5px; }
+.cmdbar:hover { border-color:var(--accent); color:var(--fg); }
+.cmdbar span.t { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.store { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--dim); white-space:nowrap; cursor:default; }
+.store .bar { width:70px; height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; }
+.store .bar i { display:block; height:100%; background:var(--ok); }
+.store.full { color:var(--err); font-weight:600; } .store.full .bar i { background:var(--err); }
+.user { display:flex; align-items:center; gap:6px; cursor:pointer; padding:3px 6px; border-radius:5px; border:1px solid transparent; white-space:nowrap; }
+.user:hover, .user.open { border-color:var(--line); background:var(--panel2); }
+.avatar { width:24px; height:24px; border-radius:50%; background:var(--accent); color:var(--bg); display:grid; place-items:center; font-weight:700; font-size:11px; }
+
+/* ---- avatar menu (account + navigation only; settings live in "All settings…") ---- */
+.umenu { position:fixed; right:8px; top:42px; width:290px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 14px 40px rgba(0,0,0,.5); z-index:40; overflow:hidden; }
+.umenu .who { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; }
+.umenu .who .avatar { width:34px; height:34px; font-size:15px; }
+.mlink { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 14px; color:var(--fg); text-decoration:none; border-top:1px solid var(--line); }
+.mlink.first { border-top:0; } .mlink .dim { font-size:11.5px; }
+.mlink:hover { background:var(--panel2); }
+.ph-card { width:min(560px,92vw); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 18px; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+.ph-h { display:flex; align-items:center; gap:10px; } .ph-card ul { margin:0; padding-left:18px; line-height:1.8; }
+
+/* ---- layout ---- */
+.app { display:grid; grid-template-columns:250px 1fr; min-height:0; }
+.app.collapsed { grid-template-columns:48px 1fr; }
+aside { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; padding-bottom:30px; /* mockup only: room for the state pill */ }
+.side-h { display:flex; align-items:center; justify-content:space-between; padding:8px 8px 6px 12px; }
+.side-h h2 { margin:0; font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); }
+.collapse { width:30px; height:30px; display:grid; place-items:center; padding:0; font-size:17px; color:var(--dim); background:var(--panel2); border:1px solid var(--line); border-radius:6px; }
+.collapse:hover { color:var(--fg); }
+.collapsed .side-h { padding:8px 8px 6px; justify-content:center; }
+.newbtn { margin:0 10px 8px; display:flex; justify-content:space-between; align-items:center; }
+.sess { list-style:none; margin:0; padding:0 6px; overflow:auto; }
+.sess li { padding:6px 8px; border-radius:5px; cursor:pointer; margin-bottom:2px; border-left:3px solid transparent; }
+.sess li:hover { background:var(--panel2); }
+.sess li.active { background:var(--sel); border-left-color:var(--accent); }
+.sess .l1 { display:flex; gap:6px; align-items:baseline; }
+.sess .num { color:var(--dim); font-family:ui-monospace,monospace; width:22px; }
+.sess .img { font-family:ui-monospace,monospace; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sess .l2 { font-size:11.5px; color:var(--dim); padding-left:28px; display:flex; gap:6px; flex-wrap:wrap; }
+.side-sec { border-top:1px solid var(--line); padding:8px 12px; }
+.links a { display:block; color:var(--fg); text-decoration:none; padding:3px 0; } .links a:hover { color:var(--accent); }
+.collapsed aside .hide-c { display:none; }
+.collapsed .sess .l2, .collapsed .sess .img, .collapsed .newbtn .lbl { display:none; }
+.collapsed .sess { padding:0 4px; } .collapsed .sess li { padding:6px 2px; text-align:center; }
+.collapsed .newbtn { margin:0 6px 8px; padding:3px; justify-content:center; }
+
+/* ---- main: editor groups (VS Code style), footer ---- */
+main { display:grid; grid-template-rows:1fr 30px; min-width:0; min-height:0; position:relative; }
+.groups { display:grid; min-height:0; min-width:0; background:var(--term); }
+.groups.r { grid-template-columns:1fr 1fr; } .groups.d { grid-template-rows:1fr 1fr; }
+.group { display:grid; grid-template-rows:33px 1fr; min-width:0; min-height:0; position:relative; }
+.groups.r .group + .group { border-left:1px solid var(--line); }
+.groups.d .group + .group { border-top:1px solid var(--line); }
+.sash { position:absolute; z-index:4; }
+.groups.r .group + .group .sash { left:-3px; top:0; bottom:0; width:5px; cursor:col-resize; }
+.groups.d .group + .group .sash { top:-3px; left:0; right:0; height:5px; cursor:row-resize; }
+.sash:hover { background:var(--accent); }
+
+.tabs { display:flex; align-items:stretch; background:var(--panel); border-bottom:1px solid var(--line); padding-left:4px; overflow:hidden; min-width:0; }
+.group.unfocus .tabs { background:color-mix(in srgb, var(--panel) 55%, var(--bg)); }
+.tab { display:flex; align-items:center; gap:7px; padding:0 8px 0 12px; margin-top:4px; border:1px solid transparent; border-bottom:0; border-radius:6px 6px 0 0;
+  color:var(--dim); cursor:pointer; white-space:nowrap; font-family:ui-monospace,monospace; font-size:12.5px; max-width:280px; min-width:0; user-select:none; position:relative; }
+.tab:hover { color:var(--fg); background:var(--panel2); }
+.tab.on { background:var(--term); color:var(--fg); border-color:var(--line); box-shadow:inset 0 2px var(--accent); margin-bottom:-1px; }
+.group.unfocus .tab.on { color:var(--dim); box-shadow:inset 0 2px var(--line); }
+.tab .nm { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.tab .x { font-family:system-ui,sans-serif; font-size:11px; opacity:0; padding:0 2px; } .tab.on .x, .tab:hover .x { opacity:.6; } .tab .x:hover { opacity:1; }
+.tab.drag { opacity:.4; border-style:dashed; border-color:var(--accent); }
+.tab .nb { font-family:system-ui,sans-serif; font-size:10px; font-weight:700; color:var(--accent); border:1px solid currentColor; border-radius:7px; padding:0 4px; line-height:13px; }
+.tab .badge { font-family:system-ui,sans-serif; font-size:10.5px; padding:0 5px; border-radius:8px; background:var(--warn); color:var(--bg); }
+.tab .pct { font-family:system-ui,sans-serif; font-size:10.5px; color:var(--warn); }
+.tab-insert { width:2px; margin:6px 2px 2px; background:var(--accent); border-radius:1px; box-shadow:0 0 6px var(--accent); }
+.tabs .plus { background:none; border:0; color:var(--dim); font-size:16px; padding:0 10px; }
+.tabs .plus:hover { color:var(--fg); }
+.gacts { display:flex; align-items:center; gap:2px; padding:0 6px; }
+.gacts button { background:none; border:1px solid transparent; color:var(--dim); padding:0 5px; height:22px; font-size:13px; }
+.gacts button:hover { color:var(--fg); border-color:var(--line); }
+.group.unfocus .gacts { opacity:0; } .group.unfocus:hover .gacts { opacity:1; }
+
+.pane { position:relative; min-height:0; min-width:0; display:flex; flex-direction:column; }
+.group.unfocus pre.term { opacity:.72; }
+pre.term { margin:0; padding:10px 14px; flex:1; overflow:auto; color:var(--termfg); font-size:13px; line-height:1.45; white-space:pre-wrap; word-break:break-all; }
+.t-hint{color:#6b7385;} .t-p{color:#8fbcbb;} .t-ok{color:#a3be8c;} .t-ch{color:#ebcb8b;} .t-b{font-weight:700;} .t-cur{background:var(--termfg);color:var(--term);} .t-err{color:#bf616a;}
+.overlay { position:absolute; inset:0; background:rgba(0,0,0,.55); display:grid; place-items:center; z-index:5; padding:16px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:18px 20px; max-width:540px; box-shadow:0 10px 30px rgba(0,0,0,.4); }
+.card h3 { margin:0 0 8px; font-size:15px; }
+.card .acts { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+.center { display:grid; place-items:center; padding:30px; overflow:auto; background:var(--bg); flex:1; }
+.empty { text-align:center; max-width:580px; }
+.empty h2 { margin:6px 0; font-size:20px; }
+.steps { list-style:none; padding:0; margin:12px 0; font-family:ui-monospace,monospace; }
+.steps li { display:grid; grid-template-columns:20px 1fr auto; gap:8px; padding:4px 0; align-items:center; }
+.pbar { width:160px; height:7px; background:var(--panel2); border-radius:4px; overflow:hidden; display:inline-block; vertical-align:middle; margin-right:6px; }
+.pbar i { display:block; height:100%; width:53%; background:var(--accent); }
+.errbox { border-left:3px solid var(--err); padding:6px 10px; background:color-mix(in srgb, var(--err) 10%, var(--panel)); margin-top:6px; }
+
+/* footer: acts on the focused group's active tab */
+footer { display:flex; align-items:center; gap:6px; padding:0 8px; background:var(--panel); border-top:1px solid var(--line); font-size:12px; white-space:nowrap; overflow:hidden; }
+footer button { padding:1px 8px; font-size:12px; }
+footer .st { color:var(--dim); overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1; padding-left:8px; border-left:1px solid var(--line); margin-left:4px; }
+footer .st b { color:var(--fg); font-weight:600; }
+footer .r { color:var(--dim); display:flex; gap:10px; align-items:center; }
+footer .grp { color:var(--accent); }
+@media (max-width:1200px){ footer .r .kh { display:none; } }
+
+/* tab hover card (replaces the old terminal header) */
+.hcard { position:fixed; z-index:44; width:370px; background:var(--panel); border:1px solid var(--line); border-radius:7px; box-shadow:0 12px 32px rgba(0,0,0,.5); padding:10px 12px; font-size:12.5px; }
+.hcard .h { font-family:ui-monospace,monospace; font-weight:600; margin-bottom:6px; }
+.hcard dl { display:grid; grid-template-columns:70px 1fr; gap:3px 10px; margin:0; }
+.hcard dt { color:var(--dim); } .hcard dd { margin:0; }
+.hcard .f { border-top:1px solid var(--line); margin-top:8px; padding-top:6px; color:var(--dim); font-size:11.5px; }
+
+/* context menu */
+.ctx { position:fixed; z-index:45; min-width:250px; background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 12px 32px rgba(0,0,0,.5); padding:4px 0; font-size:12.5px; }
+.ctx .h { padding:5px 12px 6px; color:var(--dim); font-family:ui-monospace,monospace; font-size:11.5px; border-bottom:1px solid var(--line); margin-bottom:3px; }
+.ctx .i { display:flex; gap:10px; align-items:center; padding:5px 12px; cursor:pointer; }
+.ctx .i:hover, .ctx .i.sel { background:var(--sel); }
+.ctx .i .ic { width:16px; text-align:center; } .ctx .i .grow { flex:1; } .ctx .i small { color:var(--dim); }
+.ctx .i.danger { color:var(--err); } .ctx .i.off { opacity:.45; }
+.ctx hr { border:0; border-top:1px solid var(--line); margin:3px 0; }
+
+/* drag & drop: VS Code-style drop overlay on the target group */
+.dz { position:absolute; inset:0; z-index:6; pointer-events:none; }
+.dz .z { position:absolute; background:color-mix(in srgb, var(--accent) 18%, transparent); border:2px solid var(--accent); border-radius:4px; display:grid; place-items:center; color:var(--fg); font-weight:600; text-align:center; transition:all .08s; }
+.dz .z small { display:block; font-weight:400; color:var(--dim); font-size:12px; margin-top:3px; }
+.dz .z.r { right:0; top:0; bottom:0; width:50%; } .dz .z.l { left:0; top:0; bottom:0; width:50%; }
+.dz .z.t { left:0; right:0; top:0; height:50%; } .dz .z.b { left:0; right:0; bottom:0; height:50%; }
+.dz .z.c { inset:0; }
+.ghost { position:fixed; z-index:46; padding:4px 10px; background:var(--term); border:1px solid var(--accent); border-radius:6px; font-family:ui-monospace,monospace; font-size:12.5px; box-shadow:0 8px 20px rgba(0,0,0,.5); pointer-events:none; }
+
+/* ---- toasts: overlay the terminal, never resize it ----
+   Zone sits just above the footer. Right column = warning stack (idle, quota).
+   MOTD is centred in the remaining space, so the two never overlap. */
+.tzone { position:absolute; left:12px; right:12px; bottom:42px; z-index:8; display:flex; align-items:flex-end; gap:12px; pointer-events:none; }
+.tzone .mid { flex:1; min-width:0; display:flex; justify-content:center; }
+.tzone .stack { width:370px; flex:none; display:flex; flex-direction:column; gap:8px; }
+.tzone .stack:empty { display:none; }
+.toast, .wtoast { pointer-events:auto; display:flex; gap:10px; align-items:flex-start; background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent);
+  border-radius:7px; padding:10px 12px; box-shadow:0 12px 30px rgba(0,0,0,.5); }
+.toast { width:min(560px,100%); }
+.toast .grow small, .wtoast small { display:block; color:var(--dim); margin-top:3px; }
+.wtoast.w-warn { border-left-color:var(--warn); } .wtoast.w-err { border-left-color:var(--err); }
+.wtoast .ti { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:12px; flex:none; color:var(--bg); }
+.wtoast.w-warn .ti { background:var(--warn); } .wtoast.w-err .ti { background:var(--err); }
+.wtoast .acts { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; } .wtoast .acts button { font-size:12px; padding:2px 8px; }
+.wtoast .x, .toast .x { background:none; border:0; color:var(--dim); padding:0 2px; } .wtoast .x:hover, .toast .x:hover { color:var(--fg); }
+.wtoast .meter { height:4px; background:var(--panel2); border-radius:2px; overflow:hidden; margin-top:6px; } .wtoast .meter i { display:block; height:100%; background:var(--err); }
+
+/* command palette — top-centre */
+.pal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:30; }
+.pal { position:absolute; left:50%; top:6px; transform:translateX(-50%); width:min(620px,92vw); background:var(--panel); border:1px solid var(--accent); border-radius:8px; box-shadow:0 20px 50px rgba(0,0,0,.6); overflow:hidden; }
+.pal .in { display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid var(--line); }
+.pal .in input { flex:1; background:none; border:0; outline:0; color:var(--fg); font:inherit; font-size:14px; }
+.pal h5 { margin:8px 12px 2px; font-size:10.5px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); font-weight:600; }
+.pi { display:flex; gap:10px; padding:5px 12px; align-items:center; cursor:pointer; }
+.pi.sel { background:var(--sel); box-shadow:inset 3px 0 var(--accent); } .pi:hover { background:var(--panel2); }
+.pi .m { font-family:ui-monospace,monospace; } .pi .d { color:var(--dim); font-size:12px; }
+.pal .foot { padding:6px 12px; border-top:1px solid var(--line); font-size:11.5px; color:var(--dim); display:flex; gap:14px; }
+
+/* new session modal */
+.modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.55); display:grid; place-items:center; z-index:20; }
+.modal { width:min(900px,94vw); background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+.modal-h { display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); }
+.modal-h h3 { margin:0; font-size:14px; }
+.crumbs { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--dim); }
+.crumbs b { color:var(--accent); font-weight:600; }
+.picker { display:grid; grid-template-columns:190px 230px 1fr; height:360px; }
+.picker > div { border-right:1px solid var(--line); overflow:auto; }
+.picker > div:last-child { border-right:0; padding:12px 14px; }
+.picker h4 { margin:8px 12px 4px; font-size:10.5px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); }
+.opt { padding:5px 12px; font-family:ui-monospace,monospace; cursor:pointer; display:flex; justify-content:space-between; gap:6px; }
+.opt:hover { background:var(--panel2); }
+.opt.sel { background:var(--sel); box-shadow:inset 3px 0 var(--accent); }
+.opt.off { opacity:.5; cursor:not-allowed; text-decoration:line-through; }
+.opt small { font-family:system-ui,sans-serif; color:var(--dim); white-space:nowrap; }
+.search { margin:8px; width:calc(100% - 16px); background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:4px 8px; font:inherit; }
+.field label { display:block; font-size:11px; color:var(--dim); margin:12px 0 3px; text-transform:uppercase; letter-spacing:.6px; }
+.field input { width:100%; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:5px 8px; font:inherit; font-family:ui-monospace,monospace; }
+.tools { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; } .tools span { font-family:ui-monospace,monospace; font-size:11.5px; padding:0 6px; border-radius:3px; background:var(--panel2); }
+.warnbox { border-left:3px solid var(--warn); padding:6px 10px; background:color-mix(in srgb, var(--warn) 12%, var(--panel)); margin-top:10px; font-size:12.5px; }
+.modal-f { display:flex; gap:8px; justify-content:flex-end; align-items:center; padding:10px 14px; border-top:1px solid var(--line); }
+.modal-f .grow { color:var(--dim); font-size:12px; }
+
+/* ---- mockup state switcher (NOT part of the design). Bottom-left, so it no longer sits where the toasts go. ---- */
+#mock { position:fixed; left:8px; bottom:6px; z-index:60; font:11px system-ui,sans-serif; background:#ffe066; color:#222;
+  border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.4); padding:4px 8px; max-width:234px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#mock:hover { white-space:normal; max-width:260px; }
+#mock .list { display:none; } #mock:hover .list { display:block; }
+#mock a { display:block; color:#222; padding:1px 0; text-decoration:none; } #mock a.cur { font-weight:700; text-decoration:underline; }
+.collapsed ~ #mock { bottom:38px; }
+</style>
+</head>
+<body data-theme="nord">
+<header>
+  <a class="logo" href="home.html" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16"/></svg>Airlock</a>
+  <div class="crumb" id="crumb"></div>
+  <div class="cmdbar" onclick="go('palette')" title="Command palette (Ctrl+Shift+Space)"><span>🔍</span><span class="t">Sessions, images, commands…</span><kbd>Ctrl+Shift+Space</kbd></div>
+  <div class="grow"></div>
+  <div class="store" id="store"></div>
+  <div class="user" id="user" onclick="go(state==='settings'?'running':'settings')"><div class="avatar">A</div>alice ▾</div>
+</header>
+<div class="app" id="app">
+  <aside>
+    <div class="side-h"><h2 class="hide-c" id="sesscount">Sessions</h2>
+      <button class="collapse" id="colbtn" title="Collapse sidebar (also: palette › Toggle sidebar)" onclick="toggleSide()">⇤</button></div>
+    <button class="primary newbtn" id="newbtn" onclick="go('new')"><span>＋ <span class="lbl">New session</span></span><kbd class="lbl" style="color:inherit;border-color:currentColor">N</kbd></button>
+    <ul class="sess" id="sess"></ul>
+    <div class="grow"></div>
+    <!-- Round 03: "Favourites · quick start" removed. Favourites only appear in the New session modal. -->
+    <div class="side-sec hide-c links"><a href="home.html">⌂ Home</a><a href="#">📦 Image catalogue</a><a href="#">? Help &amp; SSH access</a></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="mock"><b>Mockup state ▴</b> <span id="mockcur"></span><div class="list" id="mocklist"></div></div>
+<div id="layer"></div>
+<script>
+/* Mockup only. Icons are placeholders (emoji/unicode); the implementation uses an icon pack / SVG icons. */
+const KEY = 'Ctrl+Shift+Space';
+const STATES = {
+  'running':'Running · MOTD toast', 'tab-hover':'Tab hover card (replaces terminal header)', 'tab-menu':'Tab right-click menu',
+  'split':'Split side by side (2 groups, tab strips on top)', 'split-down':'Split stacked (tab strip in the middle)',
+  'drop-zone':'Dragging a tab → split right', 'drop-move':'Dragging a tab → move to other group',
+  'palette':'Command palette ('+KEY+')', 'settings':'Avatar menu', 'all-settings':'All settings… (placeholder)',
+  'collapsed':'Sidebar collapsed', 'new':'New session modal', 'new-deprecated':'New session · deprecated tag',
+  'starting':'Starting… (pull progress)', 'pull-error':'Pull error', 'takeover':'Taken over from SSH',
+  'idle':'Idle warning toast (+ MOTD)', 'quota':'Quota warning toast + 3/3', 'toasts':'All toasts at once (stacking)', 'empty':'Empty — no sessions yet'
+};
+const S1 = {n:1, img:'ansible:latest', name:'deploy', st:'running', term:'attached here', up:'3d 2h', scr:'0.4', newer:true};
+const S2 = {n:2, img:'db-clients:2.3', name:'', st:'stopped', term:'', up:'stopped 1d'};
+const S2r = {n:2, img:'db-clients:2.3', name:'', st:'running', term:'attached here', up:'5m', scr:'0.0'};
+const S3 = {n:3, img:'k8s-tools:latest', name:'prod-eu', st:'running', term:'attached here', up:'20m', scr:'0.1'};
+let motd = true, collapsed = false, state = 'running';
+const dismissed = {};
+
+function p(n, img, cwd){ return `<span class="t-p">alice@${img} #${n} ${cwd} $</span> `; }
+const hint = (s) => `<span class="t-hint">[airlock] #${s.n} ${s.img}${s.name?` (${s.name})`:''} · attached from web (Firefox) · ${KEY} commands</span>`;
+function termAnsible(){ return `${hint(S1)}
+${p(1,'ansible:latest','~')}cd playbooks/patching
+${p(1,'ansible:latest','~/playbooks/patching')}ansible-playbook -i inventories/prod site.yml --limit dbsrv
+
+<span class="t-b">PLAY [Patch database servers] ***************************************************</span>
+
+TASK [Gathering Facts] *********************************************************
+<span class="t-ok">ok: [dbsrv01.adm.example.com]</span>
+<span class="t-ok">ok: [dbsrv02.adm.example.com]</span>
+
+TASK [dnf : update all packages] ***********************************************
+<span class="t-ch">changed: [dbsrv01.adm.example.com]</span>
+<span class="t-ch">changed: [dbsrv02.adm.example.com]</span>
+
+TASK [reboot : reboot if kernel changed] ***************************************
+<span class="t-ch">changed: [dbsrv01.adm.example.com]</span>
+<span class="t-ok">ok: [dbsrv02.adm.example.com]</span>
+
+<span class="t-b">PLAY RECAP *********************************************************************</span>
+dbsrv01.adm.example.com    : <span class="t-ok">ok=6</span>  <span class="t-ch">changed=3</span>  unreachable=0  failed=0
+dbsrv02.adm.example.com    : <span class="t-ok">ok=6</span>  <span class="t-ch">changed=1</span>  unreachable=0  failed=0
+
+${p(1,'ansible:latest','~/playbooks/patching')}<span class="t-cur"> </span>`; }
+function termK8s(){ return `${hint(S3)}
+${p(3,'k8s-tools:latest','~')}kubectl config use-context prod-eu
+Switched to context "prod-eu".
+${p(3,'k8s-tools:latest','~')}kubectl get pods -n billing
+NAME                          READY   STATUS    RESTARTS   AGE
+billing-api-7f9c6d5b8-2xkqp   1/1     <span class="t-ok">Running</span>   0          3d
+billing-api-7f9c6d5b8-9mrtw   1/1     <span class="t-ok">Running</span>   0          3d
+billing-worker-5d8f7-lq2zn    0/1     <span class="t-err">CrashLoopBackOff</span>   14   41m
+${p(3,'k8s-tools:latest','~')}kubectl logs billing-worker-5d8f7-lq2zn --tail=3
+<span class="t-err">ERROR db: connection refused (pg-billing.adm.example.com:5432)</span>
+${p(3,'k8s-tools:latest','~')}<span class="t-cur"> </span>`; }
+function termLab(){ return `<span class="t-hint">[airlock] #3 ansible:2.15 (lab) · attached from web (Firefox) · ${KEY} commands</span>
+${p(3,'ansible:2.15','~')}ansible --version | head -1
+ansible [core 2.15.12]
+${p(3,'ansible:2.15','~')}molecule test -s legacy
+<span class="t-ok">INFO     Running legacy > create</span>
+<span class="t-ok">INFO     Running legacy > converge</span>
+${p(3,'ansible:2.15','~')}<span class="t-cur"> </span>`; }
+function termQuota(){ return `${hint(S1)}
+${p(1,'ansible:latest','~')}du -sh ~/* | sort -h | tail -4
+120M	/home/alice/playbooks
+310M	/home/alice/.cache
+1.1G	/home/alice/tmp
+3.1G	/home/alice/dumps
+${p(1,'ansible:latest','~')}df -h ~ /scratch
+Filesystem      Size  Used Avail Use% Mounted on
+home-alice      5.0G  4.7G  0.3G  94% /home/alice
+scratch-s1       10G   12M   10G   1% /scratch
+${p(1,'ansible:latest','~')}mv ~/dumps/*.sql.gz /scratch/   <span class="t-hint"># scratch is wiped with the session</span>
+${p(1,'ansible:latest','~')}<span class="t-cur"> </span>`; }
+
+function go(s){ location.hash = s; }
+window.addEventListener('hashchange', ()=>render(location.hash.slice(1)||'running'));
+function toggleSide(){ collapsed = !collapsed; render(state); }
+
+const dot = s => s.st==='running' ? '<span class="ok">●</span>' : s.st==='starting' ? '<span class="warn">◐</span>' : s.st==='failed' ? '<span class="err">✗</span>' : '<span class="dim">○</span>';
+function item(s, active){
+  let tags = '';
+  if (s.newer) tags += '<span class="tag acc" title="A newer ansible:latest (2.17) was published 2 days ago; restart to use it">newer image</span>';
+  if (s.idle) tags += '<span class="tag warn">! 25m left</span>';
+  return `<li class="${active?'active':''}" title="#${s.n} ${s.img}${s.name?' ('+s.name+')':''}"><div class="l1"><span class="num">#${s.n}</span><span class="img">${s.img}</span>${dot(s)}</div>
+    <div class="l2">${[s.name, s.term||s.st, s.up].filter(Boolean).map(x=>`<span>${x}</span>`).join('·')}${tags}</div></li>`;
+}
+/* Tab = the header now. Shows state dot, #n image:tag, name, and compact badges. Full details on hover (see tab-hover state). */
+function tab(s, on, opts){
+  opts = opts||{};
+  const tip = `#${s.n} ${s.img}${s.name?' ('+s.name+')':''} · ${s.st}${s.up?' '+s.up:''}${s.newer?' · newer image available':''}`;
+  return `<div class="tab ${on?'on':''} ${opts.cls||''}" draggable="true" data-n="${s.n}" title="${tip}&#10;Right-click: Detach · Restart · Stop · Split · Move. Drag to split or move.">${dot(s)}<span class="nm">#${s.n} ${s.img}${s.name?` <span class="dim">${s.name}</span>`:''}</span>${s.newer?'<span class="nb" title="Newer image available">↑</span>':''}${opts.extra||''}<span class="x" title="Close tab = detach (session keeps running)">✕</span></div>`;
+}
+/* One editor group = own tab strip + own pane. */
+function group(g){
+  const acts = `<span class="grow"></span><span class="gacts">${g.split?'':`<button title="Split right with… (or drag a tab)">◫</button>`}<button title="More: split down, close group, move group">⋯</button>${g.split?`<button title="Close group (detaches its tabs; sessions keep running)">✕</button>`:''}</span>`;
+  return `<section class="group ${g.split?(g.focus?'focus':'unfocus'):'focus'}" data-g="${g.id}"><div class="sash"></div>
+    <div class="tabs">${g.tabs.join('')}<button class="plus" ${g.plusOff?'disabled':''} title="${g.plusOff?'Session limit reached (3/3)':'New session in this group (N)'}" onclick="go('new')">＋</button>${acts}</div>
+    <div class="pane">${g.body}</div></section>`;
+}
+const term = html => `<pre class="term">${html}</pre>`;
+function footer(s, extra, disabled, grp){
+  const d = disabled ? 'disabled' : '';
+  return `<footer><button ${d} title="Close this terminal; the session keeps running (policy: idle-timeout 8h)">⏏ Detach</button>
+    <button ${d} title="Recreate the container: home kept, scratch wiped${s&&s.newer?'. Offers the newer image.':''}">↻ Restart${s&&s.newer?' <span class="acc">↑</span>':''}</button><button ${d}>■ Stop</button>
+    <button ${d} title="Split the focused group with another session">◫ Split ▾</button>
+    <span class="st">${s?`${dot(s)} <b>#${s.n} ${s.img}</b>${s.name?` (${s.name})`:''} · ${s.st==='running'?'running '+s.up:s.st} · ${s.term||''} · scratch ${s.scr||'0.0'} / 10 GiB${s.newer?' · <span class="acc">↑ newer image: restart to update</span>':''}${extra||''}`:extra||''}</span>
+    <span class="r">${grp?`<span class="grp" title="The footer acts on the focused group's active tab">▣ ${grp}</span>`:''}<span class="kh"><kbd>${KEY}</kbd> commands</span></span></footer>`;
+}
+function steps(fail){
+  return `<ul class="steps">
+    <li><span class="ok">✓</span><span>Checking quota</span><span class="dim">done</span></li>
+    ${fail ? `<li><span class="err">✗</span><span>Pulling airlock/network-tools:1.3</span><span class="err">FAILED</span></li>`
+           : `<li><span class="warn">⠹</span><span>Pulling airlock/ansible:2.15</span><span><span class="pbar"><i></i></span>180 / 340 MB</span></li>`}
+    <li><span class="dim">·</span><span class="dim">Creating scratch volume (10 GiB)</span><span></span></li>
+    <li><span class="dim">·</span><span class="dim">Mounting home /home/alice</span><span></span></li>
+    <li><span class="dim">·</span><span class="dim">Starting container</span><span></span></li></ul>`;
+}
+/* ---- toasts ---- */
+const motdToast = () => motd ? `<div class="toast"><span style="font-size:16px">📢</span><div class="grow"><b>Maintenance Sat 06:00–08:00</b>
+  <small>Web and SSH are unavailable for ~10 min. Running sessions keep running. — Airlock admins</small></div><button class="x" onclick="motd=false;render(state)" title="Dismiss (shown again only when the message changes)">✕</button></div>` : '';
+const idleToast = () => dismissed.idle ? '' : `<div class="wtoast w-warn"><span class="ti">!</span><div class="grow"><b>#1 ansible:latest (deploy) stops in 25 min</b>
+  <small>No terminal attached for 7h 35m (policy: idle-timeout 8h). Attaching resets the timer.</small>
+  <div class="acts"><button class="primary">Keep alive · open #1 in a tab</button><button class="link" onclick="dismissed.idle=1;render(state)">Let it stop</button></div></div>
+  <button class="x" title="Dismiss (reminds again at 5 min)" onclick="dismissed.idle=1;render(state)">✕</button></div>`;
+const quotaToast = () => dismissed.quota ? '' : `<div class="wtoast w-err"><span class="ti">!</span><div class="grow"><b>Home is 94% full · 4.7 / 5 GiB</b>
+  <div class="meter"><i style="width:94%"></i></div>
+  <small>When it's full, programs can fail to write to <code>~</code>. Move big files to <code>/scratch</code> (wiped with the session) or ask an admin for more space.</small>
+  <div class="acts"><button class="primary">Manage storage…</button><button class="link" onclick="dismissed.quota=1;render(state)">Remind me at 98%</button></div></div>
+  <button class="x" title="Dismiss" onclick="dismissed.quota=1;render(state)">✕</button></div>`;
+const toastZone = (mid, stack) => (mid||stack.join('')) ? `<div class="tzone"><div class="mid">${mid||''}</div><div class="stack">${stack.join('')}</div></div>` : '';
+
+function ctxMenu(s, split){
+  return `<div class="ctx" id="ctx"><div class="h">#${s.n} ${s.img}${s.name?' ('+s.name+')':''}</div>
+    <div class="i sel"><span class="ic">⏏</span><span class="grow">Detach</span><small>close tab, keeps running</small></div>
+    <div class="i"><span class="ic">↻</span><span class="grow">Restart…</span><small>home kept, scratch wiped</small></div>
+    <div class="i danger"><span class="ic">■</span><span class="grow">Stop…</span></div><hr>
+    <div class="i" onclick="go('split')"><span class="ic">◫</span><span class="grow">Split right</span><small>new group · or drag the tab</small></div>
+    <div class="i" onclick="go('split-down')"><span class="ic">⬓</span><span class="grow">Split down</span><small>new group</small></div>
+    <div class="i ${split?'':'off'}" title="${split?'':'Only one group open'}"><span class="ic">⇄</span><span class="grow">Move to other group</span></div><hr>
+    <div class="i"><span class="ic">✎</span><span class="grow">Rename…</span></div></div>`;
+}
+function hoverCard(){
+  return `<div class="hcard" id="hcard"><div class="h"><span class="ok">●</span> #1 ansible:latest <span class="dim">(deploy)</span></div>
+    <dl><dt>State</dt><dd><span class="ok">running</span> 3d 2h · attached here (Firefox)</dd>
+    <dt>Image</dt><dd class="mono">airlock/ansible:latest = 2.16</dd>
+    <dt>Update</dt><dd><span class="acc">↑ 2.17 published 2 days ago</span> · Restart to use it</dd>
+    <dt>Scratch</dt><dd>0.4 / 10 GiB · wiped on restart</dd>
+    <dt>Limits</dt><dd>1 CPU · 2 GiB RAM · idle-timeout 8h</dd></dl>
+    <div class="f">Right-click for actions · drag to split or move · ✕ detaches</div></div>`;
+}
+function palette(){
+  const it = (sel,m,d,k) => `<div class="pi ${sel?'sel':''}"><span class="m">${m}</span><span class="grow"></span><span class="d">${d}</span>${k?`<kbd>${k}</kbd>`:''}</div>`;
+  return `<div class="pal-bg" onclick="if(event.target===this)go('running')"><div class="pal"><div class="in"><span class="acc">›</span><input autofocus placeholder="Type a session, image or command…"><kbd>Esc</kbd></div>
+    <h5>Sessions</h5>
+    ${it(1,'<span class="ok">●</span> #1 ansible:latest <span class="dim">deploy</span>','this tab · newer image','')}
+    ${it(0,'<span class="ok">●</span> #3 k8s-tools:latest <span class="dim">prod-eu</span>','tab 2 · running 20m','')}
+    <h5>Focused tab · #1</h5>
+    ${it(0,'⏏ Detach','close the tab, session keeps running','SSH: Ctrl-g q')}
+    ${it(0,'↻ Restart…','recreate: home kept, scratch wiped','SSH: Ctrl-g r')}
+    ${it(0,'■ Stop…','','')}${it(0,'◫ Split right with…','new group','')}${it(0,'⬓ Split down with…','new group','')}${it(0,'⇄ Move tab to other group','','')}${it(0,'⇆ Focus other group','','')}
+    <h5>Airlock</h5>
+    ${it(0,'＋ New session…','image › tag › name','N')}${it(0,'⌂ Home','','')}${it(0,'⚙ All settings…','theme, font, keys','')}${it(0,'⇤ Toggle sidebar','','')}
+    <div class="foot"><span>↑↓ select · Enter run · Esc close</span><span class="grow"></span><span>Opened with <kbd>${KEY}</kbd> or the search bar</span></div></div></div>`;
+}
+/* Round 03: avatar menu = account + navigation. Theme, font and keys moved into "All settings…" (designed later). */
+function settings(){
+  return `<div class="pal-bg" style="background:transparent" onclick="if(event.target===this)go('running')"><div class="umenu">
+    <div class="who"><div class="avatar">A</div><div><b>alice</b><br><span class="dim" style="font-size:12px">Alice Berg · user · static login</span></div></div>
+    <a class="mlink first" href="#all-settings"><span>⚙ All settings…</span><span class="dim">theme, font, keys</span></a>
+    <a class="mlink" href="#"><span>📦 Image catalogue</span></a>
+    <a class="mlink" href="#"><span>⌨ Keyboard shortcuts</span></a>
+    <a class="mlink" href="#"><span>? Help &amp; SSH access</span></a>
+    <a class="mlink" href="#"><span>↪ Sign out</span><span class="dim">sessions keep running</span></a></div></div>`;
+}
+function allSettings(){
+  return `<div class="pal-bg" style="display:grid;place-items:center" onclick="if(event.target===this)go('running')"><div class="ph-card">
+    <div class="ph-h"><b>⚙ All settings</b><span class="tag warn">placeholder · designed in a later round</span><span class="grow"></span><button onclick="go('running')">✕ <kbd>Esc</kbd></button></div>
+    <p class="dim" style="margin:10px 0 12px">This screen gets its own mockup round. Planned content (from round 02 and the SSH Options menu):</p>
+    <ul>
+      <li><b>Appearance</b>: theme (Default, Solarized, Nord, Gruvbox, Dracula, Monochrome; same names as SSH)</li>
+      <li><b>Terminal</b>: font size, copy on select, paste behaviour</li>
+      <li><b>Keys</b>: command palette shortcut (${KEY} / Ctrl+Shift+L), SSH detach prefix Ctrl-g (read only)</li>
+      <li><b>Account</b>: login type, sign-out everywhere</li>
+    </ul></div></div>`;
+}
+function newModal(dep){
+  const imgs = [['★ ansible','sel'],['★ k8s-tools',''],['db-clients',''],['network-tools',''],['python-dev','']];
+  const tags = [['latest','= 2.17 · 2 days ago',dep?'':'sel'],['2.17','',''],['2.16','',''],['2.15','',''],['2.14','! deprecated · EOL 31 Dec',dep?'sel':''],['2.13','✗ end of life','off']];
+  const details = dep ? `<b class="mono">airlock/ansible:2.14</b> <span class="tag warn">! deprecated</span>
+      <p class="dim" style="margin:6px 0">Ansible 2.14 (core), ansible-lint 6, Python 3.11.</p>
+      <div class="warnbox"><b class="warn">! Deprecated.</b> End of life <b>31 Dec 2026</b> (34 days). You can start it until then; after that it can't be used for new sessions. Consider <span class="mono">2.17</span>.</div>
+      <div class="field"><label>Name (optional)</label><input value="legacy-test" placeholder="e.g. lab"></div>`
+    : `<b class="mono">airlock/ansible:latest</b> <span class="dim">= 2.17 · published 2 days ago</span>
+      <p class="dim" style="margin:6px 0">Ansible automation toolbox for patching and config runs.</p>
+      <div class="tools"><span>ansible-core 2.17</span><span>ansible-lint</span><span>python 3.12</span><span>sshpass</span><span>git</span><span>molecule</span></div>
+      <p class="dim" style="margin:6px 0;font-size:12px">Moving tag: a restart can offer a newer version. Pin a number (e.g. 2.16) to stay put.</p>
+      <div class="field"><label>Name (optional)</label><input value="patch-nov" placeholder="e.g. lab"></div>`;
+  return `<div class="modal-bg"><div class="modal"><div class="modal-h"><h3>New session <span class="dim" style="font-weight:400">· session 3 of 3 · opens in the focused group</span></h3>
+    <div class="crumbs"><b>① Image</b>›<b>② Tag</b>›<span>③ Name</span></div><button style="background:none;border:0" onclick="go('running')">✕ <kbd>Esc</kbd></button></div>
+    <div class="picker">
+      <div><input class="search" placeholder="Filter images…  /"><h4>Favourites</h4>${imgs.slice(0,2).map(i=>`<div class="opt ${i[1]}">${i[0]}</div>`).join('')}
+        <h4>All approved images</h4>${imgs.slice(2).map(i=>`<div class="opt">${i[0]}</div>`).join('')}</div>
+      <div><h4>Tags · ansible</h4>${tags.map(t=>`<div class="opt ${t[2]}" title="${t[2]==='off'?'End of life 30 Sep 2026: cannot be used for new sessions':''}">${t[0]} <small class="${t[1].startsWith('!')?'warn':t[1].startsWith('✗')?'err':''}">${t[1]}</small></div>`).join('')}</div>
+      <div>${details}<div class="field"><label>Resources</label><div class="dim">1 CPU · 2 GiB RAM · scratch 10 GiB · home /home/alice</div></div></div>
+    </div>
+    <div class="modal-f"><span class="grow">↑↓ move · ←→ column · Enter start · Esc cancel</span><button onclick="go('running')">Cancel</button><button class="primary" onclick="go('starting')">Start session ⏎</button></div></div></div>`;
+}
+const zone = (z, label, sub) => `<div class="dz"><div class="z ${z}"><div>${label}${sub?`<small>${sub}</small>`:''}</div></div></div>`;
+
+function render(s){
+  if (!STATES[s]) s = 'running';
+  state = s;
+  let list = [S1, S3], active = 1, crumb = '<b>#1 ansible:latest</b> · deploy', quota = 1.2, layer = '', after = null;
+  let layout = '', groups, foot = footer(S1), mid = '', stack = [];
+  const plusOff = () => list.length >= 3;
+  const single = (tabs, body) => [{id:1, tabs, body, focus:true}];
+
+  if (['running','collapsed','palette','settings','all-settings','tab-hover','tab-menu','new','new-deprecated'].includes(s)) {
+    groups = single([tab(S1,true), tab(S3,false)], term(termAnsible()));
+    if (s==='running' || s==='collapsed' || s==='tab-hover') mid = motdToast();
+    if (s==='palette') layer = palette();
+    if (s==='settings') layer = settings();
+    if (s==='all-settings') layer = allSettings();
+    if (s==='tab-hover') { layer = hoverCard(); after = () => place('#hcard', '.tab[data-n="1"]'); }
+    if (s==='tab-menu') { groups = single([tab(S1,false), tab(S3,true)], term(termK8s())); foot = footer(S3); active = 3; crumb = '<b>#3 k8s-tools:latest</b> · prod-eu';
+      layer = ctxMenu(S3, false); after = () => place('#ctx', '.tab[data-n="3"]', 40); }
+    if (s.startsWith('new')) layer = newModal(s==='new-deprecated');
+  }
+  else if (s==='split' || s==='split-down') {
+    layout = s==='split' ? 'r' : 'd';
+    list = [S1, S2r, S3];
+    groups = [ {id:1, split:true, focus:false, tabs:[tab(S1,true), tab(S2r,false)], body:term(termAnsible())},
+               {id:2, split:true, focus:true,  tabs:[tab(S3,true)], body:term(termK8s())} ];
+    foot = footer(S3, '', false, s==='split' ? 'Group 2 of 2 · right' : 'Group 2 of 2 · bottom');
+    active = 3; crumb = '<b>#3 k8s-tools:latest</b> · prod-eu';
+  }
+  else if (s==='drop-zone') {
+    groups = single([tab(S1,true), tab(S3,false,{cls:'drag'})], term(termAnsible()) + zone('r', '◫ Split right', '#3 k8s-tools:latest opens in a new group'));
+    after = () => ghost('.pane', 0.72, 0.28, '#3 k8s-tools:latest');
+  }
+  else if (s==='drop-move') {
+    layout = 'r'; list = [S1, S2r, S3];
+    groups = [ {id:1, split:true, focus:true, tabs:[tab(S1,true), tab(S2r,false,{cls:'drag'})], body:term(termAnsible())},
+               {id:2, split:true, focus:false, tabs:[tab(S3,true), '<span class="tab-insert"></span>'], body:term(termK8s()) + zone('c', '⇄ Move into this group', 'drop on a tab strip to choose the position')} ];
+    foot = footer(S1, '', false, 'Group 1 of 2 · left');
+    after = () => ghost('.group[data-g="2"] .tabs', 0.45, 0.6, '#2 db-clients:2.3');
+  }
+  else if (s==='starting' || s==='pull-error') {
+    const fail = s==='pull-error';
+    const S = fail ? {n:3, img:'network-tools:1.3', name:'', st:'failed', term:'start failed', up:''} : {n:3, img:'ansible:2.15', name:'lab', st:'starting', term:'starting…', up:''};
+    list = [S1, S2, S]; active = 3; crumb = `<b>#3 ${S.img}</b> · ${fail?'failed':'starting'}`;
+    const body = `<div class="center"><div class="card" style="min-width:min(540px,90%)"><h3>${fail?'<span class="err">✗</span> Could not start':'Starting'} #3 ${S.img}${S.name?` <span class="dim">(${S.name})</span>`:''}</h3>
+      ${steps(fail)}
+      ${fail ? `<div class="errbox">Pull failed: registry.example.com timed out after 3 retries.<br>Nothing was created. The registry may be busy; try again in a minute.<br><span class="dim">Reference: err-31be09</span></div>
+        <div class="acts"><button class="primary">↻ Retry <kbd style="color:inherit;border-color:currentColor">R</kbd></button><button onclick="go('new')">Pick another image</button><button onclick="go('running')">Close tab</button></div>`
+      : `<p class="dim">This tab turns into the terminal as soon as the container is up. You can switch tabs meanwhile.</p>
+        <div class="acts"><button onclick="go('running')">Cancel</button></div>`}</div></div>`;
+    groups = single([tab(S1,false), tab(S,true,{extra: fail?'':'<span class="pct">53%</span>'})], body);
+    foot = footer(null, fail ? '<span class="err">✗ #3 network-tools:1.3 · pull failed · err-31be09</span>' : '<span class="warn">◐</span> #3 ansible:2.15 (lab) · starting… pulling 180 / 340 MB', true);
+  }
+  else if (s==='takeover') {
+    const t1 = Object.assign({}, S1, {term:'SSH (10.20.4.17)'});
+    list = [t1, S3];
+    groups = single([tab(t1,true,{extra:'<span class="badge">⇄ SSH</span>'}), tab(S3,false)], term(termAnsible()) + `<div class="overlay"><div class="card"><h3><span class="warn">!</span> Session taken over from SSH</h3>
+      <p>#1 ansible:latest (deploy) was opened over <b>SSH at 14:02</b> (OpenSSH, 10.20.4.17).</p>
+      <p class="dim">Only one terminal can be attached at a time, so this tab was disconnected. The session keeps running.</p>
+      <div class="acts"><button class="primary">Take it back</button><button>Close tab</button><button>Switch to #3</button></div></div></div>`);
+    foot = footer(null, '<span class="warn">⇄</span> <b>#1 ansible:latest</b> (deploy) · running · attached over SSH from 10.20.4.17', true);
+  }
+  else if (s==='idle' || s==='toasts') {
+    const i1 = Object.assign({}, S1, {term:'detached', idle:true, newer:false, up:'3d 2h'});
+    const L = {n:3, img:'ansible:2.15', name:'lab', st:'running', term:'attached here', up:'4m', scr:'0.0'};
+    list = [i1, S2, L]; active = 3; crumb = '<b>#3 ansible:2.15</b> · lab';
+    groups = single([tab(L,true)], term(termLab())); foot = footer(L);
+    mid = motdToast(); stack = [idleToast()];
+    if (s==='toasts') { quota = 4.7; stack.push(quotaToast()); foot = footer(L, ' · <span class="err">home 94%</span> · sessions 3/3 (limit)'); }
+  }
+  else if (s==='quota') {
+    list = [S1, S2, S3]; quota = 4.7;
+    groups = single([tab(S1,true), tab(S3,false)], term(termQuota()));
+    stack = [quotaToast()];
+    foot = footer(S1, ' · <span class="err">home 94%</span> · sessions 3/3 (limit)');
+  }
+  else if (s==='empty') {
+    list = []; active = 0; crumb = 'No sessions'; quota = 0.1;
+    groups = single([], `<div class="center"><div class="empty"><div style="font-size:34px">🛰️</div><h2>Welcome, alice. No sessions yet.</h2>
+      <p class="dim">A session is a personal container built from an approved image. Your home <code>/home/alice</code> is mounted in every session; <code>/scratch</code> belongs to one session and is wiped with it.</p>
+      <p style="margin:18px 0"><button class="primary" onclick="go('new')">＋ New session… <kbd style="color:inherit;border-color:currentColor">N</kbd></button></p>
+      <p class="dim" style="font-size:12px">Your ★ favourite images are at the top of the New session picker.<br>Tip: <kbd>${KEY}</kbd> opens the command palette from anywhere. Prefer SSH? <code style="white-space:nowrap">ssh alice@airlock.example.com</code></p></div></div>`);
+    foot = footer(null, 'No sessions yet · 0/3', true);
+    mid = motdToast();
+  }
+
+  const isCol = collapsed || s==='collapsed';
+  const app = document.getElementById('app'); app.classList.toggle('collapsed', isCol);
+  document.getElementById('colbtn').textContent = isCol ? '⇥' : '⇤';
+  document.getElementById('colbtn').title = isCol ? 'Expand sidebar (also: palette › Toggle sidebar)' : 'Collapse sidebar (also: palette › Toggle sidebar)';
+  document.getElementById('sess').innerHTML = list.map(x => item(x, x.n===active)).join('');
+  document.getElementById('sesscount').textContent = `Sessions ${list.length}/3`;
+  const nb = document.getElementById('newbtn'); nb.disabled = plusOff();
+  nb.title = plusOff() ? 'Session limit reached (3/3). Stop or remove a session first.' : 'New session (N)';
+  groups.forEach(g => g.plusOff = plusOff());
+  document.getElementById('main').innerHTML = `<div class="groups ${layout}" id="groups">${groups.map(group).join('')}</div>${foot}${toastZone(mid, stack)}`;
+  document.getElementById('crumb').innerHTML = crumb;
+  document.getElementById('layer').innerHTML = layer;
+  document.getElementById('user').classList.toggle('open', s==='settings');
+  const st = document.getElementById('store'); st.className = 'store' + (quota>4.5?' full':'');
+  st.title = 'Home /home/alice: ' + quota + ' of 5 GiB used';
+  st.innerHTML = `🏠 <span>Home</span><span class="bar"><i style="width:${quota/5*100}%"></i></span><span>${quota} / 5 GiB${quota>4.5?' !':''}</span>`;
+  document.getElementById('mockcur').textContent = STATES[s];
+  document.getElementById('mocklist').innerHTML = Object.entries(STATES).map(([k,v]) => `<a href="#${k}" class="${k===s?'cur':''}">${v}</a>`).join('');
+  if (after) after();
+  wireTabs();
+}
+/* positioning helpers for the static states */
+function place(sel, anchor, dx){ const el = document.querySelector(sel), a = document.querySelector(anchor); if (!el||!a) return;
+  const r = a.getBoundingClientRect(); el.style.left = (r.left + (dx||0)) + 'px'; el.style.top = (r.bottom + 4) + 'px'; }
+function ghost(anchor, fx, fy, label){ const a = document.querySelector(anchor); if (!a) return; const r = a.getBoundingClientRect();
+  document.getElementById('layer').insertAdjacentHTML('beforeend', `<div class="ghost" style="left:${r.left + r.width*fx}px;top:${r.top + r.height*fy}px">✥ ${label}</div>`); }
+
+/* live drag & drop: one group → edges split; two groups → drop on the other group moves the tab there */
+function wireTabs(){
+  document.querySelectorAll('.tab').forEach(t => {
+    t.oncontextmenu = e => { e.preventDefault(); go('tab-menu'); };
+    t.ondragstart = e => { e.dataTransfer.setData('text/plain', t.dataset.n); const src = t.closest('.group');
+      setTimeout(()=>{ t.classList.add('drag'); armDrop(src); }, 0); };
+    t.ondragend = () => render(state);
+  });
+}
+function armDrop(src){
+  const groups = [...document.querySelectorAll('.group')];
+  groups.forEach(g => {
+    const pane = g.querySelector('.pane');
+    pane.ondragover = e => { e.preventDefault(); pane.querySelectorAll('.dz').forEach(x=>x.remove());
+      let z, label;
+      if (groups.length === 1) { const r = pane.getBoundingClientRect(); const x = (e.clientX-r.left)/r.width, y = (e.clientY-r.top)/r.height;
+        z = x>.66?'r':x<.34?'l':y<.34?'t':y>.66?'b':'c';
+        label = {r:'◫ Split right',l:'◫ Split left',t:'⬓ Split up',b:'⬓ Split down',c:'Keep in this group'}[z]; }
+      else if (g !== src) { z = 'c'; label = '⇄ Move into this group'; }
+      else return;
+      pane.insertAdjacentHTML('beforeend', zone(z, label, z==='c'&&groups.length===1?'':z==='c'?'':'new group')); pane.dataset.z = z; };
+    pane.ondragleave = () => pane.querySelectorAll('.dz').forEach(x=>x.remove());
+    pane.ondrop = e => { e.preventDefault(); const z = pane.dataset.z; go(z==='t'||z==='b' ? 'split-down' : z==='c' ? (groups.length>1?'split':state) : 'split'); };
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.shiftKey && (e.code==='Space')) { e.preventDefault(); go(state==='palette'?'running':'palette'); return; }
+  if (e.target.tagName==='INPUT') { if (e.key==='Escape') go('running'); return; }
+  if (e.key==='Escape' && state!=='running') go('running');
+  if (e.key==='n' && !['quota','palette','toasts'].includes(state)) go('new');
+});
+document.addEventListener('click', e => { if (state==='tab-menu' && !e.target.closest('.ctx')) go('running'); });
+render(location.hash.slice(1)||'running');
+</script>
+</body>
+</html>
