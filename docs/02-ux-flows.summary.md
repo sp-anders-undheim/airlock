@@ -1,13 +1,13 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.2** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.3** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
 stateDiagram-v2
   [*] --> Starting: create
   Starting --> Attached: attach (SSH/web)
-  Attached --> Detached: disconnect / detach key
+  Attached --> Detached: disconnect / Ctrl-g q
   Detached --> Attached: resume (takes over any other attachment)
   Detached --> Stopped: idle policy / user stop
   Stopped --> Starting: restart (recreate)
@@ -18,9 +18,24 @@ stateDiagram-v2
 - **When detached:** admins choose `stop-on-disconnect`, `idle-timeout` or `keep-running`. v1 counts "idle" as no terminal attached for X time.
 
 ## SSH
-- `ssh alice@airlock` opens a **full-screen menu** (arrow keys): sessions, new, resume, restart, stop, remove, images, favourites.
-- **New session:** pick an image, pick a tag (`latest` preselected), and you're in.
-- **Detach key:** back to the menu, with the session still running. It has a default, and you can change it. It must not fight with tmux, screen, telnet, Cisco or k9s (a surprisingly crowded keyboard).
+The CLI design is approved: round 02, variant D1 ([APPROVED.md](../mockups/cli/ssh-main-menu/APPROVED.md)). 🏆
+
+```mermaid
+flowchart LR
+  login([ssh alice@airlock]) --> intro[Intro screen]
+  intro -->|r| shell[Session shell]
+  intro -->|n| pick[Image / tag panes] --> start[Starting…] --> shell
+  intro -->|s| table[Your sessions table]
+  intro -->|o| opts[Options: theme, accents, detach key]
+  intro -->|?| help[Help]
+  shell -->|Ctrl-g q| intro
+```
+- **Intro first, always:** *Resume #N* (last used), New session, Your sessions, Options, Help, Quit.
+- **Your sessions** is the table you already liked. List views (images, Options, Help) use **split panes**.
+- **Inside a session:** just your shell and one hint line. Zen mode.
+- **Detach = `Ctrl-g` then `q`** (a prefix, changeable). `Ctrl-g Ctrl-g` sends `Ctrl-g` through.
+- **Themes:** Default, Solarized, Nord, Gruvbox, Dracula, Monochrome × Rich/Muted accents. `Enter` applies, `R` reverts, no live preview.
+- `Esc` and `q` both mean "back". On the intro, `q` quits.
 - **Shortcuts for power users:** `ssh -t alice@airlock resume 2`, `… new ansible:2.15`, `… ls`
 - **SFTP/SCP** goes to your home directory, no session needed.
 
@@ -37,5 +52,6 @@ stateDiagram-v2
 - Allowed users create `/shared/<name>`, add members (read-write or read-only), and it's mounted in everyone's sessions.
 
 ## Things you need to decide / look at
-- The actual default detach key (Q6a). Good luck: every key combination is already taken.
+- Try `Ctrl-g q` with a few real users before it's set in stone. Q6a is decided, but needs testing.
+- Is the SSH theme the same setting as the web theme (Q22)?
 - How long stopped sessions hang around (Q8).

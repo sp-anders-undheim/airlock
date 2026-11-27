@@ -1,13 +1,14 @@
 # Airlock — Open Questions & Pinned Topics
 
-> Status: **Draft v0.2**. Each item gets resolved into the other docs once a decision is made.
+> Status: **Draft v0.3**. Each item gets resolved into the other docs once a decision is made.
 
 ## Decided
 
 | # | Topic | Decision | Where |
 |---|-------|----------|-------|
 | Q1 | **Disconnect behaviour** | An admin-configurable policy (`stop-on-disconnect` / `idle-timeout` / `keep-running`), so behaviours can be tested in the PoC. v1 idle = "no terminal attached for X time". | [UX §1.1](02-ux-flows.md#11-disconnect-and-idle-policy) |
-| Q6 | **Detach key** | A sensible default that each user can change. Pressing it twice sends it through. No in-session `airlock detach` command. | [UX §2.4](02-ux-flows.md#24-inside-the-session) |
+| Q6 | **Detach key** | A **prefix key followed by `q`**, which each user can change. Prefix twice sends it through, `prefix l` lists sessions, `prefix ?` gives help. No in-session `airlock detach` command. Changed from a single key, which was pressed twice to send it, when the CLI design was approved ([APPROVED.md](../mockups/cli/ssh-main-menu/APPROVED.md)). | [UX §2.4](02-ux-flows.md#24-inside-the-session) |
+| Q6a | **Default detach key** | **`Ctrl-g`**, so `Ctrl-g q` detaches. Alternatives offered: `Ctrl-t`, `Ctrl-\`, `Ctrl-o`. `Ctrl-a`, `Ctrl-b`, `Ctrl-p` and `Ctrl-]` are blocked. `Ctrl-\` was rejected as the default because it needs AltGr on Nordic keyboards. Still to be validated with real users. | [UX §2.4](02-ux-flows.md#24-inside-the-session) |
 | Q7 | **Config file vs admin UI** | The config file wins and locks the setting per key, and objects are marked `managed-by: config`. A UI value is kept as "shadowed" and restored when the key is removed from the config. Hot reload for the config file, env vars for bootstrap only. | [Arch §9](03-architecture.md#9-configuration) |
 | Q12 | **Ping and traceroute** | Work without extra capabilities (unprivileged ICMP, UDP traceroute). No `NET_RAW` or `NET_ADMIN` in v1, and no tcpdump. | [Arch §4.4](03-architecture.md#44-network-capabilities) |
 | Q13 | **Serial access** | Not needed. | — |
@@ -25,7 +26,6 @@
 | Q3 | **MFA** | Not in v1. Later it is delegated to the IdP for web, and SSH depends on Q2. | Pinned |
 | Q4 | **Network egress policy** | Open to the whole admin zone in v1. Later per role or per image restrictions. | Pinned |
 | Q5 | **Long-form/product name** | `Airlock` is the project name. Long form candidates: "Airlock Toolkit Service" (AirLTS). Note that "LTS" usually reads as "Long Term Support". | Open |
-| Q6a | **Default detach key** | Must avoid `Ctrl-a`, `Ctrl-b`, `Ctrl-p`, `Ctrl-]`, `Ctrl-^`, `~.` and the k9s shortcuts. Pick one and test it with real users. | Open |
 | Q7a | **Objects removed from the config file** | Delete them, or keep them and make them UI-managed? | Open |
 | Q8 | **Stopped session retention** | How long a stopped session is kept before auto-removal (e.g. 7 days). | Open |
 | Q9 | **Home expansion requests** | v1: an admin changes the quota. Later: a request and approval flow in the UI. | Open |
@@ -47,3 +47,4 @@
 - Mapping IdP groups to roles
 - Shared directories
 - Multiple storage pools and connections to external storage
+| Q22 | **Where the theme setting lives** | The SSH menu has themes (Default, Solarized, Nord, Gruvbox, Dracula, Monochrome) with Rich or Muted accents. Is the choice per user and shared with the web UI's theme setting (§3), or per device or connection? Do both UIs offer the same theme names? | Open |

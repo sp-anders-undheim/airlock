@@ -1,6 +1,6 @@
 # Airlock — UX Flows
 
-> Status: **Draft v0.2**. Mock-ups are illustrative, not final.
+> Status: **Draft v0.3**. Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1).
 
 SSH and web are **two views of the same backend**. Everything a user can do in the SSH menu, they can also do in the web UI. The web UI adds comfort features on top.
 
@@ -66,25 +66,55 @@ alice@airlock's password:          (or SSH key)
 
 The v1 auth source is static users with an SSH key and/or password. LDAP, OIDC and SAML come later. How SSH works with SSO is pinned in the [open questions](04-open-questions.md).
 
-### 2.2 Main menu (full-screen TUI, arrow keys)
+### 2.2 Intro screen and "Your sessions" (full-screen TUI)
+
+Approved design: [mockups/cli/ssh-main-menu/APPROVED.md](../mockups/cli/ssh-main-menu/APPROVED.md) (round 02, variant D1).
+
+An interactive login always opens the **intro screen** (it is never skipped):
 
 ```
-┌─ Airlock ────────────────────────────────────────── alice ─┐
-│  Message of the day: Maintenance Sat 06:00–08:00           │
-│                                                            │
-│  Your sessions (2/3)                                       │
-│  ▶ #1  ansible:latest      running   detached   2h 14m     │
-│    #2  db-clients:2.3      stopped              1d         │
-│                                                            │
-│  ─────────────────────────────────────────────────────────  │
-│    [N] New session        [Enter] Attach / resume          │
-│    [R] Restart            [S] Stop        [D] Remove       │
-│    [I] Image catalogue    [F] Favourites  [H] Help         │
-│    [Q] Quit                                                │
-│                                                            │
-│  Home: 1.2 / 5 GiB used                                    │
-└────────────────────────────────────────────────────────────┘
+┌─ Airlock ──────────────────────────────────────────── alice ─┐
+│                  ▄▀█ █ █▀█ █   █▀█ █▀▀ █▄▀                   │
+│                  █▀█ █ █▀▄ █▄▄ █▄█ █▄▄ █ █                   │
+│                     Welcome back, alice                      │
+│                                                              │
+│         ▶ Resume #1 ansible:latest                 r         │
+│            deploy · running · last used 2h 14m ago           │
+│           New session                              n         │
+│                                                              │
+│           Your sessions (2/3)                      s         │
+│           Options                                  o         │
+│           Help                                     ?         │
+│           Quit                                     q         │
+│                                                              │
+│       Message of the day: Maintenance Sat 06:00–08:00        │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                Detach: Ctrl-g q │
+└──────────────────────────────────────────────────────────────┘
 ```
+
+- **Resume #N** opens the session the user attached to most recently (SSH or web). It is only shown when the user has sessions. With no sessions, **New session** is the first item.
+- The second line under Resume shows name, state and "last used", or the idle warning ("! stops in 25 min unless you attach").
+- After a detach, the user lands back on the intro with Resume pointing at the session they just left.
+
+**Your sessions** is the management view (a table):
+
+```
+│  Your sessions (2/3)                       policy: idle-timeout 8h │
+│    #   IMAGE              NAME      STATE     TERMINAL   UPTIME    │
+│  ▶ #1  ansible:latest     deploy    ● running detached   2h 14m  newer image
+│    #2  db-clients:2.3     -         ○ stopped -          1d        │
+│  ───────────────────────────────────────────────────────────────── │
+│   [N] New session     [Enter] Attach / resume   [I] Image catalogue│
+│   [R] Restart         [S] Stop                  [D] Remove         │
+│   [F] Favourites      [O] Options               [H] Help           │
+│   [Esc] Back to intro                                              │
+```
+
+- List-style views use **split panes** (list on the left, details on the right): the new-session image and tag picker, the image catalogue, Options and Help.
+- **Navigation keys:** arrows and `j`/`k`, Enter, letter hotkeys.
+  - `Esc` and `q` both go back one level.
+  - On the intro, `q` quits and `Esc` does nothing.
+  - In text fields, only `Esc` leaves.
 
 ### 2.3 New session flow
 
@@ -100,10 +130,12 @@ New session ─▶ Pick image ─▶ Pick tag ─▶ (optional) name ─▶ Star
 ### 2.4 Inside the session
 
 - The prompt shows the context, for example `alice@ansible:latest #1 ~ $`, so users always know they're in Airlock.
-- A **detach key** returns to the menu and leaves the session running. It's only needed over SSH, because the web UI has buttons.
-  - There is a sensible default, and **each user can change it** (menu → Settings, or the web UI settings).
-  - The default must not clash with common tools: `Ctrl-a` (screen, bash start-of-line), `Ctrl-b` (tmux), `Ctrl-p Ctrl-q` (Docker, but `Ctrl-p` is bash history), `Ctrl-]` (telnet), `Ctrl-^` (Cisco break), `~.` (caught by the user's own SSH client) and the k9s shortcuts. The final default is TBD (Q6).
-  - Pressing the detach key twice sends it through to the program in the session.
+- The screen is otherwise **minimal**: one dim hint line on attach (`[airlock] #1 ansible:latest · Ctrl-g q detaches · Ctrl-g ? help`), and no status bar.
+- **Detach is a prefix key followed by `q`.** The default is **`Ctrl-g` then `q`**. It's only needed over SSH, because the web UI has buttons.
+  - `Ctrl-g Ctrl-g` sends `Ctrl-g` to the program, `Ctrl-g l` lists your sessions and `Ctrl-g ?` shows help. After the prefix, a one-line key bar appears until the next key. There is no timeout.
+  - **Each user can change the prefix** (Options › Detach key, or the web UI settings). Offered: `Ctrl-g` (default), `Ctrl-t`, `Ctrl-\`, `Ctrl-o`.
+  - Blocked because they clash with common tools: `Ctrl-a` (screen, bash start-of-line), `Ctrl-b` (tmux), `Ctrl-p` (Docker `Ctrl-p Ctrl-q`, bash history), `Ctrl-]` (telnet). Also avoided: `Ctrl-^` (Cisco break), `~.` (caught by the user's own SSH client) and the k9s shortcuts.
+  - Why `Ctrl-g`: of all Ctrl+letters only `g` (emacs/less "cancel") and `t` (rarely used "transpose") are free, and both sit on the same key on Nordic and US layouts. `Ctrl-\` needs AltGr on Nordic keyboards.
 - `exit` in the shell ends the attachment. What happens to the session then follows the disconnect policy (§1.1).
 
 ### 2.5 Non-interactive shortcuts (power users)
@@ -124,6 +156,20 @@ These skip the menu. The exact syntax is TBD.
 - **SFTP/SCP to Airlock** lands in the user's **home volume**. No running session is needed.
 - *Proposal:* expose the scratch of running sessions as `/sessions/<id>/scratch` over SFTP, so large files can be moved without filling up home.
 - Pulling from Git or internal artifact repositories happens from inside the session as usual.
+
+### 2.7 Options (SSH)
+
+Split panes with the categories on the left:
+
+| Category | Contents |
+|----------|----------|
+| Appearance | **Theme:** Default, Solarized, Nord, Gruvbox, Dracula, Monochrome. **Accents:** Rich (coloured frame, bars, selection) or Muted (colour only on keys and states). Moving the cursor does **not** preview; `Enter` applies and saves the highlighted value; `R` reverts to what was active when Options was opened. Default: Default + Rich. |
+| Detach key | The prefix (§2.4), with blocked keys listed and explained. |
+| Limits & policy | Read only: session limit, idle policy, home quota, scratch size. |
+| About | Server, user and source address. |
+
+- Colour degrades gracefully: 256 colours → 8/16 colours → `NO_COLOR`/Monochrome (bold, dim and reverse only). Meaning never depends on colour alone.
+- Whether the theme is per user and shared with the web UI is open (Q22).
 
 ---
 
