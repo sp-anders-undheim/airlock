@@ -26,3 +26,10 @@
 ## Approved?
 - [ ] Yes, home.html and workspace.html (with tweaks below)
 - Tweaks:
+
+## Note: final in-place edit request (after round 03, applied to workspace.html)
+
+> - In the top header where the text "#1 ansible:latest · deploy" is, remove the text to the right of "Airlock"
+> - Instead of having the buttons at the footer to detach, restart, stop and split, put simple icon buttons where we removed the "Favoritte" section over the "Home" . (Buttons only visible if session is active) Removing the footer will simplify the layout a bit.
+
+Applied in place, see the "Final edit" section in [README.md](README.md).

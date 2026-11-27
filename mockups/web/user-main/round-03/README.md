@@ -33,6 +33,27 @@ Small fixes found during the self-check:
 - Below 1200 px the footer drops the *Ctrl+Shift+Space commands* hint, so the status text has room.
 - Session #1 uptime is now **3d 2h** (it was 2h 14m, which didn't fit with "newer image published 2 days ago"). Home shows the same.
 
+## Final edit (after review, same round)
+
+The human asked for one last in-place tweak to `workspace.html` (request recorded in [FEEDBACK.md](FEEDBACK.md)). It **supersedes** the footer rows in the table above.
+
+| Request | Change |
+|---|---|
+| Remove the text right of "Airlock" in the header (e.g. *#1 ansible:latest · deploy*) | The header context text is gone in every state. The header is now: logo · search bar · home meter · avatar. `home.html` is unchanged: its header only says *Home*, not session context. |
+| Move Detach / Restart / Stop / Split from the footer to icon buttons where the favourites used to be (above *Home*), visible only while the session is active | **The footer is removed**, and the terminal area fills the full height. A compact **session actions** block sits in the sidebar above the Home / Image catalogue / Help links: a one-line caption (`● #1 ansible:latest deploy`) and five icon buttons, **⏏ Detach · ↻ Restart… · ■ Stop… │ ◫ Split right · ⬓ Split down**. Each has a tooltip with the label, a short explanation and the SSH equivalent where there is one (`Ctrl-g q`, `Ctrl-g r`). Restart shows a small **↑** when a newer image exists. |
+
+Decisions:
+
+- **What the buttons target:** the **focused group's active tab**, same as the old footer. With two groups the caption says which one (*#3 k8s-tools:latest · right group*); otherwise it shows the session name.
+- **When they show:** only when that tab is a **running, attached** session. They're hidden in `empty`, `starting`, `pull-error` and `takeover`. They stay visible in `idle`, `quota` and `toasts`, because the focused tab is running there.
+- **Split as two buttons** (right, down) rather than a ▾ menu: one click, no popup. With two groups open (the v1 maximum) both are **disabled**, with a tooltip saying to close a group first or drag the tab to the other group.
+- **Collapsed sidebar:** the caption hides and the buttons **stack vertically** in the 48 px rail, with a thin divider before the split buttons (`#collapsed`, `workspace-collapsed-1024.png`).
+- **Footer-only info:** the focused-group label (*▣ Group 2 of 2 · right*) moved into the caption. Uptime, where attached, scratch and the newer-image hint were already in the **tab hover card**, so they were dropped. *Ctrl+Shift+Space commands* is still in the search bar and in the terminal hint line.
+- **Toasts** now sit 14 px above the bottom edge of the terminal area. Before, they sat above the footer. MOTD centre-bottom and the warning stack on the right still don't overlap at 1024 px.
+- The mockup-only rule that moved the yellow state pill up when the sidebar was collapsed is gone, because there is no footer button row for it to avoid any more.
+
+Re-shot: every `workspace-*.png` at 1440×900, the 1024×768 set plus a new `workspace-collapsed-1024.png`, and `index.png`. No JavaScript errors.
+
 ## Variants
 
 | Variant | Idea | States |

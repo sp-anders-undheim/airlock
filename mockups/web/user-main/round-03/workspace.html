@@ -34,7 +34,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 header { position:relative; display:flex; align-items:center; gap:14px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
 .logo { font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:6px; color:var(--fg); text-decoration:none; }
 .logo svg { width:18px; height:18px; color:var(--accent); }
-.crumb { color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:calc(50vw - 260px); } .crumb b { color:var(--fg); font-weight:600; }
 .cmdbar { position:absolute; left:50%; top:6px; transform:translateX(-50%); width:min(440px,30vw); height:27px; display:flex; align-items:center; gap:8px;
   background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:0 6px 0 10px; color:var(--dim); cursor:pointer; font-size:12.5px; }
 .cmdbar:hover { border-color:var(--accent); color:var(--fg); }
@@ -81,9 +80,22 @@ aside { background:var(--panel); border-right:1px solid var(--line); display:fle
 .collapsed .sess .l2, .collapsed .sess .img, .collapsed .newbtn .lbl { display:none; }
 .collapsed .sess { padding:0 4px; } .collapsed .sess li { padding:6px 2px; text-align:center; }
 .collapsed .newbtn { margin:0 6px 8px; padding:3px; justify-content:center; }
+/* Final edit: session actions live in the sidebar (footer removed). Act on the focused group's active tab; only shown while it is running. */
+.sacts { padding:7px 10px 9px; }
+.sacts .cap { font-size:11px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:6px; }
+.sacts .cap b { color:var(--fg); font-weight:600; font-family:ui-monospace,monospace; }
+.sacts .row { display:flex; gap:4px; align-items:center; }
+.sacts .row .sep { width:1px; align-self:stretch; background:var(--line); margin:3px 3px; }
+.sacts .row button { flex:1; height:28px; padding:0; font-size:14px; display:grid; place-items:center; position:relative; color:var(--dim); }
+.sacts .row button:hover:not(:disabled) { color:var(--fg); }
+.sacts .row button.danger { color:var(--err); font-size:11px; }
+.sacts .row button .up { position:absolute; top:0; right:3px; font-size:10px; font-weight:700; color:var(--accent); }
+.collapsed .sacts { padding:6px 6px 8px; } .collapsed .sacts .cap { display:none; }
+.collapsed .sacts .row { flex-direction:column; gap:3px; } .collapsed .sacts .row button { flex:none; width:34px; height:30px; }
+.collapsed .sacts .row .sep { width:auto; height:1px; align-self:stretch; margin:2px 4px; }
 
-/* ---- main: editor groups (VS Code style), footer ---- */
-main { display:grid; grid-template-rows:1fr 30px; min-width:0; min-height:0; position:relative; }
+/* ---- main: editor groups (VS Code style). Final edit: footer removed, groups fill the height ---- */
+main { display:grid; grid-template-rows:1fr; min-width:0; min-height:0; position:relative; }
 .groups { display:grid; min-height:0; min-width:0; background:var(--term); }
 .groups.r { grid-template-columns:1fr 1fr; } .groups.d { grid-template-rows:1fr 1fr; }
 .group { display:grid; grid-template-rows:33px 1fr; min-width:0; min-height:0; position:relative; }
@@ -132,15 +144,6 @@ pre.term { margin:0; padding:10px 14px; flex:1; overflow:auto; color:var(--termf
 .pbar i { display:block; height:100%; width:53%; background:var(--accent); }
 .errbox { border-left:3px solid var(--err); padding:6px 10px; background:color-mix(in srgb, var(--err) 10%, var(--panel)); margin-top:6px; }
 
-/* footer: acts on the focused group's active tab */
-footer { display:flex; align-items:center; gap:6px; padding:0 8px; background:var(--panel); border-top:1px solid var(--line); font-size:12px; white-space:nowrap; overflow:hidden; }
-footer button { padding:1px 8px; font-size:12px; }
-footer .st { color:var(--dim); overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1; padding-left:8px; border-left:1px solid var(--line); margin-left:4px; }
-footer .st b { color:var(--fg); font-weight:600; }
-footer .r { color:var(--dim); display:flex; gap:10px; align-items:center; }
-footer .grp { color:var(--accent); }
-@media (max-width:1200px){ footer .r .kh { display:none; } }
-
 /* tab hover card (replaces the old terminal header) */
 .hcard { position:fixed; z-index:44; width:370px; background:var(--panel); border:1px solid var(--line); border-radius:7px; box-shadow:0 12px 32px rgba(0,0,0,.5); padding:10px 12px; font-size:12.5px; }
 .hcard .h { font-family:ui-monospace,monospace; font-weight:600; margin-bottom:6px; }
@@ -167,9 +170,9 @@ footer .grp { color:var(--accent); }
 .ghost { position:fixed; z-index:46; padding:4px 10px; background:var(--term); border:1px solid var(--accent); border-radius:6px; font-family:ui-monospace,monospace; font-size:12.5px; box-shadow:0 8px 20px rgba(0,0,0,.5); pointer-events:none; }
 
 /* ---- toasts: overlay the terminal, never resize it ----
-   Zone sits just above the footer. Right column = warning stack (idle, quota).
+   Zone sits at the bottom of the terminal area (no footer since the final edit). Right column = warning stack (idle, quota).
    MOTD is centred in the remaining space, so the two never overlap. */
-.tzone { position:absolute; left:12px; right:12px; bottom:42px; z-index:8; display:flex; align-items:flex-end; gap:12px; pointer-events:none; }
+.tzone { position:absolute; left:12px; right:12px; bottom:14px; z-index:8; display:flex; align-items:flex-end; gap:12px; pointer-events:none; }
 .tzone .mid { flex:1; min-width:0; display:flex; justify-content:center; }
 .tzone .stack { width:370px; flex:none; display:flex; flex-direction:column; gap:8px; }
 .tzone .stack:empty { display:none; }
@@ -225,13 +228,11 @@ footer .grp { color:var(--accent); }
 #mock:hover { white-space:normal; max-width:260px; }
 #mock .list { display:none; } #mock:hover .list { display:block; }
 #mock a { display:block; color:#222; padding:1px 0; text-decoration:none; } #mock a.cur { font-weight:700; text-decoration:underline; }
-.collapsed ~ #mock { bottom:38px; }
 </style>
 </head>
 <body data-theme="nord">
 <header>
   <a class="logo" href="home.html" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16"/></svg>Airlock</a>
-  <div class="crumb" id="crumb"></div>
   <div class="cmdbar" onclick="go('palette')" title="Command palette (Ctrl+Shift+Space)"><span>🔍</span><span class="t">Sessions, images, commands…</span><kbd>Ctrl+Shift+Space</kbd></div>
   <div class="grow"></div>
   <div class="store" id="store"></div>
@@ -244,7 +245,8 @@ footer .grp { color:var(--accent); }
     <button class="primary newbtn" id="newbtn" onclick="go('new')"><span>＋ <span class="lbl">New session</span></span><kbd class="lbl" style="color:inherit;border-color:currentColor">N</kbd></button>
     <ul class="sess" id="sess"></ul>
     <div class="grow"></div>
-    <!-- Round 03: "Favourites · quick start" removed. Favourites only appear in the New session modal. -->
+    <!-- Round 03: "Favourites · quick start" removed. Final edit: session action buttons sit here instead (footer removed). -->
+    <div class="side-sec sacts" id="sacts"></div>
     <div class="side-sec hide-c links"><a href="home.html">⌂ Home</a><a href="#">📦 Image catalogue</a><a href="#">? Help &amp; SSH access</a></div>
   </aside>
   <main id="main"></main>
@@ -352,13 +354,17 @@ function group(g){
     <div class="pane">${g.body}</div></section>`;
 }
 const term = html => `<pre class="term">${html}</pre>`;
-function footer(s, extra, disabled, grp){
-  const d = disabled ? 'disabled' : '';
-  return `<footer><button ${d} title="Close this terminal; the session keeps running (policy: idle-timeout 8h)">⏏ Detach</button>
-    <button ${d} title="Recreate the container: home kept, scratch wiped${s&&s.newer?'. Offers the newer image.':''}">↻ Restart${s&&s.newer?' <span class="acc">↑</span>':''}</button><button ${d}>■ Stop</button>
-    <button ${d} title="Split the focused group with another session">◫ Split ▾</button>
-    <span class="st">${s?`${dot(s)} <b>#${s.n} ${s.img}</b>${s.name?` (${s.name})`:''} · ${s.st==='running'?'running '+s.up:s.st} · ${s.term||''} · scratch ${s.scr||'0.0'} / 10 GiB${s.newer?' · <span class="acc">↑ newer image: restart to update</span>':''}${extra||''}`:extra||''}</span>
-    <span class="r">${grp?`<span class="grp" title="The footer acts on the focused group's active tab">▣ ${grp}</span>`:''}<span class="kh"><kbd>${KEY}</kbd> commands</span></span></footer>`;
+/* Final edit: replaces the footer. Icon buttons act on the focused group's active tab; hidden unless that tab is a running session. */
+function sideActs(a){
+  if (!a) return '';
+  const s = a.s, full = a.groups >= 2;
+  const sp = full ? 'disabled title="Max 2 groups in v1: close a group first (or drag the tab to the other group)"' : '';
+  return `<div class="cap" title="Buttons act on the focused group's active tab">${dot(s)} <b>#${s.n} ${s.img}</b>${a.grp?` · ${a.grp}`:(s.name?` ${s.name}`:'')}</div>
+    <div class="row"><button title="Detach: close the tab, session keeps running&#10;(SSH: Ctrl-g q)">⏏</button>
+    <button title="Restart…: recreate the container, home kept, scratch wiped${s.newer?'&#10;↑ Offers the newer image (2.17)':''}&#10;(SSH: Ctrl-g r)">↻${s.newer?'<span class="up">↑</span>':''}</button>
+    <button class="danger" title="Stop…">■</button><span class="sep"></span>
+    <button ${sp||'title="Split right with… (or drag a tab to the right edge)"'}>◫</button>
+    <button ${sp||'title="Split down with… (or drag a tab to the bottom edge)"'}>⬓</button></div>`;
 }
 function steps(fail){
   return `<ul class="steps">
@@ -464,8 +470,8 @@ const zone = (z, label, sub) => `<div class="dz"><div class="z ${z}"><div>${labe
 function render(s){
   if (!STATES[s]) s = 'running';
   state = s;
-  let list = [S1, S3], active = 1, crumb = '<b>#1 ansible:latest</b> · deploy', quota = 1.2, layer = '', after = null;
-  let layout = '', groups, foot = footer(S1), mid = '', stack = [];
+  let list = [S1, S3], active = 1, quota = 1.2, layer = '', after = null;
+  let layout = '', groups, acts = {s:S1}, mid = '', stack = [];
   const plusOff = () => list.length >= 3;
   const single = (tabs, body) => [{id:1, tabs, body, focus:true}];
 
@@ -476,7 +482,7 @@ function render(s){
     if (s==='settings') layer = settings();
     if (s==='all-settings') layer = allSettings();
     if (s==='tab-hover') { layer = hoverCard(); after = () => place('#hcard', '.tab[data-n="1"]'); }
-    if (s==='tab-menu') { groups = single([tab(S1,false), tab(S3,true)], term(termK8s())); foot = footer(S3); active = 3; crumb = '<b>#3 k8s-tools:latest</b> · prod-eu';
+    if (s==='tab-menu') { groups = single([tab(S1,false), tab(S3,true)], term(termK8s())); acts = {s:S3}; active = 3;
       layer = ctxMenu(S3, false); after = () => place('#ctx', '.tab[data-n="3"]', 40); }
     if (s.startsWith('new')) layer = newModal(s==='new-deprecated');
   }
@@ -485,8 +491,8 @@ function render(s){
     list = [S1, S2r, S3];
     groups = [ {id:1, split:true, focus:false, tabs:[tab(S1,true), tab(S2r,false)], body:term(termAnsible())},
                {id:2, split:true, focus:true,  tabs:[tab(S3,true)], body:term(termK8s())} ];
-    foot = footer(S3, '', false, s==='split' ? 'Group 2 of 2 · right' : 'Group 2 of 2 · bottom');
-    active = 3; crumb = '<b>#3 k8s-tools:latest</b> · prod-eu';
+    acts = {s:S3, groups:2, grp: s==='split' ? 'right group' : 'bottom group'};
+    active = 3;
   }
   else if (s==='drop-zone') {
     groups = single([tab(S1,true), tab(S3,false,{cls:'drag'})], term(termAnsible()) + zone('r', '◫ Split right', '#3 k8s-tools:latest opens in a new group'));
@@ -496,13 +502,13 @@ function render(s){
     layout = 'r'; list = [S1, S2r, S3];
     groups = [ {id:1, split:true, focus:true, tabs:[tab(S1,true), tab(S2r,false,{cls:'drag'})], body:term(termAnsible())},
                {id:2, split:true, focus:false, tabs:[tab(S3,true), '<span class="tab-insert"></span>'], body:term(termK8s()) + zone('c', '⇄ Move into this group', 'drop on a tab strip to choose the position')} ];
-    foot = footer(S1, '', false, 'Group 1 of 2 · left');
+    acts = {s:S1, groups:2, grp:'left group'};
     after = () => ghost('.group[data-g="2"] .tabs', 0.45, 0.6, '#2 db-clients:2.3');
   }
   else if (s==='starting' || s==='pull-error') {
     const fail = s==='pull-error';
     const S = fail ? {n:3, img:'network-tools:1.3', name:'', st:'failed', term:'start failed', up:''} : {n:3, img:'ansible:2.15', name:'lab', st:'starting', term:'starting…', up:''};
-    list = [S1, S2, S]; active = 3; crumb = `<b>#3 ${S.img}</b> · ${fail?'failed':'starting'}`;
+    list = [S1, S2, S]; active = 3;
     const body = `<div class="center"><div class="card" style="min-width:min(540px,90%)"><h3>${fail?'<span class="err">✗</span> Could not start':'Starting'} #3 ${S.img}${S.name?` <span class="dim">(${S.name})</span>`:''}</h3>
       ${steps(fail)}
       ${fail ? `<div class="errbox">Pull failed: registry.example.com timed out after 3 retries.<br>Nothing was created. The registry may be busy; try again in a minute.<br><span class="dim">Reference: err-31be09</span></div>
@@ -510,7 +516,7 @@ function render(s){
       : `<p class="dim">This tab turns into the terminal as soon as the container is up. You can switch tabs meanwhile.</p>
         <div class="acts"><button onclick="go('running')">Cancel</button></div>`}</div></div>`;
     groups = single([tab(S1,false), tab(S,true,{extra: fail?'':'<span class="pct">53%</span>'})], body);
-    foot = footer(null, fail ? '<span class="err">✗ #3 network-tools:1.3 · pull failed · err-31be09</span>' : '<span class="warn">◐</span> #3 ansible:2.15 (lab) · starting… pulling 180 / 340 MB', true);
+    acts = null; /* not running yet → no session buttons */
   }
   else if (s==='takeover') {
     const t1 = Object.assign({}, S1, {term:'SSH (10.20.4.17)'});
@@ -519,29 +525,28 @@ function render(s){
       <p>#1 ansible:latest (deploy) was opened over <b>SSH at 14:02</b> (OpenSSH, 10.20.4.17).</p>
       <p class="dim">Only one terminal can be attached at a time, so this tab was disconnected. The session keeps running.</p>
       <div class="acts"><button class="primary">Take it back</button><button>Close tab</button><button>Switch to #3</button></div></div></div>`);
-    foot = footer(null, '<span class="warn">⇄</span> <b>#1 ansible:latest</b> (deploy) · running · attached over SSH from 10.20.4.17', true);
+    acts = null; /* taken over: this tab isn't attached → no session buttons */
   }
   else if (s==='idle' || s==='toasts') {
     const i1 = Object.assign({}, S1, {term:'detached', idle:true, newer:false, up:'3d 2h'});
     const L = {n:3, img:'ansible:2.15', name:'lab', st:'running', term:'attached here', up:'4m', scr:'0.0'};
-    list = [i1, S2, L]; active = 3; crumb = '<b>#3 ansible:2.15</b> · lab';
-    groups = single([tab(L,true)], term(termLab())); foot = footer(L);
+    list = [i1, S2, L]; active = 3;
+    groups = single([tab(L,true)], term(termLab())); acts = {s:L};
     mid = motdToast(); stack = [idleToast()];
-    if (s==='toasts') { quota = 4.7; stack.push(quotaToast()); foot = footer(L, ' · <span class="err">home 94%</span> · sessions 3/3 (limit)'); }
+    if (s==='toasts') { quota = 4.7; stack.push(quotaToast()); }
   }
   else if (s==='quota') {
     list = [S1, S2, S3]; quota = 4.7;
     groups = single([tab(S1,true), tab(S3,false)], term(termQuota()));
     stack = [quotaToast()];
-    foot = footer(S1, ' · <span class="err">home 94%</span> · sessions 3/3 (limit)');
   }
   else if (s==='empty') {
-    list = []; active = 0; crumb = 'No sessions'; quota = 0.1;
+    list = []; active = 0; quota = 0.1;
     groups = single([], `<div class="center"><div class="empty"><div style="font-size:34px">🛰️</div><h2>Welcome, alice. No sessions yet.</h2>
       <p class="dim">A session is a personal container built from an approved image. Your home <code>/home/alice</code> is mounted in every session; <code>/scratch</code> belongs to one session and is wiped with it.</p>
       <p style="margin:18px 0"><button class="primary" onclick="go('new')">＋ New session… <kbd style="color:inherit;border-color:currentColor">N</kbd></button></p>
       <p class="dim" style="font-size:12px">Your ★ favourite images are at the top of the New session picker.<br>Tip: <kbd>${KEY}</kbd> opens the command palette from anywhere. Prefer SSH? <code style="white-space:nowrap">ssh alice@airlock.example.com</code></p></div></div>`);
-    foot = footer(null, 'No sessions yet · 0/3', true);
+    acts = null;
     mid = motdToast();
   }
 
@@ -554,8 +559,8 @@ function render(s){
   const nb = document.getElementById('newbtn'); nb.disabled = plusOff();
   nb.title = plusOff() ? 'Session limit reached (3/3). Stop or remove a session first.' : 'New session (N)';
   groups.forEach(g => g.plusOff = plusOff());
-  document.getElementById('main').innerHTML = `<div class="groups ${layout}" id="groups">${groups.map(group).join('')}</div>${foot}${toastZone(mid, stack)}`;
-  document.getElementById('crumb').innerHTML = crumb;
+  document.getElementById('main').innerHTML = `<div class="groups ${layout}" id="groups">${groups.map(group).join('')}</div>${toastZone(mid, stack)}`;
+  const sa = document.getElementById('sacts'); sa.innerHTML = sideActs(acts); sa.style.display = acts ? '' : 'none';
   document.getElementById('layer').innerHTML = layer;
   document.getElementById('user').classList.toggle('open', s==='settings');
   const st = document.getElementById('store'); st.className = 'store' + (quota>4.5?' full':'');
