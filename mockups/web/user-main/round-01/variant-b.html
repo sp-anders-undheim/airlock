@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · Variant B · Terminal-first tabs</title>
+<style>
+:root { --bg:#16171d; --tabs:#1d1e26; --tab:#262833; --tabon:#282a36; --line:#363948; --fg:#f8f8f2; --dim:#8c90a8;
+  --accent:#bd93f9; --pink:#ff79c6; --cyan:#8be9fd; --ok:#50fa7b; --warn:#f1fa8c; --orange:#ffb86c; --err:#ff5555; --term:#282a36; }
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; }
+body { background:var(--bg); color:var(--fg); font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:grid; grid-template-rows:32px 1fr 24px; overflow:hidden; }
+.mono, pre, kbd, code, input { font-family:ui-monospace,"SFMono-Regular","DejaVu Sans Mono",Menlo,Consolas,monospace; }
+kbd { font-size:11px; padding:0 4px; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; color:var(--dim); background:var(--tabs); }
+button { font:inherit; color:var(--fg); background:var(--tab); border:1px solid var(--line); border-radius:4px; padding:3px 10px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.primary { background:var(--accent); color:#1d1e26; border-color:var(--accent); font-weight:600; }
+.dim{color:var(--dim);} .ok{color:var(--ok);} .warn{color:var(--warn);} .err{color:var(--err);} .acc{color:var(--accent);}
+
+/* tab strip */
+.tabs { display:flex; align-items:stretch; background:var(--tabs); border-bottom:1px solid var(--line); padding-left:8px; }
+.brand { display:flex; align-items:center; gap:5px; padding-right:12px; font-weight:700; color:var(--accent); font-size:12px; letter-spacing:.5px; }
+.tab { display:flex; align-items:center; gap:7px; padding:0 12px; margin-top:4px; border-radius:6px 6px 0 0; color:var(--dim);
+  font-family:ui-monospace,monospace; font-size:12px; cursor:pointer; max-width:360px; white-space:nowrap; overflow:hidden; border:1px solid transparent; border-bottom:0; }
+.tab:hover { background:var(--tab); }
+.tab.on { background:var(--tabon); color:var(--fg); border-color:var(--line); box-shadow:inset 0 2px var(--accent); }
+.tab .x { color:var(--dim); font-size:11px; opacity:.6; } .tab .x:hover { opacity:1; }
+.tab .badge { font-family:system-ui,sans-serif; font-size:10.5px; padding:0 5px; border-radius:8px; }
+.tab .badge.w { background:var(--orange); color:#1d1e26; }
+.tab.gone { font-style:italic; }
+.plus { align-self:center; margin-left:4px; background:none; border:0; color:var(--dim); font-size:16px; padding:0 8px; }
+.plus:hover { color:var(--fg); } .plus:disabled { opacity:.35; cursor:not-allowed; }
+.tabs .sp { flex:1; }
+.tright { display:flex; align-items:center; gap:14px; padding:0 12px; font-size:12px; color:var(--dim); }
+.meter { display:inline-block; width:54px; height:5px; background:var(--line); border-radius:3px; overflow:hidden; vertical-align:middle; margin-left:4px; }
+.meter i { display:block; height:100%; background:var(--ok); }
+.meter.full i { background:var(--err); }
+
+/* panes */
+#panes { display:flex; min-height:0; background:var(--term); position:relative; }
+.pane { flex:1; display:flex; flex-direction:column; min-width:0; position:relative; }
+.pane + .pane { border-left:1px solid var(--line); }
+.ptitle { font:11.5px ui-monospace,monospace; color:var(--dim); padding:3px 10px; background:var(--tabs); border-bottom:1px solid var(--line); display:flex; gap:8px; }
+.pane.focus .ptitle { color:var(--fg); box-shadow:inset 0 -2px var(--accent); }
+pre.term { margin:0; padding:8px 12px; flex:1; overflow:auto; color:var(--fg); font-size:13px; line-height:1.45; white-space:pre-wrap; word-break:break-all; }
+.t-h{color:#6272a4;} .t-p{color:var(--ok);} .t-pi{color:var(--pink);} .t-ok{color:var(--ok);} .t-ch{color:var(--orange);} .t-c{color:var(--cyan);} .t-b{font-weight:700;} .t-cur{background:var(--fg);color:var(--term);}
+.dimmed pre.term { opacity:.35; filter:grayscale(.6); }
+.strip { display:flex; align-items:center; gap:10px; padding:8px 12px; font-size:12.5px; border-bottom:1px solid var(--line); }
+.strip.w { background:#3a3424; } .strip.e { background:#3d2328; }
+.strip .grow { flex:1; }
+
+/* launcher (new session tab) */
+.launch { flex:1; overflow:auto; padding:28px 40px; font-family:ui-monospace,monospace; }
+.launch h1 { font-size:15px; margin:0 0 4px; color:var(--accent); font-weight:600; }
+.prompt { display:flex; align-items:center; gap:8px; border:1px solid var(--accent); border-radius:6px; padding:8px 12px; background:var(--bg); margin:14px 0 4px; max-width:820px; }
+.prompt span.c { color:var(--pink); } .prompt input { flex:1; background:none; border:0; color:var(--fg); font-size:14px; outline:none; }
+.hint { color:var(--dim); font-size:11.5px; margin-bottom:16px; }
+table.imgs { border-collapse:collapse; width:100%; max-width:820px; }
+table.imgs td { padding:5px 8px; vertical-align:top; border-bottom:1px solid #2f3140; }
+table.imgs tr.sel td { background:#343746; } table.imgs tr.sel td:first-child { box-shadow:inset 3px 0 var(--accent); }
+.chip { display:inline-block; padding:0 6px; margin:0 3px 2px 0; border:1px solid var(--line); border-radius:3px; font-size:12px; color:var(--dim); }
+.chip.on { border-color:var(--accent); color:var(--fg); background:#44475a; }
+.chip.dep { color:var(--orange); border-style:dashed; }
+.desc { color:var(--dim); font-family:system-ui,sans-serif; font-size:12px; }
+.sec { margin-top:26px; max-width:820px; }
+.sec h2 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--dim); margin:0 0 6px; font-family:system-ui,sans-serif; }
+.srow { display:grid; grid-template-columns:32px 150px 70px 100px 1fr auto; white-space:nowrap; gap:8px; padding:4px 8px; align-items:center; border-bottom:1px solid #2f3140; }
+.srow > span { overflow:hidden; text-overflow:ellipsis; }
+.srow .acts button { padding:1px 8px; font-size:12px; }
+.steps { margin:16px 0; line-height:1.9; }
+.pb { display:inline-block; width:180px; height:8px; background:var(--line); border-radius:4px; overflow:hidden; vertical-align:middle; margin:0 8px; }
+.pb i { display:block; height:100%; width:53%; background:var(--accent); }
+
+/* status line */
+.status { display:flex; align-items:center; gap:14px; padding:0 10px; background:var(--tabs); border-top:1px solid var(--line); font-size:11.5px; color:var(--dim); white-space:nowrap; overflow:hidden; }
+.status .grow { flex:1; }
+.status a { color:var(--dim); text-decoration:none; cursor:pointer; } .status a:hover { color:var(--fg); }
+.status.e { background:#3d2328; color:#ffd2d2; }
+
+/* palette & toast */
+.pal-bg { position:fixed; inset:32px 0 24px; background:rgba(10,10,15,.55); z-index:20; }
+.pal { position:absolute; left:50%; top:40px; transform:translateX(-50%); width:min(640px,92vw); background:var(--tabs); border:1px solid var(--line); border-radius:8px; box-shadow:0 20px 50px rgba(0,0,0,.6); overflow:hidden; }
+.pal .prompt { margin:0; border:0; border-bottom:1px solid var(--line); border-radius:0; max-width:none; }
+.pal h3 { margin:8px 12px 2px; font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:var(--dim); font-weight:600; }
+.pi { display:flex; gap:10px; padding:5px 12px; font-family:ui-monospace,monospace; font-size:12.5px; align-items:center; }
+.pi.sel { background:#44475a; } .pi .grow { flex:1; } .pi .d { color:var(--dim); font-family:system-ui,sans-serif; font-size:12px; }
+.pal .foot { padding:6px 12px; border-top:1px solid var(--line); font-size:11px; color:var(--dim); }
+.toast { position:fixed; right:16px; bottom:36px; width:380px; background:var(--tabs); border:1px solid var(--orange); border-left-width:4px; border-radius:6px; padding:10px 12px; z-index:15; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+.toast.e { border-color:var(--err); }
+.toast .acts { display:flex; gap:8px; margin-top:8px; }
+
+#mock { position:fixed; left:10px; bottom:30px; z-index:50; font:11px system-ui,sans-serif; background:#ffe066; color:#222; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.4); padding:4px 8px; max-width:240px; }
+#mock .list { display:none; } #mock:hover .list { display:block; }
+#mock a { display:block; color:#222; padding:2px 0; text-decoration:none; } #mock a.cur { font-weight:700; text-decoration:underline; }
+</style>
+</head>
+<body>
+<nav class="tabs"><div class="brand">◆ AIRLOCK</div><div id="tabs" style="display:flex"></div>
+  <button class="plus" id="plus" title="New session (Ctrl-g n)" onclick="go('new')">＋</button>
+  <div class="sp"></div>
+  <div class="tright"><span title="Command palette. Ctrl-g is the same prefix as over SSH."><kbd>Ctrl-g</kbd> commands</span><span id="home"></span><span>alice ▾</span></div></nav>
+<div id="panes"></div>
+<div class="status" id="status"></div>
+<div id="over"></div>
+<div id="mock"><b>Mockup state ▴</b> <span id="mockcur"></span><div class="list" id="mocklist"></div></div>
+<script>
+const STATES = {
+  'empty':'Empty — no sessions yet', 'running':'Running terminal', 'split':'Split panes (#1 | #3)', 'palette':'Command palette (Ctrl-g)',
+  'new':'New session tab (image › tag › name)', 'starting':'Starting… (pull progress)', 'pull-error':'Pull error',
+  'takeover':'Taken over from SSH', 'idle':'Idle warning (detached session)', 'quota':'Home quota near full + 3/3 sessions'
+};
+function go(s){ location.hash = s; }
+window.addEventListener('hashchange', () => render(location.hash.slice(1)));
+const P = (n,img,cwd) => `<span class="t-p">alice@${img}</span> <span class="t-pi">#${n}</span> <span class="t-c">${cwd}</span> $ `;
+const T1 = () => `<span class="t-h">[airlock] #1 ansible:latest (deploy) · attached from web · Ctrl-g for commands</span>
+${P(1,'ansible:latest','~/playbooks/patching')}ansible-playbook -i inventories/prod site.yml --limit dbsrv
+
+<span class="t-b">PLAY [Patch database servers] *******************************************</span>
+
+TASK [Gathering Facts] *************************************************
+<span class="t-ok">ok: [dbsrv01.adm.example.com]</span>
+<span class="t-ok">ok: [dbsrv02.adm.example.com]</span>
+
+TASK [dnf : update all packages] ***************************************
+<span class="t-ch">changed: [dbsrv01.adm.example.com]</span>
+<span class="t-ch">changed: [dbsrv02.adm.example.com]</span>
+
+TASK [reboot : reboot if kernel changed] *******************************
+<span class="t-ch">changed: [dbsrv01.adm.example.com]</span>
+<span class="t-ok">ok: [dbsrv02.adm.example.com]</span>
+
+<span class="t-b">PLAY RECAP *************************************************************</span>
+dbsrv01.adm.example.com : <span class="t-ok">ok=6</span> <span class="t-ch">changed=3</span> unreachable=0 failed=0
+dbsrv02.adm.example.com : <span class="t-ok">ok=6</span> <span class="t-ch">changed=1</span> unreachable=0 failed=0
+
+${P(1,'ansible:latest','~/playbooks/patching')}<span class="t-cur"> </span>`;
+const T3 = () => `<span class="t-h">[airlock] #3 k8s-tools:latest (prod-eu) · attached from web · Ctrl-g for commands</span>
+${P(3,'k8s-tools:latest','~')}kubectl config use-context prod-eu
+Switched to context "prod-eu".
+${P(3,'k8s-tools:latest','~')}kubectl get pods -n payments
+NAME                          READY   STATUS    RESTARTS   AGE
+api-7d9c6b5f4-2xkqp           1/1     Running   0          3d4h
+api-7d9c6b5f4-9mzrt           1/1     Running   0          3d4h
+worker-5b8f7c9d8-lq4wn        1/1     <span class="t-ch">Running   2          1d2h</span>
+${P(3,'k8s-tools:latest','~')}<span class="t-cur"> </span>`;
+const TQ = () => `<span class="t-h">[airlock] #1 ansible:latest (deploy) · attached from web · Ctrl-g for commands</span>
+${P(1,'ansible:latest','~')}git clone git@git.adm.example.com:infra/inventories.git
+Cloning into 'inventories'...
+<span class="err">fatal: write error: Disk quota exceeded</span>
+${P(1,'ansible:latest','~')}df -h ~
+Filesystem      Size  Used Avail Use% Mounted on
+home-alice      5.0G  4.7G  0.3G  94% /home/alice
+${P(1,'ansible:latest','~')}<span class="t-cur"> </span>`;
+
+function tab(label, on, extra, cls){ return `<div class="tab ${on?'on':''} ${cls||''}">${label}${extra||''}<span class="x">✕</span></div>`; }
+const pane = (title, body, focus, cls) => `<div class="pane ${focus?'focus':''} ${cls||''}">${title?`<div class="ptitle">${title}</div>`:''}${body}</div>`;
+const pre = h => `<pre class="term">${h}</pre>`;
+
+function sessionsTable(n3){
+  const rows = [
+    ['#1','ansible:latest','deploy','<span class="ok">●</span> running','detached · 2h 14m <span class="acc">newer image</span>','<button>Open</button> <button>Restart</button> <button>Stop</button>'],
+    ['#2','db-clients:2.3','-','<span class="dim">○</span> stopped','1d','<button>Start</button> <button>Remove</button>']];
+  if (n3) rows.push(['#3','k8s-tools:latest','prod-eu','<span class="ok">●</span> running','attached here · 20m','<button>Focus</button>']);
+  return `<div class="sec"><h2>Your sessions (${rows.length}/3) · policy: idle-timeout 8h</h2>${rows.map(r=>`<div class="srow"><span class="dim">${r[0]}</span><b>${r[1]}</b><span class="dim">${r[2]}</span><span>${r[3]}</span><span class="dim">${r[4]}</span><span class="acts">${r[5]}</span></div>`).join('')}</div>`;
+}
+function launcher(empty){
+  const img = (star,name,tags,desc,sel,selTag) => `<tr class="${sel?'sel':''}"><td>${star?'<span class="warn">★</span>':''} <b>${name}</b></td>
+    <td>${tags.map(t=>`<span class="chip ${t===selTag?'on':''} ${t.startsWith('2.14')?'dep':''}">${t}</span>`).join('')}</td><td class="desc">${desc}</td></tr>`;
+  return `<div class="launch">
+    <h1>${empty?'Welcome to Airlock, alice — start your first session':'New session'}</h1>
+    <div class="desc">Pick an image and tag, name it if you like, press Enter. ${empty?'Your home <code>/home/alice</code> is mounted in every session; <code>/scratch</code> belongs to one session.':'Session 3 of 3.'}</div>
+    <div class="prompt"><span class="c">new ›</span><input value="ansible:2.15 lab" aria-label="image[:tag] [name]"><kbd>⏎ start</kbd></div>
+    <div class="hint">Type to filter · <kbd>↑↓</kbd> image · <kbd>←→</kbd> tag · <kbd>Tab</kbd> name · <kbd>Esc</kbd> close tab · same syntax as <code>ssh -t alice@airlock new ansible:2.15</code></div>
+    <table class="imgs">
+      ${img(1,'ansible',['latest = 2.17','2.16','2.15','2.14 ! EOL 2026-12-31'],'Ansible, ansible-lint, Python 3.12, sshpass, git',1,'2.15')}
+      ${img(1,'k8s-tools',['latest = 1.31','1.30','1.29'],'kubectl, helm, k9s, oc, kubectx')}
+      ${img(0,'db-clients',['latest = 2.4','2.3'],'psql, sqlplus, mysql, mssql-cli')}
+      ${img(0,'network-tools',['latest = 1.3','1.2'],'nmap, mtr (no NET_RAW), netcat, dig, snmpwalk')}
+      ${img(0,'python-dev',['latest = 3.12','3.11'],'Python, pip, poetry, ipython')}
+    </table>
+    ${empty?`<div class="sec"><h2>Your sessions (0/3)</h2><div class="dim">None yet. Sessions you start here also show up over SSH: <code>ssh alice@airlock.example.com</code></div></div>`:sessionsTable(false)}
+  </div>`;
+}
+function starting(fail){
+  const img = fail?'network-tools:1.3':'ansible:2.15';
+  return `<div class="launch"><h1>${fail?'<span class="err">✗</span> Could not start':'Starting'} #3 ${img}${fail?'':' <span class="dim">(lab)</span>'}</h1>
+    <div class="steps">
+      <div><span class="ok">✓</span> Checking quota <span class="dim">· done</span></div>
+      ${fail?`<div><span class="err">✗ Pulling airlock/network-tools:1.3 · FAILED</span></div>`
+            :`<div><span class="warn">⠹</span> Pulling airlock/ansible:2.15 <span class="pb"><i></i></span><span class="dim">180 / 340 MB · ~20 s</span></div>`}
+      <div class="dim">· Creating scratch volume (10 GiB)</div><div class="dim">· Mounting home /home/alice</div><div class="dim">· Starting container</div>
+    </div>
+    ${fail?`<div style="border-left:3px solid var(--err);padding:6px 12px;background:#3d2328;max-width:640px">Pull failed: registry.example.com timed out after 3 retries.<br>Nothing was created. The registry may be busy; try again in a minute.<br><span class="dim">Reference: err-31be09</span></div>
+      <p><button class="primary">↻ Retry <kbd>R</kbd></button> <button onclick="go('new')">Pick another image</button> <button onclick="go('running')">Close tab <kbd>Esc</kbd></button></p>`
+     :`<p class="dim">This tab becomes the terminal as soon as the container is up. Switch tabs meanwhile if you like.</p><p><button onclick="go('running')">Cancel <kbd>Esc</kbd></button></p>`}
+  </div>`;
+}
+function palette(){
+  const it = (sel,l,d,k) => `<div class="pi ${sel?'sel':''}">${l}<span class="grow"></span><span class="d">${d}</span>${k?`<kbd>${k}</kbd>`:''}</div>`;
+  return `<div class="pal-bg"><div class="pal"><div class="prompt"><span class="c">›</span><input placeholder="Session, image or command…" value=""><kbd>Esc</kbd></div>
+    <h3>Sessions</h3>
+    ${it(1,'<span class="ok">●</span> #1 ansible:latest <span class="dim">deploy</span>','attached here · newer image','1')}
+    ${it(0,'<span class="dim">○</span> #2 db-clients:2.3','stopped 1d · Enter starts it','2')}
+    ${it(0,'<span class="ok">●</span> #3 k8s-tools:latest <span class="dim">prod-eu</span>','detached · 20m','3')}
+    <h3>This session</h3>
+    ${it(0,'⏏ Detach (close tab, keep running)','same as over SSH','q')}
+    ${it(0,'↻ Restart (recreate container)','home kept, scratch wiped','r')}
+    ${it(0,'■ Stop','','s')}${it(0,'◫ Split right with…','','|')}
+    <h3>Airlock</h3>
+    ${it(0,'＋ New session…','','n')}${it(0,'📦 Image catalogue','','i')}${it(0,'⚙ Settings (theme, font, prefix key)','','o')}${it(0,'? Help','','?')}
+    <div class="foot">Ctrl-g, then a key: same letters as the SSH key bar. <kbd>Ctrl-g</kbd> <kbd>Ctrl-g</kbd> sends Ctrl-g to the terminal.</div></div></div>`;
+}
+
+function render(s){
+  if (!STATES[s]) s = 'running';
+  let tabs = '', panes = '', status = '', over = '', home = {u:1.2, full:false}, count = 2, plusOff = false;
+  const tA = (on,extra,cls) => tab('<span class="ok">●</span> #1 ansible:latest · deploy', on, extra, cls);
+  const stBase = (t) => `<span>${t}</span><span class="grow"></span><a>⏏ Detach</a><a>↻ Restart</a><a>■ Stop</a><a>◫ Split</a><span><kbd>Ctrl-g</kbd> <kbd>?</kbd> help</span>`;
+  const st1 = stBase('<span class="ok">●</span> #1 ansible:latest (deploy) · running 2h 14m · attached here · <span class="acc">newer image available — Restart to update</span>');
+
+  if (s==='empty') { count = 0; tabs = tab('＋ New session', true); panes = pane('', launcher(true), true);
+    status = '<span>No sessions yet · 0/3</span><span class="grow"></span><span><kbd>Ctrl-g</kbd> <kbd>?</kbd> help</span>'; }
+  else if (s==='running' || s==='palette') { tabs = tA(true); panes = pane('', pre(T1()), true); status = st1; if (s==='palette') over = palette(); }
+  else if (s==='split') { count = 3; tabs = tab('◫ #1 ansible:latest | #3 k8s-tools:latest', true);
+    panes = pane('#1 ansible:latest · deploy', pre(T1()), false) + pane('<span class="ok">●</span> #3 k8s-tools:latest · prod-eu', pre(T3()), true);
+    status = stBase('<span class="ok">●</span> #3 k8s-tools:latest (prod-eu) · running 20m · focused pane'); }
+  else if (s==='new') { tabs = tA(false) + tab('＋ New session', true); panes = pane('', launcher(false), true);
+    status = '<span>New session · 2/3 sessions in use</span><span class="grow"></span><span><kbd>Esc</kbd> close tab</span>'; }
+  else if (s==='starting' || s==='pull-error') { const f = s==='pull-error'; count = 3;
+    tabs = tA(false) + tab(f?'<span class="err">✗</span> #3 network-tools:1.3':'<span class="warn">◐</span> #3 ansible:2.15 · lab', true);
+    panes = pane('', starting(f), true);
+    status = f?'<span class="err">✗ #3 network-tools:1.3 · pull failed · err-31be09</span><span class="grow"></span>':'<span><span class="warn">◐</span> #3 ansible:2.15 (lab) · starting…</span><span class="grow"></span>'; }
+  else if (s==='takeover') { tabs = tA(true, '<span class="badge w">⇄ SSH</span>', 'gone');
+    panes = pane('', `<div class="strip w"><span class="warn">!</span> <span><b>Taken over from SSH at 14:02</b> (OpenSSH, 10.20.4.17). Only one terminal can be attached, so this tab was disconnected. The session keeps running.</span><span class="grow"></span><button class="primary">Take it back ⏎</button><button>Close tab</button></div>${pre(T1())}`, true, 'dimmed');
+    status = '<span><span class="warn">⇄</span> #1 ansible:latest (deploy) · running · attached over SSH from 10.20.4.17</span><span class="grow"></span>'; }
+  else if (s==='idle') { count = 3; tabs = tab('<span class="ok">●</span> #3 k8s-tools:latest · prod-eu', true); panes = pane('', pre(T3()), true);
+    status = stBase('<span class="ok">●</span> #3 k8s-tools:latest (prod-eu) · running 20m · <span class="warn">! #1 stops in 25 min</span>');
+    over = `<div class="toast"><b class="warn">! #1 ansible:latest (deploy) stops in 25 min</b><div class="dim" style="margin-top:3px">No terminal attached for 7h 35m (policy: idle-timeout 8h). Open it to keep it running.</div>
+      <div class="acts"><button class="primary">Open in tab</button><button>Dismiss</button></div></div>`; }
+  else if (s==='quota') { count = 3; plusOff = true; home = {u:4.7, full:true}; tabs = tA(true) + tab('<span class="ok">●</span> #3 k8s-tools:latest · prod-eu', false);
+    panes = pane('', `<div class="strip e"><span class="err">!</span><span>Home is <b>94% full</b> (4.7 / 5 GiB). Writes to <code>~</code> will start failing. Move big files to <code>/scratch</code> or ask an admin for more space.</span><span class="grow"></span><button>Show largest dirs</button></div>${pre(TQ())}`, true);
+    status = stBase('<span class="ok">●</span> #1 ansible:latest (deploy) · running 2h 14m · <span class="err">home 94%</span> · sessions 3/3 (limit)'); }
+
+  document.getElementById('tabs').innerHTML = tabs;
+  document.getElementById('panes').innerHTML = panes;
+  document.getElementById('status').innerHTML = status;
+  document.getElementById('status').className = 'status' + (s==='quota'?' e':'');
+  document.getElementById('over').innerHTML = over;
+  const pl = document.getElementById('plus'); pl.disabled = plusOff; pl.title = plusOff ? 'Session limit reached (3/3)' : 'New session (Ctrl-g n)';
+  document.getElementById('home').innerHTML = `home <span class="${home.full?'err':''}">${home.u}/5 GiB</span><span class="meter ${home.full?'full':''}"><i style="width:${home.u/5*100}%"></i></span>`;
+  document.getElementById('mockcur').textContent = STATES[s];
+  document.getElementById('mocklist').innerHTML = Object.entries(STATES).map(([k,v]) => `<a href="#${k}" class="${k===s?'cur':''}">${v}</a>`).join('');
+}
+render(location.hash.slice(1));
+</script>
+</body>
+</html>

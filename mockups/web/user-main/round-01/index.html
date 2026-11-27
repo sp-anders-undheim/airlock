@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · user-main · round 01</title>
+<style>
+body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f4f5f7; color:#1d2430; }
+header { padding:18px 28px 8px; }
+h1 { margin:0; font-size:20px; } header p { margin:4px 0 0; color:#667085; }
+.v { margin:18px 28px 28px; background:#fff; border:1px solid #dfe2e7; border-radius:10px; overflow:hidden; }
+.vh { display:flex; align-items:baseline; gap:14px; padding:12px 16px; border-bottom:1px solid #dfe2e7; flex-wrap:wrap; }
+.vh h2 { margin:0; font-size:16px; } .vh .idea { color:#667085; flex:1; }
+.vh a { color:#2457c5; font-weight:600; text-decoration:none; }
+.states { padding:8px 16px; font-size:12.5px; color:#667085; border-bottom:1px solid #eef0f3; }
+.states a { color:#2457c5; margin-right:10px; text-decoration:none; white-space:nowrap; }
+.frame { position:relative; width:100%; aspect-ratio:1440/900; overflow:hidden; background:#ddd; }
+.frame iframe { position:absolute; top:0; left:0; width:1440px; height:900px; border:0; transform-origin:0 0; }
+.note { margin:0 28px; padding:10px 14px; background:#fff6d6; border:1px solid #f0d58c; border-radius:8px; font-size:13px; }
+</style>
+</head>
+<body>
+<header><h1>Airlock — user main web screen · round 01</h1>
+<p>Three layout ideas for the logged-in user's web experience. Each variant is one HTML file with fake data.
+Hover the yellow <b>Mockup state</b> pill (bottom corner of each variant) to switch states, or use the links below.</p></header>
+<div class="note">Screens: empty · new session (image › tag › name) · starting with pull progress · pull error · running terminal · taken over from SSH · idle warning · home quota near full. Screenshots are in <code>screenshots/</code>. Feedback goes in <code>FEEDBACK.md</code> (or just tell me in chat).</div>
+
+<div class="v" id="a"><div class="vh"><h2>A · Sidebar workspace</h2><span class="idea">Dark (Nord). Session list in a collapsible left sidebar, one terminal on the right, new session as a 3-column modal. Theme picker uses the SSH theme names.</span><a href="variant-a.html" target="_blank">open ↗</a></div>
+<div class="states" data-v="a" data-s="empty running new starting pull-error takeover idle stopped quota"></div>
+<div class="frame"><iframe src="variant-a.html#running" title="Variant A"></iframe></div></div>
+
+<div class="v" id="b"><div class="vh"><h2>B · Terminal-first tabs</h2><span class="idea">Dark (Dracula). Browser-like tabs (one per attached session) with split panes, a slim status line and a <kbd>Ctrl-g</kbd> command palette that reuses the SSH prefix letters. New session is a keyboard-driven tab.</span><a href="variant-b.html" target="_blank">open ↗</a></div>
+<div class="states" data-v="b" data-s="empty running split palette new starting pull-error takeover idle quota"></div>
+<div class="frame"><iframe src="variant-b.html#split" title="Variant B"></iframe></div></div>
+
+<div class="v" id="c"><div class="vh"><h2>C · Launcher → full-screen terminal</h2><span class="idea">Light dashboard modelled on the SSH intro (Resume #N, New session, Your sessions). Opening a session goes full screen with an auto-hiding bar; detach returns to the launcher.</span><a href="variant-c.html" target="_blank">open ↗</a></div>
+<div class="states" data-v="c" data-s="empty home terminal new starting pull-error takeover idle quota"></div>
+<div class="frame"><iframe src="variant-c.html#home" title="Variant C"></iframe></div></div>
+
+<script>
+function fit(){ document.querySelectorAll('.frame').forEach(f => f.querySelector('iframe').style.transform = `scale(${f.clientWidth/1440})`); }
+addEventListener('resize', fit); fit();
+document.querySelectorAll('.states').forEach(el => {
+  const v = el.dataset.v, ifr = el.nextElementSibling.querySelector('iframe');
+  el.innerHTML = 'States: ' + el.dataset.s.split(' ').map(s => `<a href="variant-${v}.html#${s}" data-s="${s}">${s}</a>`).join('');
+  el.querySelectorAll('a').forEach(a => a.addEventListener('click', e => { if (e.ctrlKey||e.metaKey) return; e.preventDefault(); ifr.src = `variant-${v}.html#${a.dataset.s}`; }));
+});
+</script>
+</body>
+</html>
