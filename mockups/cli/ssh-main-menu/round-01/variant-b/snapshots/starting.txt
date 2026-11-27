@@ -1,0 +1,24 @@
+ Airlock › Starting                           alice │ home 1.2/5 GiB ██░░░░░░░░
+ Message of the day: Maintenance Sat 06:00-08:00
+┌─ Sessions 2/3 ─────────────┐┌─ Starting #3 ansible:2.15 ─────────────────────┐
+│   #1 ansible:latest      ● ││ ✓ Checking quota                          done │
+│    deploy · detached 2h 14m││ ⠹ Pulling ansible:2.15     ████░░░░ 180/340 MB │
+│   #2 db-clients:2.3      ○ ││ · Creating scratch volume (10 GiB)             │
+│    no name · stopped 1d    ││ · Mounting home /home/alice                    │
+│   #3 ansible:2.15        … ││ · Starting container                           │
+│    starting                ││                                                │
+│                            ││ You'll be attached as soon as it's ready.      │
+│   + New session            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+└────────────────────────────┘└────────────────────────────────────────────────┘
+
+ Esc cancel

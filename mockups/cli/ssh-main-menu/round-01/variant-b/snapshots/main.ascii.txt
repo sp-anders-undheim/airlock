@@ -1,0 +1,24 @@
+ Airlock                                      alice | home 1.2/5 GiB ##........
+ Message of the day: Maintenance Sat 06:00-08:00
++- Sessions 2/3 -------------++- #1 ansible:latest ------------------- deploy -+
+| > #1 ansible:latest      * || State     * running . detached                 |
+|    deploy . detached 2h 14m|| Uptime    2h 14m   idle 2h 14m                 |
+|   #2 db-clients:2.3      o || Version   2.16  sha256:3f9a1c0d                |
+|    no name . stopped 1d    ||           ^ newer 2.17: R restarts onto it     |
+|                            || Scratch   /scratch  3.4 GiB of 10 GiB          |
+|   + New session            || Home      ~  1.2 / 5 GiB                       |
+|     1 free slot            || Policy    idle-timeout 8h                      |
+|                            ||                                                |
+|                            ||                                                |
+|                            ||                                                |
+|                            ||                                                |
+|                            ||                                                |
+|                            ||                                                |
+|                            || < attach                                       |
+|                            || R restart   S stop   D remove                  |
+|                            ||                                                |
+|                            || Detach key inside a session: Ctrl-\            |
+|                            || (O to change it)                               |
++----------------------------++------------------------------------------------+
+
+ N new  < attach  R restart  S stop  D remove  I images  O settings  ? help

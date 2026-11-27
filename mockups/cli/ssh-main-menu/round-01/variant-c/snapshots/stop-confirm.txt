@@ -1,0 +1,24 @@
+ airlock  alice · 2/3 sessions · home 1.2/5 GiB        detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ ? Stop #1 ansible:latest?
+ ──────────────────────────────────────────────────────────────────────────────
+
+   Running processes are killed. Home and scratch are kept; Enter starts it
+   again.
+
+   y stop    n cancel
+
+
+
+
+
+
+
+
+
+
+
+
+
+

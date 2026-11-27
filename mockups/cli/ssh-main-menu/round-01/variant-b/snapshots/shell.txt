@@ -1,0 +1,24 @@
+[airlock] Attached to #3 ansible:2.15 (lab).  home: ~   scratch: /scratch
+[airlock] Detach: Ctrl-\  (press twice to send it to the program)
+
+alice@ansible:2.15 #3 ~ $ whoami
+alice
+alice@ansible:2.15 #3 ~ $ ls
+ansible.cfg  inventories/  playbooks/  README.md  roles/
+alice@ansible:2.15 #3 ~ $ kubectl get pods
+bash: kubectl: command not found
+alice@ansible:2.15 #3 ~ $ ansible-playbook site.yml█
+
+
+
+
+
+
+
+
+
+
+
+
+
+ airlock  1:ansible:latest  2:db-clients:2.3  3:ansible:2.15*       Ctrl-\ menu

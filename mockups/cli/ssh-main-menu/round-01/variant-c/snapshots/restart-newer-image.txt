@@ -1,0 +1,24 @@
+ airlock  alice · 2/3 sessions · home 1.2/5 GiB        detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ ! Restart #1 ansible:latest
+ ──────────────────────────────────────────────────────────────────────────────
+
+   A newer ansible:latest is available (published 2 days ago).
+
+     Current: 2.16  sha256:3f9a1c0d  (this session)
+     Newer:   2.17  sha256:c41d77e0
+
+   Restart recreates the container: home is kept, scratch is wiped (3.4 GiB).
+
+   u use newer    k keep current version    esc cancel
+
+
+
+
+
+
+
+
+
+

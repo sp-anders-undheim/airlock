@@ -1,0 +1,23 @@
+$ ssh alice@airlock ls                   # on a terminal: aligned, header
+ID  IMAGE               NAME      STATE    TERMINAL  UPTIME
+1   ansible:latest      deploy    running  detached  2h14m
+2   db-clients:2.3      -         stopped  -         1d
+
+$ ssh alice@airlock ls | cat             # piped: TSV, no header, seconds
+1	ansible:latest	deploy	running	detached	8040
+2	db-clients:2.3	-	stopped	-	86400
+
+$ ssh alice@airlock ls | awk '$4=="running"{print $1}'
+1
+
+$ ssh -t alice@airlock new ansible:2.15
+airlock: #3 ansible:2.15 starting… ready (4 s)
+airlock: detach with Ctrl-\ then d
+alice@ansible:2.15 #3 ~ $
+
+$ ssh -t alice@airlock new ansibel
+airlock: no image "ansibel". Did you mean ansible?
+exit 2
+
+$ ssh -t alice@airlock resume            # most recent: #1
+airlock: attached to #1 ansible:latest (deploy). Ctrl-\ d to detach

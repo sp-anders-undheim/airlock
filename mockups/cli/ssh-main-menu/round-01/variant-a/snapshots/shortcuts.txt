@@ -1,0 +1,25 @@
+$ ssh alice@airlock ls
+ID  IMAGE               NAME      STATE    TERMINAL  UPTIME
+1   ansible:latest      deploy    running  detached  2h14m
+2   db-clients:2.3      -         stopped  -         1d
+
+$ ssh alice@airlock ls --json          # NDJSON; tty = a terminal is attached
+{"id":1,"image":"ansible:latest","name":"deploy","state":"running","tty":false}
+{"id":2,"image":"db-clients:2.3","name":null,"state":"stopped","tty":false}
+
+$ ssh -t alice@airlock resume 2
+airlock: starting #2 db-clients:2.3 ... ready
+airlock: attached to #2. Detach: Ctrl-\ (twice = send it)
+alice@db-clients:2.3 #2 ~ $
+
+$ ssh -t alice@airlock new ansible:2.15
+airlock: pulling airlock/ansible:2.15 ... done
+airlock: started #3 ansible:2.15. Detach: Ctrl-\ (twice = send it)
+alice@ansible:2.15 #3 ~ $
+
+$ ssh -t alice@airlock resume 5; echo "exit=$?"
+airlock: no session #5. You have #1, #2 (see: ssh alice@airlock ls)
+exit=2
+
+$ ssh alice@airlock resume 1               # forgot -t
+airlock: resume needs a terminal. Use: ssh -t alice@airlock resume 1

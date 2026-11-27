@@ -1,0 +1,14 @@
+
+
+
+
+
+
+           Terminal too small (50x14).
+          Airlock needs at least 60x18.
+           Resize, or press q to quit.
+
+
+
+
+

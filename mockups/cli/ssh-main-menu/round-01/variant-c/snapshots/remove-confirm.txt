@@ -1,0 +1,24 @@
+ airlock  alice · 2/3 sessions · home 1.2/5 GiB        detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ ✗ Remove #2 db-clients:2.3?
+ ──────────────────────────────────────────────────────────────────────────────
+
+   This deletes the container and its scratch (/scratch, 1.1 GiB). It can't
+   be undone.
+
+   Your home (~) is not touched.
+
+   y remove    n cancel
+
+
+
+
+
+
+
+
+
+
+
+

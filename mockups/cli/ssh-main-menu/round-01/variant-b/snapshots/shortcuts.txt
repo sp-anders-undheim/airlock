@@ -1,0 +1,26 @@
+$ ssh alice@airlock ls
+ID  IMAGE               NAME      STATE    TERMINAL  UPTIME
+1   ansible:latest      deploy    running  detached  2h14m
+2   db-clients:2.3      -         stopped  -         1d
+
+$ ssh alice@airlock ls -q                  # ids only, for shell loops
+1
+2
+
+$ ssh alice@airlock ls --json              # one JSON array
+[{"id":1,"image":"ansible:latest","state":"running"},
+ {"id":2,"image":"db-clients:2.3","state":"stopped"}]
+
+$ ssh -t alice@airlock resume              # most recent session
+airlock ▸ #1 ansible:latest (deploy): newer image 2.17 available,
+          R in the menu restarts onto it.
+airlock ▸ attached to #1. Ctrl-\ = menu, Ctrl-\ Ctrl-\ = send Ctrl-\
+alice@ansible:latest #1 ~ $
+
+$ ssh -t alice@airlock new ansible:2.15
+airlock ▸ #3 ansible:2.15  pull ████████ 340/340 MB  start ✓
+airlock ▸ attached to #3. Ctrl-\ = menu
+alice@ansible:2.15 #3 ~ $
+
+$ ssh -t alice@airlock resume 5
+airlock ▸ error: no session #5 (you have #1, #2)        exit 2

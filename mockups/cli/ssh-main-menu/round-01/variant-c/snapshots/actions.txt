@@ -1,0 +1,24 @@
+ airlock  alice · 2/3 sessions · home 1.2/5 GiB        detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ / search sessions, images and tags
+ ──────────────────────────────────────────────────────────────────────────────
+ SESSIONS 2/3
+ ▶ 1  ansible:latest      deploy    running · detached · 2h 14m  ↑ newer image
+   2  ┌─ #1 ansible:latest ────────┐stopped · 1d
+      │ ▶ attach                ⏎  │
+ NEW S│   restart…              r  │ all
+   ★ a│   stop…                 s  │2.17, ansible-lint, Python 3.12, sshpass,…
+   ★ k│   remove…               d  │ helm, k9s, kustomize, stern
+     d└────────────────────────────┘sql, sqlcmd, mongosh, redis-cli
+     network-tools:latest   nmap, tcpdump, mtr, dig, iperf3, netcat
+     python-dev:latest      Python 3.12, uv, pip, git, build-essential
+
+
+
+
+
+
+
+
+ ⏎ choose · r restart · s stop · d remove · esc back

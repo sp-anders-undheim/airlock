@@ -1,0 +1,24 @@
+ airlock  alice · 3/3 sessions · home 1.2/5 GiB        detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ ✗ Can't start a new session
+ ──────────────────────────────────────────────────────────────────────────────
+
+   You already have 3 of 3 sessions.
+
+   Remove one you don't need ([D] in the menu), or ask an admin to raise your
+   limit.
+
+   ⏎ ok
+
+
+
+
+
+
+
+
+
+
+
+

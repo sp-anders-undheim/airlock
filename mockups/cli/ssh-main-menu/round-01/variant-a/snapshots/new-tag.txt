@@ -1,0 +1,24 @@
+┌─ Airlock › New session › Image › Tag ──────────────────────────────── alice ─┐
+│                                                                              │
+│  Pick a tag for ansible                                                      │
+│  Ansible 2.17, ansible-lint, Python 3.12, sshpass, git                       │
+│                                                                              │
+│  ▶ latest  (default)   = 2.17, published 2 days ago                          │
+│    2.16                                                                      │
+│    2.15                                                                      │
+│    2.14                ! deprecated, EOL 2026-12-31                          │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│  ──────────────────────────────────────────────────────────────────────────  │
+│   Moving tag: a restart can offer a newer version.                           │
+│                                                                              │
+│   [Enter] Continue         [Esc] Back               [↑↓] Change tag          │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                             Detach key: Ctrl-\  │
+└──────────────────────────────────────────────────────────────────────────────┘

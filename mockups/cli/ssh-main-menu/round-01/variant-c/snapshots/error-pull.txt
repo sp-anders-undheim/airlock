@@ -1,0 +1,24 @@
+ airlock › starting  alice · 2/3 sessions · home 1.2…  detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+   Starting #3 network-tools:1.3
+
+     ✓ Checking quota                                               done
+     ✗ Pulling airlock/network-tools:1.3                            FAILED
+     · Creating scratch volume (10 GiB)
+     · Mounting home /home/alice
+     · Starting container
+
+     Pull failed: registry.example.com timed out after 3 retries.
+     Nothing was created. The registry may be busy;
+     try again in a minute. Reference: err-31be09
+
+
+
+
+
+
+
+
+
+
+ r retry · esc back to menu

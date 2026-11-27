@@ -1,0 +1,24 @@
+ Airlock                                      alice │ home 1.2/5 GiB ██░░░░░░░░
+ ! #1 ansible:latest stops in 25 min: no terminal attached for 7h 35m.
+┌─ Sessions 2/3 ─────────────┐┌─ #1 ansible:latest ─────────────────── deploy ─┐
+│ ▶ #1 ansible:latest      ! ││ State     ● running · detached                 │
+│    deploy · stops in 25m   ││ Uptime    2h 14m   idle 7h 35m                 │
+│   #2 db-clients:2.3      ○ ││           ! stops in 25 min unless you attach  │
+│    no name · stopped 1d    ││ Version   2.16  sha256:3f9a1c0d                │
+│                            ││           ↑ newer 2.17: R restarts onto it     │
+│   + New session            ││ Scratch   /scratch  3.4 GiB of 10 GiB          │
+│     1 free slot            ││ Home      ~  1.2 / 5 GiB                       │
+│                            ││ Policy    idle-timeout 8h                      │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││ ⏎ attach                                       │
+│                            ││ R restart   S stop   D remove                  │
+│                            ││                                                │
+│                            ││ Detach key inside a session: Ctrl-\            │
+│                            ││ (O to change it)                               │
+└────────────────────────────┘└────────────────────────────────────────────────┘
+ Attach to it (Enter) to keep it running.
+ N new  ⏎ attach  R restart  S stop  D remove  I images  O settings  ? help

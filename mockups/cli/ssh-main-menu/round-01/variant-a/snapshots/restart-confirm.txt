@@ -1,0 +1,24 @@
+┌─ Airlock ──────────────────────────────────────────────────────────── alice ─┐
+│  Message of the day: Maintenance Sat 06:00-08:00                             │
+│                                                                              │
+│  Your sessions (2/3)                                policy: idle-timeout 8h  │
+│    #   IMAGE              NAME      STATE     TERMINAL   UPTIME              │
+│  ▶ #1  ansible:latest     deploy    ● running detached   2h 14m              │
+│    #2  db-clients:2.3     -         ○ stopped -          1d                  │
+│    -   (free slot)                                                           │
+│                                                                              │
+│       ┌─ Restart #1 ansible:latest? ─────────────────────────────────┐       │
+│       │                                                              │       │
+│       │  Restart recreates the container from the same image.        │       │
+│       │                                                              │       │
+│       │    ✓ home (~) is kept                                        │       │
+│       │    ✗ scratch (/scratch, 3.4 GiB) is wiped                    │       │
+│       │    ✗ running processes are killed                            │       │
+│       │                                                              │       │
+│       │  [Y] Restart   [N] Cancel                                    │       │
+│       └──────────────────────────────────────────────────────────────┘       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                             Detach key: Ctrl-\  │
+└──────────────────────────────────────────────────────────────────────────────┘

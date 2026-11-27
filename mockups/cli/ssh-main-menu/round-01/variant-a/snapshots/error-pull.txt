@@ -1,0 +1,24 @@
+┌─ Airlock › Starting ───────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│  Starting #3 network-tools:1.3                                               │
+│                                                                              │
+│    ✓ Checking quota                                               done       │
+│    ✗ Pulling airlock/network-tools:1.3                            FAILED     │
+│    · Creating scratch volume (10 GiB)                                        │
+│    · Mounting home /home/alice                                               │
+│    · Starting container                                                      │
+│                                                                              │
+│    Pull failed: registry.example.com timed out after 3 retries.              │
+│    Nothing was created. The registry may be busy;                            │
+│    try again in a minute. Reference: err-31be09                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│   [R] Retry                [Esc] Back to menu                                │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                             Detach key: Ctrl-\  │
+└──────────────────────────────────────────────────────────────────────────────┘

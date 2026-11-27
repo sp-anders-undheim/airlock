@@ -1,0 +1,24 @@
+ airlock › starting  alice · 2/3 sessions · home 1.2…  detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+   Starting #3 ansible:2.15 (lab)
+
+     ✓ Checking quota                                               done
+     ⠹ Pulling airlock/ansible:2.15                 ██████░░░░░░ 180/340 MB
+     · Creating scratch volume (10 GiB)
+     · Mounting home /home/alice
+     · Starting container
+
+     You'll be attached as soon as it's ready.
+
+
+
+
+
+
+
+
+
+
+
+
+ esc cancel

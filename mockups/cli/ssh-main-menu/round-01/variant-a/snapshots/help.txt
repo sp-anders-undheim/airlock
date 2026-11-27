@@ -1,0 +1,24 @@
+┌─ Airlock › Help ───────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│  Menu keys                                                                   │
+│    ↑↓ or j k  move         Enter  attach (starts it if stopped)              │
+│    N new   R restart   S stop   D remove   I images                          │
+│    F favourites   O settings   H help   Q quit                               │
+│                                                                              │
+│  Inside a session                                                            │
+│    Ctrl-\        detach: back here, the session keeps running                │
+│    Ctrl-\ Ctrl-\ send the key itself to the program                          │
+│    exit          leave the shell (then the idle policy applies)              │
+│                                                                              │
+│  Shortcuts (skip this menu)                                                  │
+│    ssh -t alice@airlock resume [N]        attach to #N or the latest         │
+│    ssh -t alice@airlock new ansible:2.15  start and attach                   │
+│    ssh alice@airlock ls [--json]          list sessions                      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│   [Esc] Back                                                                 │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                             Detach key: Ctrl-\  │
+└──────────────────────────────────────────────────────────────────────────────┘

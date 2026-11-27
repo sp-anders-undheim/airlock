@@ -1,0 +1,24 @@
+ airlock  alice · 2/3 sessions · home 1.2/5 GiB        detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ / ans 2.15█
+ ──────────────────────────────────────────────────────────────────────────────
+ SESSIONS 2/3
+   no match
+
+ NEW SESSION   all tags
+ ▶ ★ ansible:2.15
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ⏎ choose · → options · ↑↓ move · esc clear

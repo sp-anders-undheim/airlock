@@ -1,0 +1,24 @@
+ Airlock                                      alice │ home 1.2/5 GiB ██░░░░░░░░
+ Message of the day: Maintenance Sat 06:00-08:00
+┌─ Sessions 2/3 ─────────────┐┌─ ! Restart #1 ansible:latest ──────────────────┐
+│ ▶ #1 ansible:latest      ● ││                                                │
+│    deploy · detached 2h 14m││ A newer ansible:latest is available (published │
+│   #2 db-clients:2.3      ○ ││ 2 days ago).                                   │
+│    no name · stopped 1d    ││                                                │
+│                            ││  Current: 2.16  sha256:3f9a1c0d (yours)        │
+│   + New session            ││  Newer:   2.17  sha256:c41d77e0                │
+│     1 free slot            ││                                                │
+│                            ││ Restart recreates the container: home is kept, │
+│                            ││ scratch is wiped (3.4 GiB).                    │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││ [U] Use newer                                  │
+│                            ││ [K] Keep current version                       │
+│                            ││ [Esc] Cancel                                   │
+└────────────────────────────┘└────────────────────────────────────────────────┘
+
+ U use newer  K keep current version  Esc cancel

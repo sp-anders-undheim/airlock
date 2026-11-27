@@ -1,0 +1,24 @@
+ airlock  alice · 2/3 sessions · home 1.2/5 GiB        detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ ? Restart #1 ansible:latest?
+ ──────────────────────────────────────────────────────────────────────────────
+
+   Restart recreates the container from the same image.
+
+     ✓ home (~) is kept
+     ✗ scratch (/scratch, 3.4 GiB) is wiped
+     ✗ running processes are killed
+
+   y restart    n cancel
+
+
+
+
+
+
+
+
+
+
+

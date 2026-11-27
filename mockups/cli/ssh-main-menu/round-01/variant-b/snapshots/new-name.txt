@@ -1,0 +1,24 @@
+ Airlock › New session › name                 alice │ home 1.2/5 GiB ██░░░░░░░░
+ Message of the day: Maintenance Sat 06:00-08:00
+┌─ Sessions 2/3 ─────────────┐┌─ New session ──────────────────────────────────┐
+│   #1 ansible:latest      ● ││ Image     ansible:2.15                         │
+│    deploy · detached 2h 14m││ Number    #3                                   │
+│   #2 db-clients:2.3      ○ ││ Home      ~ (shared by all your sessions)      │
+│    no name · stopped 1d    ││ Scratch   a new, empty 10 GiB /scratch         │
+│   #3 ansible:2.15        … ││                                                │
+│    new                     ││ Name      [lab█                 ]              │
+│                            ││           optional · letters, digits, - _ .    │
+│   + New session            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+│                            ││                                                │
+└────────────────────────────┘└────────────────────────────────────────────────┘
+
+ ⏎ start session  Esc back

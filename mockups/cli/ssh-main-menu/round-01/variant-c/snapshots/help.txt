@@ -1,0 +1,24 @@
+ airlock › help  alice · 2/3 sessions · home 1.2/5 G…  detach Ctrl-\ d · ? help
+ motd: Maintenance Sat 06:00-08:00
+
+ Menu
+   ↑↓ j k   move           ⏎  attach / start     → l  more
+   /        search all     n  go to new session  i  all tags
+   r restart   s stop   d remove   f ★   o settings   q quit
+
+ Inside a session: prefix Ctrl-\
+   Ctrl-\ d      detach: back here, the session keeps running
+   Ctrl-\ l      list your sessions        Ctrl-\ ?   help
+   Ctrl-\ Ctrl-\ send Ctrl-\ to the program
+
+ Shortcuts (skip this menu)
+   ssh -t alice@airlock resume [N]       attach to #N or the latest
+   ssh -t alice@airlock new ansible:2.15 start and attach
+   ssh alice@airlock ls                  tab-separated when piped
+
+
+
+
+
+
+ esc back

@@ -1,0 +1,24 @@
+┌─ Airlock › New session › Image › Tag › Name ───────────────────────── alice ─┐
+│                                                                              │
+│  Name it (optional)                                                          │
+│                                                                              │
+│    Image:   ansible:2.15                                                     │
+│    Number:  #3   (3 of 3 sessions)                                           │
+│    Disk:    home ~ (1.2 / 5 GiB) + a new 10 GiB scratch                      │
+│                                                                              │
+│    Name:    [lab█                 ]                                          │
+│             letters, digits, - _ .   Leave empty to skip.                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│  ──────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│                                                                              │
+│   [Enter] Start session    [Esc] Back                                        │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                             Detach key: Ctrl-\  │
+└──────────────────────────────────────────────────────────────────────────────┘

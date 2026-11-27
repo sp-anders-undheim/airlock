@@ -1,0 +1,24 @@
+ Airlock › Settings                           alice │ home 1.2/5 GiB ██░░░░░░░░
+ Message of the day: Maintenance Sat 06:00-08:00
+   Detach key
+   Leaves a session running and returns to this menu. Press it twice to
+   send it to the program instead.
+
+     (•) Ctrl-\   default; unused by shells, tmux, screen, k9s
+   ▶ ( ) Ctrl-_   same as Ctrl-/ on most keyboards; readline undo
+     ( ) F12      function key; some terminals grab it
+     ( ) Ctrl-g   clashes with emacs/nano/less cancel
+      -  Ctrl-a   blocked: screen, bash start-of-line
+      -  Ctrl-b   blocked: tmux prefix
+      -  Ctrl-p   blocked: Docker detach, bash history
+      -  Ctrl-]   blocked: telnet escape
+
+   Idle policy (set by your admin): idle-timeout 8h
+
+
+
+
+
+
+
+ ⏎ use this key  Esc back
