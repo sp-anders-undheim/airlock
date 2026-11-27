@@ -21,7 +21,7 @@ If something essential is missing and can't be derived, ask, and don't guess.
 
 1. Read the work item's `PLAN.md`, `STATUS.md`, `HANDOVER.md` and any previous `TEST-REPORT.md`, plus the design docs relevant to the scope.
 2. Set up the environment exactly as `HANDOVER.md` describes. If those instructions are wrong, that's a finding.
-3. Run the tests. Save the **full raw output** to `work/NN-slug/test-logs/<run-id>-<suite>.log`. That folder is git-ignored, so never paste whole logs into the report.
+3. Run the tests, **always with a timeout** (for example `timeout 600 …`; see AGENTS.md §6.1), and never start an interactive program without one. Save the **full raw output** to `work/NN-slug/test-logs/<run-id>-<suite>.log`. That folder is git-ignored, so never paste whole logs into the report.
 4. **Re-run each failure up to 3 times** to separate real failures from flaky ones.
 5. Write missing tests where the scope clearly needs them (for example an E2E test for a new flow). Commit them as `[NN-slug] tester: add …`.
 6. Fix **trivial** issues yourself, then re-run (see below).

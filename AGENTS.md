@@ -64,6 +64,16 @@ If you change a full doc, update its `.summary.md` in the same commit.
 - Keep the chat output short. Detail belongs in the work item files.
 - Clean up temporary files, and leave the repository in a working state at the end of every session.
 
+### 6.1 Commands: always bounded, never huge
+
+A hung command blocks the whole session with no visible progress. To avoid that:
+
+- **Never write files through huge shell commands.** Don't use `cat > file <<'EOF'` heredocs, long `echo`/`printf` chains or inline `python -c` scripts to produce more than about 50 lines. Use the file create/edit tools instead, and split big files into several smaller create/edit steps.
+- **Always put a timeout on commands that could hang or run long**, e.g. `timeout 60 python3 main.py --snapshot main`. This covers tests, builds, servers, curses or TUI programs, network calls, and anything that might wait for input. Pick a limit that fits the job, usually 30 to 300 s.
+- **Never start interactive programs without a timeout and a non-interactive mode.** For example, use `--snapshot`, `--help` or `-y`, close stdin with `</dev/null`, and use `git --no-pager`.
+- **Keep the output small.** Pipe noisy output to a log file and show only `tail -n 50`, or grep it.
+- If a command hits its timeout, don't just rerun it unchanged. Find out why it hung, or use a smaller step.
+
 ## 7. Role agents
 
 The role files in [.github/agents/](.github/agents/) describe five roles: Web Designer, CLI Designer, Implementer, Tester and Doc Writer. The human may not be able to pick one from a dropdown, so roles are used like this:

@@ -19,6 +19,8 @@ Follow [AGENTS.md](../../AGENTS.md) and the **`mockup-rounds`** skill, which def
 
 Each variant is a folder `round-NN/variant-<x>/` containing a runnable prototype.
 
+> **Bounded commands (AGENTS.md §6.1).** Write `main.py` with the file create/edit tools in several chunks, never with one giant `cat <<EOF` heredoc. Always run prototypes with a timeout and no stdin: `timeout 30 python3 main.py --snapshot main </dev/null`. Never start the interactive curses UI from a tool call.
+
 - **Default technology: Python 3, standard library only** (`curses`), as a single `main.py`. Run it with `python3 mockups/cli/<screen>/round-NN/variant-<x>/main.py`.
   - If a variant really benefits from a TUI library, you may use one. List it in the round `README.md` with exact setup commands, and prefer something installable with a single `pip install`.
   - The prototype technology is **not** a decision about the real implementation.
