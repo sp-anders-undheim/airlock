@@ -1,0 +1,24 @@
+┌─ Airlock › Options ────────────────────────────────────────────────── alice ─┐
+│  Your personal settings, saved for your account.                             │
+│ ┌─ Options ────────────┐┌─ Detach key ─────────────────────────────────────┐ │
+│ │   Appearance         ││ Inside a session press the prefix, then q to     │ │
+│ │ ▶ Detach key         ││ detach. Prefix twice sends it to the program.    │ │
+│ │   Limits & policy    ││ Now: Ctrl-g q.                                   │ │
+│ │   About              ││                                                  │ │
+│ │                      ││ ▶ (•) Ctrl-g  default · same key on every layout │ │
+│ │                      ││   ( ) Ctrl-t  rarely used (transpose chars)      │ │
+│ │                      ││   ( ) Ctrl-\  needs AltGr on Nordic keyboards    │ │
+│ │                      ││   ( ) Ctrl-o  clashes with nano 'save'           │ │
+│ │                      ││    -  Ctrl-a  blocked: bash line start, screen   │ │
+│ │                      ││    -  Ctrl-b  blocked: tmux                      │ │
+│ │                      ││    -  Ctrl-p  blocked: Docker, bash history      │ │
+│ │                      ││    -  Ctrl-]  blocked: telnet escape             │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ └──────────────────────┘└──────────────────────────────────────────────────┘ │
+│   [Enter] Use this key     [Esc] Back                                        │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

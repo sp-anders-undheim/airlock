@@ -1,0 +1,24 @@
+┌─ Airlock ──────────────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│                          ▄▀█ █ █▀█ █   █▀█ █▀▀ █▄▀                           │
+│                          █▀█ █ █▀▄ █▄▄ █▄█ █▄▄ █ █                           │
+│                                                                              │
+│                             Welcome back, alice                              │
+│                                                                              │
+│                                                                              │
+│                 ▶ Resume #1 ansible:latest                 r                 │
+│       ┌─ ! Session taken over ───────────────────────────────────────┐       │
+│       │                                                              │       │
+│       │  #1 ansible:latest was opened from the web                   │       │
+│       │  at 14:02 (Firefox, 10.20.4.17).                             │       │
+│       │                                                              │       │
+│       │  Only one terminal can be attached at a time, so             │       │
+│       │  this one was disconnected. The session keeps running.       │       │
+│       │                                                              │       │
+│       │  [Enter] Take it back   [Esc] Back to menu                   │       │
+│       └──────────────────────────────────────────────────────────────┘       │
+│                                                                              │
+│                   ↑↓ move   ⏎ select   or press the letter                   │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

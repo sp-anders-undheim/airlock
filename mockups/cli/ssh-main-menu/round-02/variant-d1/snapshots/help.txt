@@ -1,0 +1,24 @@
+┌─ Airlock › Help ───────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│ ┌─ Help ───────────────┐┌─ Inside a session ───────────────────────────────┐ │
+│ │   Getting started    ││ Ctrl-g q      detach; the session keeps running  │ │
+│ │ ▶ Inside a session   ││ Ctrl-g l      list your sessions                 │ │
+│ │   Shortcuts          ││ Ctrl-g ?      help                               │ │
+│ │   Files              ││ Ctrl-g Ctrl-g  send Ctrl-g to the program        │ │
+│ │   Idle & limits      ││                                                  │ │
+│ │                      ││ exit in the shell ends the attachment; the idle  │ │
+│ │                      ││ policy then decides when the session stops.      │ │
+│ │                      ││                                                  │ │
+│ │                      ││ The prefix can be changed in Options > Detach    │ │
+│ │                      ││ key.                                             │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ └──────────────────────┘└──────────────────────────────────────────────────┘ │
+│   [↑↓] Topic               [Esc] Back                                        │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

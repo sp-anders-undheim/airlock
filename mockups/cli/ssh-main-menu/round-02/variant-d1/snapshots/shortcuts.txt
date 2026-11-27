@@ -1,0 +1,23 @@
+$ ssh alice@airlock                        # intro screen
+
+$ ssh alice@airlock ls
+ID  IMAGE               NAME      STATE    TERMINAL  UPTIME
+1   ansible:latest      deploy    running  detached  2h14m
+2   db-clients:2.3      -         stopped  -         1d
+
+$ ssh alice@airlock ls --json
+{"id":1,"image":"ansible:latest","name":"deploy","state":"running","tty":false}
+{"id":2,"image":"db-clients:2.3","name":null,"state":"stopped","tty":false}
+
+$ ssh -t alice@airlock resume             # last used: #1
+airlock: attached to #1 ansible:latest (deploy). Ctrl-g q detaches.
+alice@ansible:latest #1 ~ $
+
+$ ssh -t alice@airlock new ansible:2.15
+airlock: #3 ansible:2.15 · pulling 340 MB … starting … ready
+airlock: Ctrl-g q detaches.
+alice@ansible:2.15 #3 ~ $
+
+$ ssh -t alice@airlock resume 5; echo $?
+airlock: no session #5. You have #1, #2.
+2

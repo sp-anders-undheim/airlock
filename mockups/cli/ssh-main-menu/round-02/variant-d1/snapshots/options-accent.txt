@@ -1,0 +1,24 @@
+┌─ Airlock › Options ────────────────────────────────────────────────── alice ─┐
+│  Your personal settings, saved for your account.                             │
+│ ┌─ Options ────────────┐┌─ Appearance ─────────────────────────────────────┐ │
+│ │ ▶ Appearance         ││ Theme                                            │ │
+│ │   Detach key         ││   (•) Default     your terminal colours + cyan   │ │
+│ │   Limits & policy    ││   ( ) Solarized   dark, calm blue and yellow     │ │
+│ │   About              ││   ( ) Nord        cool arctic blues              │ │
+│ │                      ││   ( ) Gruvbox     warm retro browns              │ │
+│ │                      ││   ( ) Dracula     purple and pink                │ │
+│ │                      ││   ( ) Monochrome  no colour (as with NO_COLOR)   │ │
+│ │                      ││                                                  │ │
+│ │                      ││ Accents                                          │ │
+│ │                      ││   ( ) Rich        coloured bars and frames       │ │
+│ │                      ││ ▶ (•) Muted       colour on keys and states      │ │
+│ │                      ││                                                  │ │
+│ │                      ││ Sample  ● running  ! 25m left  ✗ failed  [N]     │ │
+│ │                      ││          ▶ selected row    bar                   │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ └──────────────────────┘└──────────────────────────────────────────────────┘ │
+│   [↑↓] Preview live        [Enter] Keep             [Esc] Revert             │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

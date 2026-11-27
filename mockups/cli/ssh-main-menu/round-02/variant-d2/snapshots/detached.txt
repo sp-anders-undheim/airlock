@@ -1,0 +1,24 @@
+┌─ Airlock ──────────────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│   ▄▀█ █ █▀█ █   █▀█ █▀▀ █▄▀    Welcome back, alice                           │
+│   █▀█ █ █▀▄ █▄▄ █▄█ █▄▄ █ █    Maintenance Sat 06:00-08:00                   │
+│                                                                              │
+│                                                                              │
+│ ┌─ Start ────────────────────┐┌─ Your sessions 3/3 ────────────────────────┐ │
+│ │ ▶ Resume last (#3)       r ││ ● #1 ansible:latest  running               │ │
+│ │   New session            n ││      deploy · newer image available        │ │
+│ │                            ││ ○ #2 db-clients:2.3  stopped               │ │
+│ │   Your sessions (3/3)    s ││      no name                               │ │
+│ │   Options                o ││ ● #3 ansible:2.15    running   ← last      │ │
+│ │   Help                   ? ││      lab                                   │ │
+│ │   Quit                   q ││                                            │ │
+│ │                            ││ ⏎ attaches to the highlighted session      │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ └────────────────────────────┘└────────────────────────────────────────────┘ │
+│   Detached from #3. It keeps running (idle-timeout 8h).                      │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

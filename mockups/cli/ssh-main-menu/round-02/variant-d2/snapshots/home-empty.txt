@@ -1,0 +1,24 @@
+┌─ Airlock ──────────────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│   ▄▀█ █ █▀█ █   █▀█ █▀▀ █▄▀    Welcome, alice                                │
+│   █▀█ █ █▀▄ █▄▄ █▄█ █▄▄ █ █    Maintenance Sat 06:00-08:00                   │
+│                                                                              │
+│                                                                              │
+│ ┌─ Start ────────────────────┐┌─ New session ──────────────────────────────┐ │
+│ │ ▶ New session            n ││ Favourites                                 │ │
+│ │                            ││ ★ ansible    Ansible 2.17, ansible-lint,…  │ │
+│ │   Your sessions (0/3)    s ││ ★ k8s-tools  kubectl, helm, k9s, kustomi…  │ │
+│ │   Options                o ││                                            │ │
+│ │   Help                   ? ││ 5 approved images in total.                │ │
+│ │   Quit                   q ││                                            │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ │                            ││                                            │ │
+│ └────────────────────────────┘└────────────────────────────────────────────┘ │
+│   ↑↓ move   ⏎ select   or press the letter                                   │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

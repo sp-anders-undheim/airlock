@@ -1,0 +1,24 @@
+┌─ Airlock › Image catalogue ────────────────────────────────────────── alice ─┐
+│  Approved images                                                             │
+│ ┌─ Images ─────────────┐┌─ ansible · tags ─────────────────────────────────┐ │
+│ │ ★ Favourites         ││   latest   = 2.17, published 2 days ago          │ │
+│ │ ▶ ★ ansible          ││   2.16                                           │ │
+│ │   ★ k8s-tools        ││   2.15                                           │ │
+│ │ All approved images  ││   2.14     ! deprecated, EOL 2026-12-31          │ │
+│ │     db-clients       ││                                                  │ │
+│ │     network-tools    ││ Ansible 2.17, ansible-lint, Python 3.12,         │ │
+│ │     python-dev       ││ sshpass, git                                     │ │
+│ │                      ││                                                  │ │
+│ │                      ││ latest is preselected: ⏎ twice starts it.        │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ │                      ││                                                  │ │
+│ └──────────────────────┘└──────────────────────────────────────────────────┘ │
+│   [Enter] Tags             [f] ★ Favourite          [Esc] Back               │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

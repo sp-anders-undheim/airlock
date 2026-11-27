@@ -1,0 +1,24 @@
+┌─ Airlock ──────────────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│   ▄▀█ █ █▀█ █   █▀█ █▀▀ █▄▀    Welcome back, alice                           │
+│   █▀█ █ █▀▄ █▄▄ █▄█ █▄▄ █ █    Maintenance Sat 06:00-08:00                   │
+│                                                                              │
+│                                                                              │
+│ ┌─ Start ────────────────────┐┌─ Your sessions 3/3 ────────────────────────┐ │
+│ │ ▶ Resume last (#1)       r ││ ● #1 ansible:latest  running   ← last      │ │
+│ │   New session            n ││      deploy · newer image available        │ │
+│ │     ┌─ ! Can't start a new session ────────────────────────────────┐     │ │
+│ │     │                                                              │     │ │
+│ │     │  You already have 3 of 3 sessions.                           │     │ │
+│ │     │                                                              │     │ │
+│ │     │  Remove one you don't need ([D] in the menu),                │     │ │
+│ │     │  or ask an admin to raise your limit.                        │     │ │
+│ │     │                                                              │     │ │
+│ │     │  [Enter] OK                                                  │     │ │
+│ │     └──────────────────────────────────────────────────────────────┘     │ │
+│ │                            ││                                            │ │
+│ └────────────────────────────┘└────────────────────────────────────────────┘ │
+│   ↑↓ move   ⏎ select   or press the letter                                   │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

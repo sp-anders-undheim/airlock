@@ -1,0 +1,24 @@
+┌─ Airlock ──────────────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│                          ▄▀█ █ █▀█ █   █▀█ █▀▀ █▄▀                           │
+│                          █▀█ █ █▀▄ █▄▄ █▄█ █▄▄ █ █                           │
+│                                                                              │
+│                                Welcome, alice                                │
+│                                                                              │
+│                                                                              │
+│                 ▶ New session                              n                 │
+│                    pick an image; latest tag preselected                     │
+│                                                                              │
+│                   Your sessions (0/3)                      s                 │
+│                   Options                                  o                 │
+│                   Help                                     ?                 │
+│                   Quit                                     q                 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│               Message of the day: Maintenance Sat 06:00-08:00                │
+│                                                                              │
+│                   ↑↓ move   ⏎ select   or press the letter                   │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

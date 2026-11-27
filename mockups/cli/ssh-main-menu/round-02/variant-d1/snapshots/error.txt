@@ -1,0 +1,24 @@
+┌─ Airlock ──────────────────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│                          ▄▀█ █ █▀█ █   █▀█ █▀▀ █▄▀                           │
+│                          █▀█ █ █▀▄ █▄▄ █▄█ █▄▄ █ █                           │
+│                                                                              │
+│                             Welcome back, alice                              │
+│                                                                              │
+│                                                                              │
+│                 ▶ Resume #1 ansible:latest                 r                 │
+│       ┌─ ! Can't start a new session ────────────────────────────────┐       │
+│       │                                                              │       │
+│       │  You already have 3 of 3 sessions.                           │       │
+│       │                                                              │       │
+│       │  Remove one you don't need ([D] in the menu),                │       │
+│       │  or ask an admin to raise your limit.                        │       │
+│       │                                                              │       │
+│       │  [Enter] OK                                                  │       │
+│       └──────────────────────────────────────────────────────────────┘       │
+│               Message of the day: Maintenance Sat 06:00-08:00                │
+│                                                                              │
+│                   ↑↓ move   ⏎ select   or press the letter                   │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘

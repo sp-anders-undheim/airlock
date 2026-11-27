@@ -1,0 +1,24 @@
+┌─ Airlock › Starting ───────────────────────────────────────────────── alice ─┐
+│                                                                              │
+│  Starting #3 ansible:2.15 (lab)                                              │
+│                                                                              │
+│    ✓ Checking quota                                               done       │
+│    ⠹ Pulling airlock/ansible:2.15                 ██████░░░░░░ 180/340 MB    │
+│    · Creating scratch volume (10 GiB)                                        │
+│    · Mounting home /home/alice                                               │
+│    · Starting container                                                      │
+│                                                                              │
+│    You'll be attached as soon as it's ready.                                 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│   [Esc] Cancel                                                               │
+│                                                                              │
+│  Home 1.2 / 5 GiB ██░░░░░░░░                               Detach: Ctrl-g q  │
+└──────────────────────────────────────────────────────────────────────────────┘
