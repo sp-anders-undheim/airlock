@@ -10,7 +10,9 @@
 {
   "server": {
     "name": "airlock-poc",
-    "ssh_hint": "ssh -p 2222 {user}@localhost"
+    "ssh_hint": "ssh -p 2222 {user}@localhost",
+    // Public web address, used in SSH login messages ("Request it at <web URL>").
+    "web_url": "http://localhost:8080"
   },
 
   // Bootstrap-only sections (read at start-up): runtime driver and the single storage pool (v1).

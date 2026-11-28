@@ -7,7 +7,11 @@
 #   backend  (internal)  postgres + core              only the Core reaches the state store
 #   frontend             core + gateways              gateways reach only the Core
 #   sessions             dind + registry + demo-target session containers live inside dind on this side
+#   directory            core + samba (auth-sim)   only the Core talks to the directory
 # The Docker API is a Unix socket in the dind-sock volume, mounted only into core and seed-images. No TCP 2375.
+#
+# Auth simulation (opt-in, dev only, Q36): `make up-ldap` = the stack in LDAP mode with a simulated Active Directory:
+#   AIRLOCK_CONFIG_FILE=airlock.ldap.jsonc docker compose --profile auth-sim up -d --build
 
 name: airlock
 
@@ -122,7 +126,8 @@ services:
     build: {context: ., target: airlock-core}
     image: airlock-core:dev
     environment:
-      AIRLOCK_CONFIG: /etc/airlock/airlock.jsonc
+      # config/airlock.jsonc = static users only; config/airlock.ldap.jsonc = LDAP mode (needs --profile auth-sim)
+      AIRLOCK_CONFIG: /etc/airlock/${AIRLOCK_CONFIG_FILE:-airlock.jsonc}
       AIRLOCK_LISTEN: ":7000"
       AIRLOCK_CORE_SECRET_FILE: /api-secret/core_api_secret
       AIRLOCK_DB_HOST: postgres
@@ -136,7 +141,8 @@ services:
       - api-secret:/api-secret:ro
       - dind-sock:/var/run/dind
       - audit-log:/var/log/airlock
-    networks: [backend, frontend]
+      - auth-sim-ca:/auth-sim:ro
+    networks: [backend, frontend, directory]
     healthcheck:
       test: ["CMD", "/usr/local/bin/airlock-core", "healthcheck"]
       interval: 3s
@@ -146,6 +152,9 @@ services:
       postgres: {condition: service_healthy}
       dind: {condition: service_healthy}
       seed-images: {condition: service_completed_successfully}
+      # Only with --profile auth-sim: wait for the directory's CA on first start. Stopping samba later is fine:
+      # local accounts keep working without the directory.
+      samba: {condition: service_healthy, required: false}
     restart: unless-stopped
     logging: *logging
 
@@ -203,6 +212,33 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # Simulated Active Directory (Samba AD DC, realm CORP.AIRLOCK.TEST) for LDAP mode. Seeded users: see
+  # images/samba-ad/entrypoint.sh. First start provisions the domain (~1 min).
+  samba:
+    profiles: [auth-sim]
+    build: {context: ./images/samba-ad}
+    image: airlock-samba-ad:dev
+    hostname: dc1
+    domainname: corp.airlock.test
+    volumes:
+      - ./.secrets:/secrets:ro
+      - samba-data:/var/lib/samba
+      - samba-etc:/etc/samba
+      - auth-sim-ca:/export
+    networks:
+      directory:
+        aliases: [dc1.corp.airlock.test]
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/lib/samba/.airlock-seeded && test -f /export/ca.pem && bash -c '</dev/tcp/127.0.0.1/636'"]
+      interval: 5s
+      timeout: 4s
+      retries: 60
+      start_period: 120s
+    depends_on:
+      secrets-init: {condition: service_completed_successfully}
+    restart: unless-stopped
+    logging: *logging
+
 volumes:
   api-secret:
   registry-auth:
@@ -213,9 +249,14 @@ volumes:
   airlock-init-bin:
   ssh-hostkey:
   audit-log:
+  samba-data:
+  samba-etc:
+  auth-sim-ca:
 
 networks:
   backend:
     internal: true
   frontend: {}
   sessions: {}
+  directory:
+    internal: true

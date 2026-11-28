@@ -101,7 +101,9 @@ func genSecrets(dir, apiDir, regDir string) error {
 		}
 	}
 	files := map[string]int{"core_api_secret": 40, "postgres_password": 32, "admin_password": 14, "alice_password": 14, "bob_password": 14,
-		"registry_password": 32}
+		"registry_password": 32,
+		// auth-sim (simulated Active Directory, dev only): domain admin, LDAP service account, shared test user password.
+		"ad_admin_password": 14, "ldap_bind_password": 24, "ad_user_password": 14}
 	for name, n := range files {
 		p := filepath.Join(dir, name)
 		if name == "core_api_secret" && apiDir != "" {
@@ -113,7 +115,11 @@ func genSecrets(dir, apiDir, regDir string) error {
 		if _, err := os.Stat(p); err == nil {
 			continue
 		}
-		if err := os.WriteFile(p, []byte(randomString(n)+"\n"), 0o644); err != nil {
+		v := randomString(n)
+		if strings.HasPrefix(name, "ad_") || strings.HasPrefix(name, "ldap_") {
+			v += "-7Qx" // AD password complexity: upper, lower, digit and symbol, whatever the random part holds
+		}
+		if err := os.WriteFile(p, []byte(v+"\n"), 0o644); err != nil {
 			return err
 		}
 		owner(p)

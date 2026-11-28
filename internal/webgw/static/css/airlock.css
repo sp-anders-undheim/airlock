@@ -305,7 +305,7 @@ table.t .r { text-align:right; }
 
 /* ---------- login ---------- */
 .login { height:100%; display:grid; place-items:center; }
-.login form { width:min(360px, 92vw); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:26px 28px; box-shadow:0 12px 40px rgba(0,0,0,.4); }
+.login > form { width:min(360px, 92vw); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:26px 28px; box-shadow:0 12px 40px rgba(0,0,0,.4); }
 .login h1 { margin:0 0 2px; display:flex; align-items:center; gap:8px; font-size:22px; } .login h1 .icon { width:22px; height:22px; color:var(--accent); }
 .login input { width:100%; } .login .btn { width:100%; margin-top:18px; padding:8px; }
 .login .acard { width:min(380px, 92vw); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:26px 28px; box-shadow:0 12px 40px rgba(0,0,0,.4); }
@@ -324,14 +324,14 @@ table.t .r { text-align:right; }
 .login .rhead .icon.ok { color:var(--ok); } .login .rhead .icon.wait { color:var(--warn); } .login .rhead .icon.no { color:var(--err); } .login .rhead .icon.hi { color:var(--accent); }
 .idbox { display:grid; grid-template-columns:110px 1fr; gap:4px 10px; border:1px solid var(--line); border-radius:6px; padding:10px 12px; background:var(--bg); font-size:13px; }
 .idbox .k { color:var(--dim); } .idbox .mono { font-family:ui-monospace, monospace; }
-.login textarea { width:100%; min-height:70px; resize:vertical; }
+.login textarea { width:100%; min-height:70px; resize:vertical; font:inherit; }
 .login .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
 .login .actions .btn { width:auto; margin-top:0; padding:6px 14px; }
 .quote { border-left:3px solid var(--line); padding:2px 10px; margin:10px 0 0; font-style:italic; white-space:pre-wrap; }
 
 /* ---------- admin: access requests, providers ---------- */
 .nbadge { margin-left:auto; background:var(--warn); color:#222; border-radius:9px; padding:0 7px; font-size:11px; font-weight:700; line-height:17px; }
-.atabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:6px 0 14px; max-width:1000px; }
+.atabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:6px 0 14px; }
 .atabs a { padding:6px 12px; color:var(--dim); border-bottom:2px solid transparent; }
 .atabs a.active { color:var(--fg); border-bottom-color:var(--accent); }
 .atabs a:hover { text-decoration:none; color:var(--fg); }
@@ -341,5 +341,5 @@ table.t .r { text-align:right; }
 .ptag { display:inline-block; border:1px solid var(--dim); color:var(--dim); border-radius:9px; padding:0 7px; font-size:11px; line-height:16px; white-space:nowrap; }
 .ptag.ext { border-color:var(--accent); color:var(--accent); }
 .person b { display:block; } .person .mono { font-family:ui-monospace, monospace; font-size:12px; color:var(--dim); display:block; } .person .em { font-size:12px; color:var(--dim); }
-.empty { text-align:center; padding:40px 0; } .empty .icon { width:34px; height:34px; color:var(--ok); } .empty b { display:block; font-size:16px; margin:8px 0 14px; }
+.aempty { text-align:center; padding:40px 0; } .aempty > .icon { width:34px; height:34px; color:var(--ok); } .aempty b { display:block; font-size:16px; margin:8px 0 14px; }
 .kv2 code { font-size:12px; }

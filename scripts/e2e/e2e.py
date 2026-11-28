@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -166,10 +167,12 @@ def main():
         pass
     admin.api("POST", "/admin/users", {"username": USER, "display_name": "E2E", "password": PASSWORD, "roles": ["user"]})
     state = {}
+    external = [p["name"] for p in admin.api("GET", "/admin/info").get("providers", []) if p["name"] != "static"]
+    log("auth mode: static" + (" + " + ", ".join(external) if external else " only"))
 
     def stack_healthy():
-        out = sh("docker compose ps --format '{{.Service}} {{.Health}} {{.State}}'").stdout
-        for svc in ["postgres", "dind", "registry", "core", "ssh-gateway", "web-gateway"]:
+        out = sh("docker compose --profile auth-sim ps --format '{{.Service}} {{.Health}} {{.State}}'").stdout
+        for svc in ["postgres", "dind", "registry", "core", "ssh-gateway", "web-gateway"] + (["samba"] if "ldap" in external else []):
             line = next((l for l in out.splitlines() if l.startswith(svc + " ")), "")
             assert "healthy" in line and "unhealthy" not in line, f"{svc}: {line or 'missing'}"
     check("stack is up and healthy", stack_healthy)
@@ -364,6 +367,10 @@ def main():
             left = sh("docker compose exec -T dind docker -H unix:///var/run/dind/docker.sock ps -aq --filter label=airlock.user=" + USER).stdout.strip()
         assert not left, "leftover containers were not removed: " + left
     check("DinD restart ends sessions with reason outage and removes leftovers", dind_restart)
+
+    if "ldap" in external:
+        import ldap_checks
+        ldap_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, ssh_run=ssh_run, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp))
 
     # cleanup
     try:

@@ -172,7 +172,7 @@
       h('a', { href: '#requests', class: reqTab === k ? 'active' : '', on: { click: (e) => { e.preventDefault(); reqTab = k; render(); } } }, label + ' (' + (l.counts[k] || 0) + ')'))));
     if (!l.requests.length) {
       if (reqTab === 'pending') {
-        body.append(h('div', { class: 'panel empty' }, A.icon('checkc'), h('b', {}, 'No pending requests'),
+        body.append(h('div', { class: 'panel aempty', style: 'max-width:none' }, A.icon('checkc'), h('b', {}, 'No pending requests'),
           h('button', { class: 'btn', on: { click: () => { location.hash = '#users-add'; current = 'users'; render(); } } }, A.icon('plus'), ' Add user')));
       } else body.append(h('div', { class: 'panel dim' }, 'Nothing here.'));
       return;
