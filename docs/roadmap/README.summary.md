@@ -1,6 +1,6 @@
 # Airlock — Roadmap (the short version)
 
-> Status: **Draft v0.2** · Human edition · Full version: [README.md](README.md)
+> Status: **Draft v0.3** · Human edition · Full version: [README.md](README.md)
 
 ## How the naming works
 - **Letters** (A, B, C…) = stages. They only identify a stage, they don't set the order. No more "step 1.1.3-final-v2".
@@ -13,7 +13,7 @@
 | | Stage | Status |
 |-|-------|--------|
 | A | v1 PoC | ✅ done (v1) |
-| B | Auth providers: LDAP **or** OIDC, SAML research | 🚧 **in progress (v2)**: mockups ✅, building next |
+| B | Auth providers: LDAP **or** OIDC, SAML research | ✅ **done (v2)**: LDAP, OIDC, access requests; SAML: recommended to drop |
 | C | Image catalogue: registries, tags, auto-detect, UI (**D merged in**) | planned |
 | D | ~~Catalogue frontend~~ → merged into C | merged |
 | E | Kubernetes runtime + storage (the production blocker) | planned |

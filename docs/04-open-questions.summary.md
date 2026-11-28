@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.9** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.10** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -57,9 +57,10 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 - SFTP to home and shared volumes (Q32, now roadmap stage H), offloading to a data lake (Q33)
 - Multiple storage pools: placement and removal (Q16–Q17)
 - More Docker modes (Q19), more idle rules (Q20), a net-diag image (Q21)
+- Backlog from stage B: **SAML** only via an OIDC broker (recommendation, waiting for you), and a **directory sync** that disables Airlock accounts whose AD/IdP entry is disabled or gone
 
 ## Things you need to decide / look at
-- **Stage B is in progress (v2):** Q35–Q39 and Q44 are decided, auth mockups approved; next up is the implementation.
+- **Stage B is done (v2):** LDAP, OIDC and access requests are implemented. Please confirm the SAML recommendation (drop it, broker if ever needed) and say whether the directory sync goes on the backlog.
 - **Q18 is done**, so storage is no longer blocking the PoC. 🎉
 - Q8 (ended session retention) and Q7a are the next ones the implementer will hit.
 - Then skim Q23–Q31 before anyone implements the web workspace.

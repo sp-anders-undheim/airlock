@@ -1,6 +1,6 @@
 # Stage B — Auth providers (the short version)
 
-> Status: **Draft v0.4** · Human edition · 🚧 **In progress (v2)** · Full version: [B-auth-providers.md](B-auth-providers.md)
+> Status: **Draft v0.5** · Human edition · ✅ **Done (v2)** · Full version: [B-auth-providers.md](B-auth-providers.md)
 
 ## What you get
 - **LDAP (AD first)** for web *and* SSH. Your AD password works in `ssh`, finally.
@@ -8,7 +8,7 @@
 - ⚠️ **One external provider at a time:** `static` (break-glass) + **either** LDAP **or** OIDC. Both at once = config error. No account linking.
 - **Request access** page for people who exist in AD/IdP but not in Airlock. Admins approve (and pick roles) or reject.
 - Admins can still **pre-create** users.
-- **SAML:** research only. PingFederate and Entra both speak OIDC, and XML signatures are a known footgun.
+- **SAML:** research only. PingFederate and Entra both speak OIDC, and XML signatures are a known footgun. Verdict: **don't build it**; a SAML-only IdP goes through an OIDC broker ([note](../../work/04-auth-oidc/SAML-RESEARCH.md)).
 
 ```mermaid
 sequenceDiagram
@@ -43,11 +43,12 @@ sequenceDiagram
 ## Work items
 1. 🎨 `work/02-auth-mockups`: web mockups. ✅ **Approved** ([APPROVED.md](../../mockups/web/auth/APPROVED.md)): variant A, on a strict word diet.
 2. `work/03-auth-ldap-requests`: LDAP + access requests + `auth-sim` (Samba AD) + E2E. ✅ **Done** ([summary](../../work/03-auth-ldap-requests/SUMMARY.md)).
-3. `work/04-auth-oidc`: OIDC + step-up for key adds + Keycloak + SAML note. **Next.**
+3. `work/04-auth-oidc`: OIDC + step-up for key adds + Keycloak + SAML note. ✅ **Done** ([summary](../../work/04-auth-oidc/SUMMARY.md)).
 
 ## Not in B
 - SAML implementation, MFA inside Airlock, automatic group → role mapping, importing SSH keys from AD, migrating users between providers.
 - The big users UI (that's F).
 
 ## Things you need to decide / look at
+- Confirm the SAML verdict (drop it; broker if ever needed).
 - Disabling someone in AD doesn't stop their SSH **key** logins (by design, Q27); see [03's summary](../../work/03-auth-ldap-requests/SUMMARY.md).

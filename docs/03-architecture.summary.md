@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.7** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.8** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -35,6 +35,8 @@ flowchart TD
 - **LDAP:** service account searches, then we bind as you. LDAPS or StartTLS only (plain LDAP only with an `insecure` flag, for dev). Disabled AD accounts get the boring generic error; the real reason goes to the audit log.
 - Bind passwords and CA bundles are **file references read only by the Core**. The gateways can't even link the LDAP library (a test checks).
 - People the directory knows but Airlock doesn't get a tiny **request session** that can do exactly one thing: ask an admin nicely.
+- **OIDC** (Entra ID, PingFederate, Keycloak): code flow + PKCE, written with the standard library. The web gateway just carries the browser back and forth; the Core keeps the client secret and checks the tokens. OIDC users get SSH via keys only, and adding a key pops up the IdP for a fresh login.
+- **SAML:** researched, recommended **not** to build (OIDC does the job, XML signatures are a CVE farm). Waiting for your nod.
 
 ## SSH keys
 - Users' login keys live in **PostgreSQL**, tied to the Airlock user, whatever the auth provider (local, LDAP, OIDC). That's how SSO users get SSH (Q2a). Key logins never ask the directory.

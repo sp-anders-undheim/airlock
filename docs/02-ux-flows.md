@@ -1,6 +1,6 @@
 # Airlock — UX Flows
 
-> Status: **Draft v0.8**. v0.8 (work item 03): SSH messages without a configured web URL, usernames with dots and case-insensitive logins (§2.1), the request page's *approved* state (§3.1). v0.7 (roadmap stage B) adds LDAP/OIDC sign-in, access requests and the provider-aware admin pages (§2.1, §2.8, §3.1, §5), following the approved web design [mockups/web/auth/APPROVED.md](../mockups/web/auth/APPROVED.md). v0.6 added SSH key management (§2.8, Q27). Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
+> Status: **Draft v0.9**. v0.9 (work item 04): the step-up as built (§2.8: no prompt inside the 5-minute window; *Continue in this tab* returns to *New key*). v0.8 (work item 03): SSH messages without a configured web URL, usernames with dots and case-insensitive logins (§2.1), the request page's *approved* state (§3.1). v0.7 (roadmap stage B) adds LDAP/OIDC sign-in, access requests and the provider-aware admin pages (§2.1, §2.8, §3.1, §5), following the approved web design [mockups/web/auth/APPROVED.md](../mockups/web/auth/APPROVED.md). v0.6 added SSH key management (§2.8, Q27). Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
 
 SSH and web are **two views of the same backend**. Everything a user can do in the SSH menu, they can also do in the web UI. The web UI adds comfort features on top.
 
@@ -266,7 +266,8 @@ New key ─▶ Paste public key ─▶ [validate + extract comment] ─▶ Title
 
 - **Local and LDAP accounts:** *Enter your password to add an SSH key.* → Confirm.
 - **OIDC accounts:** *Sign in again to add an SSH key.* → *Continue with <IdP>* opens a **popup** that forces re-authentication at the IdP (`prompt=login`, `max_age=0`); the modal waits and closes when the popup is done. A *Popup blocked? Continue in this tab* link does the same as a full-page redirect back to the SSH keys page.
-- The confirmation is valid for **5 minutes** (Q44); after that, adding a key asks again. Deleting never asks.
+- The confirmation is valid for **5 minutes** (Q44); after that, adding a key asks again. A sign-in counts as a confirmation, so right after logging in nothing is asked. Deleting never asks.
+- After *Continue in this tab* the user comes back to *SSH keys* and the *New key* panel opens by itself. If the popup reports a failure (e.g. the IdP signed in somebody else), the modal closes with a one-line message.
 
 **Delete.** A confirmation with title and fingerprint. Deleting is allowed even if it removes the user's last way in, but there is an **extra warning** in two cases:
 

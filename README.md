@@ -4,7 +4,7 @@ A container-based replacement for our shared Linux jump hosts. Users connect ove
 
 This repository contains **Airlock v1 as a local proof of concept**: the whole thing runs on Docker Compose with Docker-in-Docker (DinD).
 
-- [Run it](#run-it) · [Demo credentials](#demo-credentials) · [LDAP mode](#ldap-mode-active-directory) · [Manual test checklist](#manual-test-checklist) · [Configuration](#configuration-hot-reload) · [Logs and audit](#logs-and-audit-events) · [Troubleshooting](#troubleshooting) · [Known limitations](#known-limitations-and-what-was-left-out)
+- [Run it](#run-it) · [Demo credentials](#demo-credentials) · [LDAP mode](#ldap-mode-active-directory) · [OIDC mode](#oidc-mode-keycloak) · [Manual test checklist](#manual-test-checklist) · [Configuration](#configuration-hot-reload) · [Logs and audit](#logs-and-audit-events) · [Troubleshooting](#troubleshooting) · [Known limitations](#known-limitations-and-what-was-left-out)
 
 ## What this PoC is (and isn't)
 
@@ -12,7 +12,7 @@ This repository contains **Airlock v1 as a local proof of concept**: the whole t
 |-------|----------|
 | The real Airlock code: Go, standard library first, own SSH TUI, own WebSocket, own Docker REST client | A production deployment. **DinD is for development and the PoC only**; production runs on Kubernetes (the driver is a stub for now) |
 | SSH (port 2222) and web (port 8080) front doors to the same sessions | Hardened: plain HTTP, demo passwords in files, a privileged DinD container |
-| Local users **or** Active Directory (LDAP, [LDAP mode](#ldap-mode-active-directory)) with access requests, SSH key self-service, a curated image catalogue, quotas, idle policy, admin UI, audit log | OIDC (next work item), SAML, MFA, SFTP, file upload, shared directories, backups, egress policy (see [the list](#known-limitations-and-what-was-left-out)) |
+| Local users plus Active Directory (LDAP, [LDAP mode](#ldap-mode-active-directory)) **or** an OIDC IdP ([OIDC mode](#oidc-mode-keycloak)) with access requests, SSH key self-service, a curated image catalogue, quotas, idle policy, admin UI, audit log | SAML (researched, not planned), MFA inside Airlock, SFTP, file upload, shared directories, backups, egress policy (see [the list](#known-limitations-and-what-was-left-out)) |
 
 ```mermaid
 flowchart LR
@@ -105,6 +105,27 @@ The first start provisions the domain (about a minute). Directory people share t
 users see *Can't reach Active Directory. Try again later.* (web and SSH). *Admin › Login & keys* shows the provider
 settings (secret **file paths** only) and whether the directory is reachable. `make e2e` notices LDAP mode and runs
 the LDAP checks as well. SSH login messages are auth banners: `ssh` hides them with `-o LogLevel=ERROR` or `-q`.
+
+## OIDC mode (Keycloak)
+
+The same `auth-sim` profile also runs **Keycloak** (realm `airlock`, login pages at <http://localhost:8180>), and
+[config/airlock.oidc.jsonc](config/airlock.oidc.jsonc) makes it the external provider:
+
+```bash
+make up-oidc        # = AIRLOCK_CONFIG_FILE=airlock.oidc.jsonc docker compose --profile auth-sim up -d --build
+```
+
+The login page now shows **Sign in with Keycloak** and a folded **Local account** form (for `admin`, `alice`, `bob`).
+Keycloak people share the password in `.secrets/kc_user_password` (`make creds`):
+
+| IdP user | Airlock account | Try |
+|----------|-----------------|-----|
+| `olivia.oidc` | none until an admin adds her (*Add user › Signs in with: Keycloak*) | Sign in with Keycloak → Home. *All settings… › SSH keys › New key*: within 5 minutes of signing in it opens directly; later a *Confirm it's you* popup sends you to Keycloak again. Then `ssh -p 2222 -i KEY olivia.oidc@localhost`. A password over SSH prints `Airlock: use an SSH key. Add one at http://localhost:8080` |
+| `nora.noacct` | none | Sign in → *Request access* → approve as `admin` → sign in again |
+| `admin` | the **local** admin | Refused: *This Keycloak account can't sign in to Airlock.* (`auth.provider_mismatch`) |
+
+The Keycloak admin console is at <http://localhost:8180> (user `admin`, password `.secrets/kc_admin_password`).
+`make e2e` notices OIDC mode and runs the OIDC checks. `make reset-oidc` re-creates only Keycloak.
 
 ## Manual test checklist
 
@@ -251,9 +272,10 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 | `make up` / `make down` / `make ps` / `make logs` | Start (build), stop, status, follow logs for 60 s |
 | `make up-ldap` | Start in LDAP mode with the simulated Active Directory (`auth-sim` profile) |
 | `make reset-ldap` | Re-provision only the simulated Active Directory (new domain and CA; recreates the Core, keeps everything else) |
+| `make up-oidc` / `make reset-oidc` | Start in OIDC mode with the simulated IdP (Keycloak); re-create only Keycloak |
 | `make creds` | Print the demo passwords |
 | `make test` | `go vet` + unit tests, in `golang:1.27-alpine` |
-| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage |
+| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage; in OIDC mode SSO login, step-up, key + SSH, access request, bad state and an IdP outage |
 | `make publish IMAGE=base VERSION=1.2` | Publish a newer sample image and move `latest` |
 | `make vendor` | `go mod tidy` + `go mod vendor` |
 | `make reset` | Wipe all state |
@@ -290,12 +312,13 @@ Not built (later or out of scope for a DinD PoC): Kubernetes runtime and storage
 | [cmd/](cmd/) | The four binaries: `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway`, `airlock-init` |
 | [internal/](internal/) | Shared code. `core/…` is Core-only (DB, runtime, storage); the gateways only use `coreclient`, `api`, `ws`, `tui`, `prefix`, `sshkeys` (enforced by `internal/depcheck`) |
 | [internal/webgw/static/](internal/webgw/static/) | The web UI (vanilla HTML/CSS/JS, embedded), vendored xterm.js 6.0.0 + addon-fit 0.11.0 |
-| [config/airlock.jsonc](config/airlock.jsonc), [config/airlock.ldap.jsonc](config/airlock.ldap.jsonc) | Demo configuration (local accounts; LDAP mode) |
-| [images/](images/) | Sample tooling images and the seeding helper (stand-in for the external image pipeline); `samba-ad/` is the simulated Active Directory (dev only) |
+| [config/airlock.jsonc](config/airlock.jsonc), [config/airlock.ldap.jsonc](config/airlock.ldap.jsonc), [config/airlock.oidc.jsonc](config/airlock.oidc.jsonc) | Demo configuration (local accounts; LDAP mode; OIDC mode) |
+| [images/](images/) | Sample tooling images and the seeding helper (stand-in for the external image pipeline); `samba-ad/` and `keycloak/` are the simulated Active Directory and IdP (dev only) |
 | [compose.yaml](compose.yaml), [Dockerfile](Dockerfile), [Makefile](Makefile) | Build and run |
 | [scripts/](scripts/) | `go.sh` (Go in a container), `e2e.sh` + `e2e/` (smoke test) |
 | [work/01-airlock-v1-poc/](work/01-airlock-v1-poc/) | Plan, status, handover and summary of this implementation |
 | [work/03-auth-ldap-requests/](work/03-auth-ldap-requests/) | Stage B part 1: provider set, LDAP, access requests, `auth-sim` |
+| [work/04-auth-oidc/](work/04-auth-oidc/) | Stage B part 2: OIDC, step-up, Keycloak, SAML research note |
 
 ## Design documents
 

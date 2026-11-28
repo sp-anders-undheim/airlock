@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.8** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.9** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -79,7 +79,7 @@ flowchart LR
 - Max **10 per user**. The same key twice on *your* account is rejected; on someone else's account it's allowed.
 - Keys live in **PostgreSQL** and never go into your sessions. Onward-SSH keys stay in `~/.ssh`.
 - Deleting your last way in only **warns**. After that it's the web login or an admin, and that admin will judge you.
-- **Confirm it's you** before adding a key on the web: your password, or (OIDC) a popup sign-in at the IdP. Valid for 5 minutes.
+- **Confirm it's you** before adding a key on the web: your password, or (OIDC) a popup sign-in at the IdP. Valid for 5 minutes, and a fresh sign-in counts, so right after logging in nobody asks twice. Popup blocked? *Continue in this tab* and you land back on *New key*.
 - Admins can't see or revoke your keys. They disable the user instead. Adds and deletes go to the SIEM.
 - Not in v1: expiry (Q34), an `ssh … keys add` shortcut, an admin switch to turn off self-service keys.
 

@@ -1,6 +1,6 @@
 # Airlock — Open Questions & Pinned Topics
 
-> Status: **Draft v0.9**. Each item gets resolved into the other docs once a decision is made. v0.7 adds Q35–Q43 from the [roadmap](roadmap/README.md) and links Q2, Q3 and Q32 to their stages. v0.8 moves Q35–Q39 (stage B) to *Decided* and adds access-request notifications and directory UIDs to the backlog. v0.9 adds Q44 (auth UX details, decided at the auth mockup approval).
+> Status: **Draft v0.10**. Each item gets resolved into the other docs once a decision is made. v0.7 adds Q35–Q43 from the [roadmap](roadmap/README.md) and links Q2, Q3 and Q32 to their stages. v0.8 moves Q35–Q39 (stage B) to *Decided* and adds access-request notifications and directory UIDs to the backlog. v0.9 adds Q44 (auth UX details, decided at the auth mockup approval). v0.10 (work item 04) adds two backlog notes: SAML-only IdPs through an OIDC broker (B6 recommendation, pending), and directory sync for disabled accounts.
 
 ## Decided
 
@@ -78,5 +78,7 @@
 - Mapping IdP groups to roles
 - Access request notifications by email or SNMP (Q37)
 - Directory `uidNumber`/`gidNumber` as an opt-in UID source (Q38)
+- SAML: not planned; a SAML-only IdP is federated through an OIDC broker (Keycloak, PingFederate). See the B6 note [work/04-auth-oidc/SAML-RESEARCH.md](../work/04-auth-oidc/SAML-RESEARCH.md) (recommendation pending the human)
+- Directory/IdP sync: disable Airlock accounts whose directory entry is disabled or gone (today SSH **key** logins keep working until an admin disables the Airlock account; Q27 by design)
 - Shared directories
 - Multiple storage pools and connections to external storage
