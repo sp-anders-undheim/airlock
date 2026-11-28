@@ -7,7 +7,7 @@
 - Your answers went into the docs as decisions: `go-ldap`, Samba AD + Keycloak, 30-day request expiry, Airlock UIDs, unique usernames.
 - ⚠️ **One external provider at a time:** local accounts + **LDAP or OIDC**, never both.
 - Round 01: you picked **variant A (Classic card)**. Variant B's split screen has been escorted out of the building.
-- Round 02: A again, but on a word diet. No "break-glass", no SSH hints on the login page, error messages are one line, admin pages lost their lecture paragraphs.
+- Round 02: A again, but on a word diet. **Approved** ✅ ([APPROVED.md](../../mockups/web/auth/APPROVED.md)). No "break-glass", no SSH hints on the login page, error messages are one line, admin pages lost their lecture paragraphs.
 - Still no Go code. Mockups first, as agreed.
 
 ## The flow being designed
@@ -23,11 +23,13 @@ flowchart LR
 
 Open: `mockups/web/auth/round-02/index.html` (hover the yellow pill to switch states and LDAP/OIDC mode).
 
+- UX doc is now v0.7 (login, request access, step-up, admin pages). Your silence on the 5 questions became **Q44**. Silence is consent; that's how it works here.
+
 ## Things you need to decide / look at
-- **Approve round 02, or list more tweaks.**
-- The 5 open questions in the [round 02 README](../../mockups/web/auth/round-02/README.md) now have **defaults**. Approve without comment and they go in as they are (disabled AD account → generic error, rejection note kept, local account folded in OIDC mode, 5-minute step-up, OIDC users added by exact username).
-- Reminder: your local edit to `config/airlock.jsonc` is still uncommitted. Still not touching it.
+- Nothing for this item: it's done. 🎉
+- Give an implementer agent [`work/03-auth-ldap-requests/PROMPT.md`](../03-auth-ldap-requests/PROMPT.md).
+- Reminder: your local edit to `config/airlock.jsonc` is still uncommitted. The implementer will edit that file too, so commit or stash it first.
 
 ## What's next
-- Approval → `APPROVED.md` → UX doc update.
-- Then the real work: LDAP + access requests + `auth-sim`, then OIDC + step-up + the SAML note.
+- `03-auth-ldap-requests`: LDAP + access requests + Samba AD/Keycloak `auth-sim` + E2E.
+- `04-auth-oidc`: OIDC + step-up + the SAML note.

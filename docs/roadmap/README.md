@@ -23,7 +23,7 @@ Rules:
 | Stage | Title | Status | Version | Depends on | Work items | File |
 |-------|-------|--------|---------|------------|------------|------|
 | A | v1 proof of concept | done | v1 | — | `work/01-airlock-v1-poc` | — |
-| B | Auth providers (LDAP, OIDC; SAML research) | **in-progress** | **v2** | — | `work/02-auth-mockups` | [B-auth-providers.md](B-auth-providers.md) |
+| B | Auth providers (LDAP, OIDC; SAML research) | **in-progress** | **v2** | — | `work/02-auth-mockups` ✅, `work/03-auth-ldap-requests`, `work/04-auth-oidc` | [B-auth-providers.md](B-auth-providers.md) |
 | C | Image catalogue: registries, tags, auto-detection, UI | planned | — | — (D's scope merged in) | — | [C-image-catalogue.md](C-image-catalogue.md) |
 | D | *Image catalogue frontend* | **merged into C** | — | — | — | see [C](C-image-catalogue.md) |
 | E | Kubernetes runtime and storage drivers | planned | — | — | — | [E-kubernetes.md](E-kubernetes.md) |

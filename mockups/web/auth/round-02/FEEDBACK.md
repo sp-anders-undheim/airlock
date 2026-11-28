@@ -3,20 +3,14 @@
 > Fill in what you like 👍, dislike 👎 and want changed ✏️. Bullet points are fine, and so are rants.
 
 ## auth.html
-- 👍
-- 👎
-- ✏️
+- 👍 "This is perfect, I approve" (human, chat, 2026-11-28).
 
 ## SSH message texts (README)
-- ✏️
+- Accepted as proposed.
 
 ## Open questions (see README.md; bold defaults apply if left empty)
-- 1 (disabled AD account → generic message):
-- 2 (rejection note):
-- 3 (local account folded in OIDC mode):
-- 4 (step-up 5 min):
-- 5 (OIDC users added by exact username):
+- 1–5: no comment → bold defaults accepted (recorded as Q44).
 
 ## Approved?
-- [ ] Yes (with tweaks below)
-- Tweaks:
+- [x] Yes. See [../APPROVED.md](../APPROVED.md).
+- Tweaks: none.

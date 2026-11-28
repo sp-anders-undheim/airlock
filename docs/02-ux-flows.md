@@ -1,6 +1,6 @@
 # Airlock — UX Flows
 
-> Status: **Draft v0.6**. v0.6 added SSH key management (§2.8, Q27). Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
+> Status: **Draft v0.7**. v0.7 (roadmap stage B) adds LDAP/OIDC sign-in, access requests and the provider-aware admin pages (§2.1, §2.8, §3.1, §5), following the approved web design [mockups/web/auth/APPROVED.md](../mockups/web/auth/APPROVED.md). v0.6 added SSH key management (§2.8, Q27). Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
 
 SSH and web are **two views of the same backend**. Everything a user can do in the SSH menu, they can also do in the web UI. The web UI adds comfort features on top.
 
@@ -89,7 +89,26 @@ $ ssh alice@airlock.example.com
 alice@airlock's password:          (or SSH key)
 ```
 
-The v1 auth source is static users with an SSH key and/or password. LDAP, OIDC and SAML come later. Users manage their own login keys in Options › SSH keys or in the web UI (§2.8). This is also how SSO users get SSH access: they sign in on the web and register a key there (Q2 option a). Other SSH + SSO options remain pinned in the [open questions](04-open-questions.md).
+A deployment has **local (static) accounts plus at most one external provider**: LDAP (Active Directory first) **or** OIDC (Q39, [roadmap stage B](roadmap/B-auth-providers.md)). Over SSH:
+
+- **Local accounts:** password and/or SSH key.
+- **LDAP mode:** directory users log in with their **directory password** (Q2d) or an SSH key.
+- **OIDC mode:** OIDC users log in with **SSH keys only**. They sign in on the web and register a key there (Q2 option a).
+
+Users manage their own login keys in Options › SSH keys or in the web UI (§2.8). Device-code flow and SSH certificates remain pinned (Q2).
+
+**Messages during login** (approved texts, [auth APPROVED.md](../mockups/web/auth/APPROVED.md)). They are sent as an SSH auth banner, so the client prints them before *Permission denied*. Wrong password or unknown user prints **nothing extra** (no account enumeration; the 500 ms delay stays).
+
+| Case | Text |
+|------|------|
+| Password OK, no Airlock account | `Airlock: you don't have access yet. Request it at <web URL>` |
+| Request pending | `Airlock: your access request is waiting for an admin.` |
+| Request rejected | `Airlock: your access request was rejected.` |
+| Account disabled in Airlock | `Airlock: this account is disabled.` |
+| Directory unreachable | `Airlock: can't reach Active Directory. Try again later.` |
+| OIDC mode, password tried | `Airlock: use an SSH key. Add one at <web URL>` |
+
+"Active Directory" is the provider's configured display name; `<web URL>` is the configured public web address.
 
 ### 2.2 Intro screen and "Your sessions" (full-screen TUI)
 
@@ -241,7 +260,11 @@ New key ─▶ Paste public key ─▶ [validate + extract comment] ─▶ Title
 3. **Title.** The comment from the key (for example `alice@laptop`) is pre-filled as the title, and the user can change it. If there is no comment, the field is empty and required. Max 64 characters.
 4. **Key added.** A confirmation with the fingerprint.
 
-**Logging in again on the web.** Before a key is added in the web UI, a **modal asks the user to log in again** (password for static users, or an SSO popup or redirect later). This protects against a hijacked web session adding the attacker's own key. The SSH UI does **not** ask, because the SSH login is already fresh.
+**Logging in again on the web.** Before a key is added in the web UI, a **modal asks the user to log in again** (*🔐 Confirm it's you*). This protects against a hijacked web session adding the attacker's own key. The SSH UI does **not** ask, because the SSH login is already fresh. Per provider ([auth APPROVED.md](../mockups/web/auth/APPROVED.md)):
+
+- **Local and LDAP accounts:** *Enter your password to add an SSH key.* → Confirm.
+- **OIDC accounts:** *Sign in again to add an SSH key.* → *Continue with <IdP>* opens a **popup** that forces re-authentication at the IdP (`prompt=login`, `max_age=0`); the modal waits and closes when the popup is done. A *Popup blocked? Continue in this tab* link does the same as a full-page redirect back to the SSH keys page.
+- The confirmation is valid for **5 minutes** (Q44); after that, adding a key asks again. Deleting never asks.
 
 **Delete.** A confirmation with title and fingerprint. Deleting is allowed even if it removes the user's last way in, but there is an **extra warning** in two cases:
 
@@ -267,7 +290,25 @@ The web UI has two user screens: the **home screen** (§3.2) and the **terminal 
 
 ### 3.1 Login
 
-Users sign in on a login page that is backed by the configured auth provider (a static user form in v1, an SSO redirect later). Whether the user lands on the home screen or directly in the workspace after login is open (Q25).
+Approved design: [mockups/web/auth/APPROVED.md](../mockups/web/auth/APPROVED.md) (round 02). **Minimal text** is a rule for every auth screen: one-line messages, no explanations, no SSH hints on the login page, and never the word "break-glass" (the UI says *Local account*).
+
+- **LDAP mode:** a centred card with *Username*, *Password* and **Sign in**. One form for directory and local accounts: an existing account is checked against its own provider only; an unknown username is checked against the directory.
+- **OIDC mode:** **Sign in with <IdP>** (the provider's display name), and a folded **Local account** section with its own username/password form.
+- **Errors** (one line, inside the card): *Wrong username or password.* · *This account is disabled.* (only for accounts an Airlock admin disabled, after a correct password; a disabled *directory* account gets the generic message, Q44) · *Can't reach <provider>. Try again later.* · *Sign-in with <IdP> failed. Try again.* · *This <IdP> account can't sign in to Airlock.* (its username belongs to another provider's account, Q39).
+
+Whether the user lands on the home screen or directly in the workspace after login is open (Q25).
+
+**Request access.** A person who authenticates successfully with the external provider but has **no Airlock account** sees the request page instead of the home screen (Q37):
+
+```
+Login OK, no account ─▶ 👋 You don't have access to Airlock yet ─▶ Request access ─▶ ✅ Request sent
+                         (username, name, email; Reason (optional))
+Next login while open ─▶ ⏳ Waiting for an admin · Requested 26 Nov.
+Rejected              ─▶ 🚫 Your request was rejected · You can request again from 6 Dec. (+ the admin's note)
+Expired (30 days)     ─▶ the form again, with "Your previous request expired."
+```
+
+The page can only show and submit the person's own request, and sign out. One open request per person; a new request is possible 7 days after a rejection. Approval creates the account, and the next login works normally.
 
 ### 3.2 Home screen
 
@@ -358,8 +399,9 @@ Still planned for the workspace:
 
 | Area | Must-have functions |
 |------|---------------------|
-| **Users & roles** | Create, disable and delete users. Assign roles and permissions (`admin`, `image:custom`, `shared-dir:create`, …). Reset credentials (v1 static users). Admins **cannot view or revoke** a user's SSH keys (§2.8); to cut off access they disable the user, which blocks every login method. Key changes still show up in the audit log. |
-| **Login & keys** | Max SSH keys per user (default 10). There is no switch to turn off self-service keys. |
+| **Users & roles** | Create, disable and delete users. Assign roles and permissions (`admin`, `image:custom`, `shared-dir:create`, …). Reset credentials (local accounts only; disabled for directory/IdP users). A **Provider** column shows *Local* or the external provider's name. **Add user** can create a local account (with password) or an **external user in advance** (username must match the directory/IdP username; no password), who can then log in without an access request. Admins **cannot view or revoke** a user's SSH keys (§2.8); to cut off access they disable the user, which blocks every login method. Key changes still show up in the audit log. An amber banner links to pending access requests. |
+| **Access requests** | Own nav entry with a **count badge** of pending requests (in-app only; email/SNMP later, Q37). Tabs *Pending · Rejected · Expired · Approved*. Pending table: person (name, username, email), reason, requested, expires (amber within 7 days), **Reject…** / **Approve…**. Approve = dialog with roles (`user` pre-selected) → creates the account. Reject = dialog with an optional note shown to the person. Requests expire after 30 days. |
+| **Login & keys** | Max SSH keys per user (default 10). There is no switch to turn off self-service keys. A read-only **Sign-in providers** view: local accounts and the external provider (LDAP or OIDC), what each is used for, user counts, and the provider's settings (secret **file paths** only, never secrets) with a reachability status. Providers are config-file only. |
 | **Image catalogue** | Add an image or tag, set a description and logo, approve, deprecate with an end-of-life date, and restrict images to roles (optional). |
 | **Quotas** | Defaults and per-user or per-role overrides for home size (default 10 GiB), CPU and RAM per session (default 1 CPU / 2 GiB) and max sessions. |
 | **Statistics** | Active sessions, usage per image, storage usage, logins over time. |

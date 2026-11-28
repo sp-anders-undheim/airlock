@@ -1,6 +1,6 @@
 # Airlock — Open Questions & Pinned Topics
 
-> Status: **Draft v0.8**. Each item gets resolved into the other docs once a decision is made. v0.7 adds Q35–Q43 from the [roadmap](roadmap/README.md) and links Q2, Q3 and Q32 to their stages. v0.8 moves Q35–Q39 (stage B) to *Decided* and adds access-request notifications and directory UIDs to the backlog.
+> Status: **Draft v0.9**. Each item gets resolved into the other docs once a decision is made. v0.7 adds Q35–Q43 from the [roadmap](roadmap/README.md) and links Q2, Q3 and Q32 to their stages. v0.8 moves Q35–Q39 (stage B) to *Decided* and adds access-request notifications and directory UIDs to the backlog. v0.9 adds Q44 (auth UX details, decided at the auth mockup approval).
 
 ## Decided
 
@@ -32,6 +32,7 @@
 | Q37 | **Access request details** | In-app notification only (pending count badge in the admin navigation + audit event); email/SNMP later (backlog). The approve dialog pre-selects the default `user` role. Pending requests expire after **30 days**. At most one open request per (provider, username); after a rejection the user may request again after **7 days**. Decided 2026-11-28. | [Stage B §B4](roadmap/B-auth-providers.md#b4-access-requests) |
 | Q38 | **UID/GID for directory users** | Always allocated from Airlock's `user_uid_seq`. Directory `uidNumber`/`gidNumber` are not used (possible later opt-in, backlog). Decided 2026-11-28. | [Stage B §B2](roadmap/B-auth-providers.md#b2-ldap-provider-web--ssh) |
 | Q39 | **Username collisions across providers** | Usernames are globally unique and each account belongs to exactly one provider. Other providers can neither log in as it nor claim its name (rejected, audited `auth.provider_mismatch`), so static break-glass accounts can't be shadowed. **Only one external provider (`ldap` or `oidc`) is configured at a time**, next to `static`; configuring both is a config error. No linking between providers. Decided 2026-11-28. | [Stage B §B1](roadmap/B-auth-providers.md#b1-provider-set-static--one-external-provider), [Arch §3](03-architecture.md#3-authentication--authorization-modules) |
+| Q44 | **Auth UX details** | Decided at the approval of [mockups/web/auth](../mockups/web/auth/APPROVED.md) (2026-11-28): (1) a **disabled directory account** gets the generic *Wrong username or password.* (AD refuses the bind whatever the password); the reason is audited. *This account is disabled.* is only shown for accounts an Airlock admin disabled, after a correct password. (2) Admins may add an **optional note** when rejecting an access request; the person sees it. (3) In OIDC mode the **local account form is folded** under *Local account* on the login page. (4) The web **step-up** before adding an SSH key is valid for **5 minutes**. (5) External users are **pre-created by exact username** (no directory search for OIDC). The UI never says "break-glass"; it says *Local account*. | [UX §3.1](02-ux-flows.md#31-login), [UX §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web) |
 
 ## Open decisions
 

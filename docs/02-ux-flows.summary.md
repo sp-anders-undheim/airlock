@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.6** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.7** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -43,6 +43,23 @@ flowchart LR
 - **Shortcuts for power users:** `ssh -t alice@airlock resume 2`, `… new ansible:2.15`, `… ls`
 - **No SFTP/SCP in v1.** SFTP to your home is pinned for later (Q32). Move files from inside the session.
 
+## Signing in (stage B, approved: [auth APPROVED.md](../mockups/web/auth/APPROVED.md)) 🏆
+- **Local accounts + one external provider:** LDAP (AD) **or** OIDC (Entra ID & co). Never both.
+- **SSH:** LDAP users use their AD password or a key; OIDC users use keys only.
+- **Web login:** a small card. LDAP mode = username + password. OIDC mode = *Sign in with Entra ID* + a folded *Local account* form.
+- **Minimal text everywhere.** One-line errors, no essays, no SSH hints on the login page, and nobody says "break-glass" out loud.
+- **No account yet?** → *Request access* (optional reason) → admin approves (picks roles) or rejects (optional note). Expires after 30 days; retry 7 days after a rejection.
+
+```mermaid
+flowchart LR
+  L[Login OK] -->|has account| H[Home]
+  L -->|no account| R[Request access] --> P[⏳ Waiting]
+  P -->|approve + roles| H
+  P -->|reject + note| X[🚫 retry in 7 days]
+  P -->|30 days| E[Expired → ask again]
+```
+- **SSH says it in one line too**, e.g. `Airlock: you don't have access yet. Request it at …`. Wrong passwords just get the classic *Permission denied*.
+
 ## SSH keys (both UIs, Q27 ✅)
 Your **login** keys for Airlock, in SSH *Options › SSH keys* and web *All settings… › SSH keys*. It's also how SSO users get SSH access (Q2a).
 
@@ -61,6 +78,7 @@ flowchart LR
 - Max **10 per user**. The same key twice on *your* account is rejected; on someone else's account it's allowed.
 - Keys live in **PostgreSQL** and never go into your sessions. Onward-SSH keys stay in `~/.ssh`.
 - Deleting your last way in only **warns**. After that it's the web login or an admin, and that admin will judge you.
+- **Confirm it's you** before adding a key on the web: your password, or (OIDC) a popup sign-in at the IdP. Valid for 5 minutes.
 - Admins can't see or revoke your keys. They disable the user instead. Adds and deletes go to the SIEM.
 - Not in v1: expiry (Q34), an `ssh … keys add` shortcut, an admin switch to turn off self-service keys.
 
@@ -90,6 +108,7 @@ flowchart LR
 ## Admin UI
 - Users and roles, image catalogue, quotas, session policy, stats.
 - Settings from the config file show up 🔒 **"Managed by config"**.
+- **Stage B:** *Access requests* page with a count badge (approve with roles / reject with a note), a *Provider* column on users, *Add user* for directory/IdP users in advance, and a read-only view of the sign-in provider on *Login & keys*.
 
 ## Shared directories (nice to have)
 - Allowed users create `/shared/<name>`, add members (read-write or read-only), and it's mounted in everyone's sessions.

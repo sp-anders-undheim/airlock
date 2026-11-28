@@ -4,11 +4,11 @@
 
 ## TL;DR
 
-Roadmap stage **B (auth providers) started as v2** on 2026-11-28. The human decided Q35–Q39 and asked for **mockups first** with **2 variants**. Round 01 of `mockups/web/auth/` offered variant A "Classic card" and variant B "Split screen + inbox"; the human chose **A**. Round 02 (`mockups/web/auth/round-02/auth.html`) is A with the human's feedback applied (no "break-glass" wording, no SSH info on the login page, much less text) and waits for feedback/approval. No production code was written. Next step: record round-02 feedback, then write `APPROVED.md`.
+Roadmap stage **B (auth providers) started as v2** on 2026-11-28. The human decided Q35–Q39 and asked for **mockups first** with **2 variants**. Round 01 of `mockups/web/auth/` offered variant A "Classic card" and variant B "Split screen + inbox"; the human chose **A**. Round 02 (`mockups/web/auth/round-02/auth.html`) is A with the human's feedback applied (no "break-glass" wording, no SSH info on the login page, much less text) and was **approved** on 2026-11-28 ("This is perfect, I approve"). `mockups/web/auth/APPROVED.md` is the implementation reference. **This work item is done.** No production code was written. Next: the implementation, started from `work/03-auth-ldap-requests/PROMPT.md`.
 
 ## Current state
 
-See [STATUS.md](STATUS.md). Round 01 complete, feedback recorded in `round-01/FEEDBACK.md`. Round 02 complete (one file, 34 screenshots). Waiting on the human. The 5 open questions from round 01 were not answered; round 02's README lists them with **proposed defaults that go into APPROVED.md if the human approves without comment**.
+See [STATUS.md](STATUS.md). Round 01 complete, feedback recorded in `round-01/FEEDBACK.md`. Round 02 complete (one file, 34 screenshots) and approved without tweaks. The 5 open questions were accepted with their proposed defaults and recorded as decided **Q44**.
 
 ## What was built
 
@@ -59,7 +59,7 @@ Human feedback on round 01 (2026-11-28): variant A chosen; don't call local acco
 - `docs/roadmap/README.md` (+ summary) v0.1 → v0.2: B = in-progress, v2, work item `work/02-auth-mockups`.
 - `docs/04-open-questions.md` (+ summary) v0.7 → v0.8: Q35–Q39 moved to *Decided*; backlog: access-request email/SNMP notifications, directory UID opt-in.
 - `docs/03-architecture.md` (+ summary) v0.5 → v0.6: §3 "several providers can be chained" → static + at most one external provider.
-- `docs/02-ux-flows.md` is **not** changed yet; update §2.1, §3.1 and §5 at approval (mockup-rounds skill).
+- At approval: `docs/02-ux-flows.md` (+ summary) v0.6 → v0.7 (§2.1 SSH login per provider + SSH texts, §2.8 step-up per provider, §3.1 web login + request access, §5 admin: Users & roles provider column/add external user, Access requests, Login & keys provider view); `docs/04-open-questions.md` (+ summary) v0.8 → v0.9 (Q44); `docs/roadmap/B-auth-providers.md` (+ summary) v0.2 → v0.3 and `docs/roadmap/README.md` (+ summary) (work items 03/04).
 
 ## Plan changes
 
@@ -72,10 +72,8 @@ Human feedback on round 01 (2026-11-28): variant A chosen; don't call local acco
 - Variant B's *Test lookup* / *Test discovery* button on Login & keys is a new idea, labelled as an exploration in the mockup.
 
 ## Next steps
-
-1. Get the human's feedback on round 02 and write it into `round-02/FEEDBACK.md`.
-2. Round 03 if needed, else approval: write `mockups/web/auth/APPROVED.md` with implementer notes; update `docs/02-ux-flows.md` §2.1/§3.1/§5 (+ summary, bump version); turn surviving README questions into new Q numbers (next free: Q44).
-3. Then start the next work item (next free number, e.g. `03-ldap-access-requests`): provider config + validation (static + one external), LDAP provider via go-ldap, access requests (DB, Core API, both gateways), `auth-sim` profile with Samba AD DC + Keycloak, E2E. After that: OIDC + step-up + SAML research note.
+1. Implementation of stage B: follow `work/03-auth-ldap-requests/PROMPT.md` (work item 03: provider set + LDAP + access requests + `auth-sim` + E2E; then work item 04: OIDC + step-up + SAML research note).
+2. `mockups/web/auth/APPROVED.md` lists states that were not mocked up (rejected/expired/approved tabs, edit external user); design them in the same minimal style.
 
 ## References
 

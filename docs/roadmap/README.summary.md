@@ -13,7 +13,7 @@
 | | Stage | Status |
 |-|-------|--------|
 | A | v1 PoC | ✅ done (v1) |
-| B | Auth providers: LDAP **or** OIDC, SAML research | 🚧 **in progress (v2)**: mockups first |
+| B | Auth providers: LDAP **or** OIDC, SAML research | 🚧 **in progress (v2)**: mockups ✅, building next |
 | C | Image catalogue: registries, tags, auto-detect, UI (**D merged in**) | planned |
 | D | ~~Catalogue frontend~~ → merged into C | merged |
 | E | Kubernetes runtime + storage (the production blocker) | planned |
