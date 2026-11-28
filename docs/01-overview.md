@@ -1,6 +1,6 @@
 # Airlock — Overview
 
-> Status: **Draft v0.4** · Project name: **Airlock** (you pass through the airlock before reaching the target systems).
+> Status: **Draft v0.5** · Project name: **Airlock** (you pass through the airlock before reaching the target systems).
 > Spelling: `Airlock` in prose, `airlock` in code, CLI and container names. A long-form/product name (e.g. "Airlock Toolkit Service") is still open.
 
 ## 1. Problem statement
@@ -90,3 +90,4 @@ Typical session: a working day (a few hours). Work done from Airlock includes on
 2. [UX flows](02-ux-flows.md): what SSH users, web users and admins see and do
 3. [Architecture](03-architecture.md): components, modules, the image contract, storage, and the technology and packaging decisions (§10)
 4. [Open questions](04-open-questions.md): pinned decisions and later topics
+5. [Roadmap](roadmap/README.md): the planned stages after the v1 PoC (lettered A, B, C…; implemented as v1, v2, … in any order)

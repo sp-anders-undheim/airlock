@@ -1,6 +1,6 @@
 # Airlock — Open Questions & Pinned Topics
 
-> Status: **Draft v0.6**. Each item gets resolved into the other docs once a decision is made.
+> Status: **Draft v0.7**. Each item gets resolved into the other docs once a decision is made. v0.7 adds Q35–Q43 from the [roadmap](roadmap/README.md) and links Q2, Q3 and Q32 to their stages.
 
 ## Decided
 
@@ -32,8 +32,8 @@
 
 | # | Topic | Options / notes | Status |
 |---|-------|-----------------|--------|
-| Q2 | **SSH auth with SSO (OIDC/SAML)** | (a) SSH keys registered in the web UI after SSO, (b) device-code flow, (c) short-lived SSH certificates issued after web SSO, (d) LDAP password for SSH only. **(a) is the v1 route**, via self-service keys (Q27). (b) and (c) stay candidates for later. | Pinned |
-| Q3 | **MFA** | Not in v1. Later it is delegated to the IdP for web, and SSH depends on Q2. | Pinned |
+| Q2 | **SSH auth with SSO (OIDC/SAML)** | (a) SSH keys registered in the web UI after SSO, (b) device-code flow, (c) short-lived SSH certificates issued after web SSO, (d) LDAP password for SSH only. **(a) is the v1 route**, via self-service keys (Q27). (b) and (c) stay candidates for later. Roadmap stage [B](roadmap/B-auth-providers.md) brings **(d) into scope** for users whose provider is LDAP. | Pinned |
+| Q3 | **MFA** | Not in v1. Later it is delegated to the IdP for web, and SSH depends on Q2. Stage [B](roadmap/B-auth-providers.md): OIDC web logins get the IdP's MFA; no MFA inside Airlock. | Pinned |
 | Q4 | **Network egress policy** | Open to the whole admin zone in v1. Later per role or per image restrictions. | Pinned |
 | Q5 | **Long-form/product name** | `Airlock` is the project name. Long form candidates: "Airlock Toolkit Service" (AirLTS). Note that "LTS" usually reads as "Long Term Support". | Open |
 | Q7a | **Objects removed from the config file** | Delete them, or keep them and make them UI-managed? | Open |
@@ -56,9 +56,18 @@
 | Q29 | **Idle toast "Keep alive"** | Means "open the session in a tab" (v1 idle = no terminal attached, Q1), or a separate *Extend by 8h* without attaching? The latter is a new, admin-configurable policy feature. | Open |
 | Q30 | **Quick font size control** | Keep a font size − / + in the avatar menu (handy when screen sharing), or only in All settings…? | Open |
 | Q31 | **Toast reminders and stack cap** | Proposed re-reminders: idle at 5 min left, quota at 98 %. Cap the toast stack (e.g. 3 plus "+N more")? | Open |
-| Q32 | **SFTP to home and shared volumes** | SFTP/SCP through the SSH gateway into the user's home (and later shared directories), without a running session. Not in v1. Candidate library: `github.com/pkg/sftp`. SFTP into a session's ephemeral filesystem was rejected. | Pinned |
+| Q32 | **SFTP to home and shared volumes** | SFTP/SCP through the SSH gateway into the user's home (and later shared directories), without a running session. Not in v1. Candidate library: `github.com/pkg/sftp`. SFTP into a session's ephemeral filesystem was rejected. Planned as roadmap stage [H](roadmap/H-sftp.md). | Pinned |
 | Q33 | **Offloading home data to a data lake** | Nice to have, not a requirement: tiering or offloading home data to enterprise storage (e.g. Dell PowerScale or ObjectScale). Possible routes: an enterprise CSI StorageClass as the pool, or a backup target (Q11). | Later |
 | Q34 | **SSH key expiry and stricter key policy** | No expiry in v1 (Q27). Later options: an optional expiry date per key, an admin-set maximum key age, automatic cleanup of keys unused for N days, raising the RSA minimum from 2048 to 3072, or allowing only FIDO keys for some roles. | Later |
+| Q35 | **LDAP client library** | Our own minimal client (BER, bind, search, StartTLS/LDAPS) or vendored `github.com/go-ldap/ldap/v3` (+ `go-asn1-ber`). Evaluated during stage [B](roadmap/B-auth-providers.md) against Arch §10.2. | Open |
+| Q36 | **Auth simulator for the dev stack** | Keycloak + OpenLDAP, Keycloak + glauth/lldap, Dex + glauth, or Samba AD DC + Keycloak, as an opt-in compose profile `auth-sim`. Pros and cons in [B §B5](roadmap/B-auth-providers.md#b5-auth-simulation-in-the-dev-stack). Suggested: Samba AD DC + Keycloak. | Open |
+| Q37 | **Access request details** | Users who authenticate with an external provider but have no account request access, and admins approve (with roles) or reject (decided for B). Open: who is notified and how, the default role offered on approval, expiry of stale requests, rate limiting. | Open |
+| Q38 | **UID/GID for directory users** | Use AD/LDAP `uidNumber`/`gidNumber` when present, or always allocate from Airlock's `user_uid_seq`? Affects home ownership and files exchanged with other systems. | Open |
+| Q39 | **Username collisions across providers** | A static `admin` and an AD `admin`; the same person via LDAP and OIDC (linking); how the local break-glass admin is protected from being shadowed. | Open |
+| Q40 | **Auto-approve rule for tags** | A tag pattern (e.g. `^\d+\.\d+\.\d+$`), tracked moving tags (`latest`, `production`), both, or something else; per image or per registry. Stage [C](roadmap/C-image-catalogue.md). | Open |
+| Q41 | **Auto-deprecation rule for tags** | Keep the newest N, deprecate by age, or both; default grace period before end of life; effect on running sessions on a newly deprecated tag. Stage [C](roadmap/C-image-catalogue.md). | Open |
+| Q42 | **Key for encrypted registry credentials** | Admins may enter registry credentials in the UI (when the config flag allows UI-managed registries); they are stored encrypted in PostgreSQL (decided for C). Open: where the key lives (file, Kubernetes Secret), rotation, and what happens when it is lost. | Open |
+| Q43 | **VM isolation on a mixed cluster** | Production nodes are a mix of bare metal and VMs. Per-node-pool `RuntimeClass`, nested virtualization, or bare-metal-only nodes for sessions? Research stage [X](roadmap/X-workspace-virtualization.md). | Open |
 
 ## Later iterations (backlog)
 

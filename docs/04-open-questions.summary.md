@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.6** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.7** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -41,14 +41,28 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 | Q30 | Font size − / + in the avatar menu for screen sharing, or only in settings? |
 | Q31 | Toast re-reminders (idle 5 min, quota 98 %) and a stack cap? |
 
+## 🗺️ Open, from the [roadmap](roadmap/README.summary.md)
+| # | Stage | Question |
+|---|-------|----------|
+| Q35 | B | LDAP: our own small client or vendor `go-ldap`? |
+| Q36 | B | Which fake AD/IdP for the dev stack? (Suggested: Samba AD DC + Keycloak) |
+| Q37 | B | Access requests: notifications, default role, expiry |
+| Q38 | B | UIDs from AD `uidNumber`, or Airlock's own? |
+| Q39 | B | Static `admin` vs AD `admin`, and keeping break-glass safe |
+| Q40 | C | Auto-approve rule: tag pattern, tracked tags, both? |
+| Q41 | C | Auto-deprecation: keep newest N, by age, grace period? |
+| Q42 | C | Where the key for encrypted registry passwords lives |
+| Q43 | X | VM isolation when nodes are a mix of bare metal and VMs |
+
 ## 📌 Pinned for later
-- SSH login with SSO (Q2; keys are the v1 route, certificates and device code later), MFA (Q3), network restrictions (Q4), backups (Q11, maybe via Longhorn's backup target), credentials (Q15)
+- SSH login with SSO (Q2; keys are the v1 route, LDAP password over SSH comes in stage B, certificates and device code later), MFA (Q3, the IdP's job for web logins), network restrictions (Q4), backups (Q11, maybe via Longhorn's backup target), credentials (Q15)
 - SSH key expiry and stricter key rules (Q34)
-- SFTP to home and shared volumes (Q32), offloading to a data lake (Q33)
+- SFTP to home and shared volumes (Q32, now roadmap stage H), offloading to a data lake (Q33)
 - Multiple storage pools: placement and removal (Q16–Q17)
 - More Docker modes (Q19), more idle rules (Q20), a net-diag image (Q21)
 
 ## Things you need to decide / look at
+- **Stage B is next (v2):** Q35–Q39 are the ones the implementer will hit first. Q36 (the simulator) is needed before anything else.
 - **Q18 is done**, so storage is no longer blocking the PoC. 🎉
 - Q8 (ended session retention) and Q7a are the next ones the implementer will hit.
 - Then skim Q23–Q31 before anyone implements the web workspace.

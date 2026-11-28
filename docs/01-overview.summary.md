@@ -1,6 +1,6 @@
 # Airlock — Overview (the short version)
 
-> Status: **Draft v0.4** · Human edition · Full version: [01-overview.md](01-overview.md)
+> Status: **Draft v0.5** · Human edition · Full version: [01-overview.md](01-overview.md)
 
 ## The problem, in one breath
 - 160 accounts, a few RHEL jump hosts, **everyone has root**. 🔥 *This is fine.* 🔥 (Realistically about 40 will use Airlock.)
@@ -48,6 +48,9 @@ flowchart LR
 | Recreate / Restart | Fresh container from the image. Home is kept, everything else is new. |
 | SSH key | Your public key for logging in to Airlock. You add it yourself in Options or All settings…. |
 | Backend / driver / pool / volume | The storage box / our code for it / one configured connection (one in v1) / your home |
+
+## What's next
+- See the [roadmap](roadmap/README.summary.md): stages are letters (A = v1, done), built as v2, v3… in whatever order makes sense. **B (auth providers) is v2.**
 
 ## Things you need to decide / look at
 - Long-form product name (Q5). "AirLTS" has a "Long Term Support" problem.

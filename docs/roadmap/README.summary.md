@@ -1,0 +1,42 @@
+# Airlock — Roadmap (the short version)
+
+> Status: **Draft v0.1** · Human edition · Full version: [README.md](README.md)
+
+## How the naming works
+- **Letters** (A, B, C…) = stages. They only identify a stage, they don't set the order. No more "step 1.1.3-final-v2".
+- **vN** = the order things actually get built. A = v1, B = v2, and after that we'll see.
+- **Work items** (`work/NN-…`) = the actual tasks. A version can be several of them (mockups + build).
+- Letters are **never reused**. Merged or dropped stages keep their row so nobody gets confused later.
+
+## The stages
+
+| | Stage | Status |
+|-|-------|--------|
+| A | v1 PoC | ✅ done (v1) |
+| B | Auth providers: LDAP + OIDC, SAML research | 🎯 **next (v2)** |
+| C | Image catalogue: registries, tags, auto-detect, UI (**D merged in**) | planned |
+| D | ~~Catalogue frontend~~ → merged into C | merged |
+| E | Kubernetes runtime + storage (the production blocker) | planned |
+| F | Users & roles UI for 100+ users | planned |
+| G | Admin ops: live sessions, maintenance mode, broadcast | planned |
+| H | SFTP/SCP to home | planned |
+| X | Research: VMs for workspace isolation | research |
+
+```mermaid
+flowchart LR
+  A[A ✅] --> B[B · Auth<br/>v2]
+  A --> C[C · Catalogue]
+  A --> E[E · Kubernetes]
+  B --> F[F · Users UI]
+  F -.-> G[G · Admin ops]
+  E --> H[H · SFTP]
+  E --> X[X · VM research]
+```
+
+## House rules
+- Each stage file is a **scope statement**, not a design. The real design happens when the stage starts.
+- UI work starts with mockups. Yes, again. You liked it last time.
+- New questions get new Q numbers in [04-open-questions](../04-open-questions.md).
+
+## Things you need to decide / look at
+- After B: which comes next, **C** (nicer catalogue) or **E** (being allowed in production)? E is the one that blocks a real rollout.

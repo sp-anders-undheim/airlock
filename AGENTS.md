@@ -11,6 +11,7 @@ Before designing, implementing, testing or documenting anything:
    - [02-ux-flows.md](docs/02-ux-flows.md): what users see
    - [03-architecture.md](docs/03-architecture.md): components, modules, image contract, config rules
    - [04-open-questions.md](docs/04-open-questions.md): what is decided, open or pinned
+   - [roadmap/](docs/roadmap/README.md): planned stages (letters) and which version implements them; read the stage file for your task
 2. Read approved mockups in [mockups/](mockups/) that are relevant to the task (look for `APPROVED.md`).
 3. Read the `HANDOVER.md` of the most recent related work item in [work/](work/).
 4. If the task touches an **open** question in `04-open-questions.md`, ask the human instead of silently deciding. If you must decide to make progress, record the decision as described in §4.
