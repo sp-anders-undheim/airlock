@@ -30,7 +30,7 @@
   },
   "registry": {
     // Approved registries (image contract C6). Custom image paths must be under one of these.
-    "allow": ["registry:5000/"],
+    "allow": ["registry:5000/", "docker.io/"],
     // Pull credentials (only the Core has them; sessions can neither pull nor push).
     "auth": [{ "server": "registry:5000", "username": "airlock", "password_file": "/secrets/registry_password" }]
   },
