@@ -174,7 +174,12 @@ def main():
     log("auth mode: static" + (" + " + ", ".join(external) if external else " only"))
 
     def stack_healthy():
-        out = sh("docker compose --profile auth-sim ps --format '{{.Service}} {{.Health}} {{.State}}'").stdout
+        end = time.time() + 120  # `make up` returns while health checks are still "starting"
+        while True:
+            out = sh("docker compose --profile auth-sim ps --format '{{.Service}} {{.Health}} {{.State}}'").stdout
+            if "starting" not in out or time.time() > end:
+                break
+            time.sleep(2)
         for svc in ["postgres", "dind", "registry", "core", "ssh-gateway", "web-gateway"] + (["samba"] if "ldap" in external else []) + \
                 (["keycloak"] if "oidc" in external else []):
             line = next((l for l in out.splitlines() if l.startswith(svc + " ")), "")
