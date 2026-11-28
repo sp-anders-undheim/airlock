@@ -1,0 +1,116 @@
+// Airlock PoC demo configuration in OIDC MODE (JSON with comments, Arch §9): the same demo as airlock.jsonc plus
+// the simulated IdP (Keycloak) of the auth-sim compose profile. Start it with `make up-oidc`.
+//
+// - Local accounts (admin, alice, bob) keep working under "Local account"; IdP people use "Sign in with Keycloak"
+//   (.secrets/kc_user_password). People without an account get the "Request access" page. OIDC users use SSH keys.
+// - The "auth" section is read at start-up only (it references secret files); restart the Core after changing it.
+//
+// - The Core watches this file and hot-reloads it within a few seconds (or on SIGHUP:
+//   `docker compose kill -s HUP core`).
+// - Everything set here is LOCKED in the admin UI ("Managed by config"). Remove a setting to make it editable
+//   again; a value set earlier in the UI then comes back ("shadowed" value).
+// - Users, roles and images defined here are config-managed objects. Objects removed from this file are kept
+//   and become UI-managed (PoC default for open question Q7a).
+// - Secrets are never inline: passwords are references to files generated in ./.secrets on first start.
+{
+  "server": {
+    "name": "airlock-poc",
+    "ssh_hint": "ssh -p 2222 {user}@localhost",
+    // Public web address, used in SSH login messages ("Request it at <web URL>").
+    "web_url": "http://localhost:8080"
+  },
+
+  // Bootstrap-only sections (read at start-up): runtime driver and the single storage pool (v1).
+  "runtime": {
+    "driver": "docker",
+    "docker": {
+      "socket": "/var/run/dind/docker.sock",
+      "network": "airlock-sessions",
+      "init_path": "/airlock-init",   // where the airlock-init volume is mounted inside the dind daemon
+      "pids_limit": 512,
+      // Search domain for session containers, so short names like demo-target resolve.
+      "dns_search": ["airlock.internal"]
+    }
+  },
+  "storage": {
+    "pools": [{ "name": "main", "driver": "docker" }]
+  },
+  "registry": {
+    // Approved registries (image contract C6). Custom image paths must be under one of these.
+    "allow": ["registry:5000/", "docker.io/"],
+    // Pull credentials (only the Core has them; sessions can neither pull nor push).
+    "auth": [{ "server": "registry:5000", "username": "airlock", "password_file": "/secrets/registry_password" }]
+  },
+
+  // Static accounts + ONE external provider (Q39). Secrets are file references; only the Core reads them.
+  "auth": {
+    "oidc": {
+      "display_name": "Keycloak",
+      // The browser and the issuer use localhost:8180; the Core fetches discovery (and gets back-channel token
+      // and JWKS endpoints) on the internal network.
+      "issuer": "http://localhost:8180/realms/airlock",
+      "discovery_url": "http://keycloak:8080/realms/airlock/.well-known/openid-configuration",
+      "insecure": true,                                    // plain http: dev only
+      "client_id": "airlock",
+      "client_secret_file": "/secrets/oidc_client_secret",
+      "redirect_url": "http://localhost:8080/login/oidc/callback",
+      "username_claim": "preferred_username",
+      "scopes": ["openid", "profile", "email"]
+    }
+  },
+
+  "settings": {
+    // Short demo values so you can watch the idle policy happen. Production default: idle-timeout 8h.
+    "session.idle_policy": "idle-timeout",
+    "session.idle_timeout": "5m",
+    "session.retention": "7d",
+    "motd": "Welcome to the Airlock PoC. Pretend maintenance: Sat 06:00-08:00.",
+    // bob gets a tiny home so the soft quota is easy to demo (fill it with: fallocate -l 600M ~/big).
+    "quota.user.bob.home_gib": 0.5
+  },
+
+  "roles": [
+    { "name": "user", "description": "Can use sessions", "permissions": ["session:use"] },
+    { "name": "admin", "description": "Airlock administrator",
+      "permissions": ["session:use", "image:custom", "admin:users", "admin:images", "admin:quotas", "admin:stats", "admin:settings"] }
+  ],
+
+  "users": [
+    { "username": "admin", "display_name": "Airlock Admin", "password_file": "/secrets/admin_password", "roles": ["admin", "user"] },
+    { "username": "alice", "display_name": "Alice", "password_file": "/secrets/alice_password", "roles": ["user"] },
+    { "username": "bob", "display_name": "Bob", "password_file": "/secrets/bob_password", "roles": ["user"] }
+  ],
+
+  // Sample images, built and pushed to registry:5000 by the seed-images helper (stands in for the image pipeline).
+  "images": [
+    {
+      "name": "base",
+      "repository": "registry:5000/airlock/base",
+      "description": "Small Alpine toolbox: bash, coreutils, OpenSSH client, git, curl, vim, ping.",
+      "tools": ["bash", "openssh-client", "git", "curl", "vim", "ping"],
+      "tags": [
+        { "tag": "latest" },
+        { "tag": "1.1" },
+        { "tag": "1.0", "deprecated": true, "eol": "2027-03-31" }
+      ]
+    },
+    {
+      "name": "net-tools",
+      "repository": "registry:5000/airlock/net-tools",
+      "description": "Network diagnostics without NET_RAW: dig, ping, traceroute (UDP), netcat, curl.",
+      "tools": ["dig", "ping", "traceroute", "netcat", "curl", "openssh-client"],
+      "tags": [
+        { "tag": "latest" },
+        { "tag": "1.0" },
+        { "tag": "0.9", "deprecated": true, "eol": "2026-11-01" }
+      ]
+    },
+    {
+      "name": "ansible",
+      "repository": "registry:5000/airlock/ansible",
+      "description": "Ansible automation toolbox for patching and config runs.",
+      "tools": ["ansible-core", "python3", "sshpass", "git", "openssh-client"],
+      "tags": [{ "tag": "latest" }, { "tag": "1.0" }]
+    }
+  ]
+}

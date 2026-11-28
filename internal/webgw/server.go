@@ -66,6 +66,9 @@ func (s *Server) Handler() http.Handler {
 		}
 		s.page(w, r, sub, "request.html")
 	})
+	mux.HandleFunc("GET /login/info", s.loginInfo)
+	mux.HandleFunc("GET /login/oidc/start", s.oidcStart)
+	mux.HandleFunc("GET /login/oidc/callback", s.oidcCallback)
 	mux.HandleFunc("GET /request/state", s.requestProxy)
 	mux.HandleFunc("POST /request/submit", s.requestProxy)
 	for path, f := range pages {
@@ -199,7 +202,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusUnauthorized, api.Error{Error: msg, Code: code})
 			return
 		}
-		q := url.Values{"error": {msg}, "user": {req.Username}}
+		q := url.Values{"error": {msg}, "user": {req.Username}, "src": {"local"}}
 		if warn {
 			q.Set("level", "warn")
 		}

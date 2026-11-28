@@ -519,15 +519,18 @@
     try { await A.api('POST', '/sessions/' + s.number + '/remove'); await A.loadMe(); return true; } catch (e) { A.alert('Can\'t remove #' + s.number, A.errText(e)); return false; }
   };
 
-  // Step-up before adding an SSH key (UX §2.8, auth APPROVED "stepup"): local and LDAP accounts confirm with their
-  // password (the Core checks LDAP users against the directory); valid for 5 minutes (Q44).
+  // Step-up before adding an SSH key (UX §2.8, auth APPROVED "stepup"). Valid for 5 minutes (Q44): inside that window
+  // nothing is asked. Local and LDAP accounts confirm with their password (the Core checks LDAP users against the
+  // directory); OIDC accounts sign in again at the IdP in a popup (prompt=login, max_age=0).
   A.reauth = function () {
+    if (A.me && A.me.fresh) return Promise.resolve(true);
+    if (A.me && A.me.user.provider === 'oidc') return A.reauthSSO();
     return new Promise((resolve) => {
       let done = false;
       const pw = h('input', { type: 'password', autocomplete: 'current-password', style: 'width:100%' });
       const err = h('div', { class: 'error-line' });
       const submit = async (close) => {
-        try { await A.api('POST', '/web/reauth', { password: pw.value }); done = true; resolve(true); close(); }
+        try { await A.api('POST', '/web/reauth', { password: pw.value }); done = true; resolve(true); close(); A.loadMe().catch(() => {}); }
         catch (e) { err.textContent = A.errText(e); pw.select(); }
         return true;
       };
@@ -535,6 +538,53 @@
         body: h('div', {}, h('p', { class: 'dim' }, 'Enter your password to add an SSH key.'), pw, err),
         enter: () => submit(m.close),
         buttons: [{ label: 'Cancel', link: true }, { label: 'Confirm', primary: true, onClick: (close) => submit(close) }] });
+    });
+  };
+
+  // OIDC step-up: a popup to the IdP. The popup's last page posts a message and closes; the modal also polls
+  // /api/me (fresh) in case the IdP cut the popup's link to this window. "Continue in this tab" does a full redirect
+  // and comes back to the SSH keys page, which then opens "New key".
+  A.reauthSSO = function () {
+    const name = A.me.user.provider_name || 'SSO';
+    const start = '/login/oidc/start?purpose=stepup&return=' + encodeURIComponent(location.pathname + '#sshkeys-new');
+    return new Promise((resolve) => {
+      let done = false, popup = null, timer = null, m = null;
+      const err = h('div', { class: 'error-line' });
+      const finish = (ok, msg) => {
+        if (done) return;
+        done = true;
+        clearInterval(timer);
+        window.removeEventListener('message', onMsg);
+        try { if (popup && !popup.closed) popup.close(); } catch (e) {}
+        if (m) m.close();
+        if (msg) A.alert('Confirm it\'s you', msg);
+        if (ok) A.loadMe().catch(() => {});
+        resolve(ok);
+      };
+      const onMsg = (e) => {
+        if (e.origin !== location.origin || !e.data || e.data.type !== 'airlock-stepup') return;
+        finish(!!e.data.ok, e.data.ok ? '' : e.data.error);
+      };
+      const poll = () => A.api('GET', '/me').then((me) => { if (me.fresh) finish(true); }).catch(() => {});
+      const waiting = () => {
+        const el = m.el;
+        A.clear(el.querySelector('.mh b')).append(h('span', { class: 'spin' }), ' Waiting for ' + name + '…');
+        A.clear(el.querySelector('.mb'));
+        el.querySelector('.mb').style.display = 'none';
+        const mf = el.querySelector('.mf');
+        A.clear(mf).append(h('button', { class: 'btn', on: { click: () => finish(false) } }, 'Cancel'));
+      };
+      window.addEventListener('message', onMsg);
+      m = A.modal({ title: [A.icon('lock'), ' Confirm it\'s you'], onClose: () => finish(false),
+        body: h('div', {}, h('p', { class: 'dim' }, 'Sign in again to add an SSH key.'), err),
+        hint: h('span', {}, 'Popup blocked? ', h('a', { href: start }, 'Continue in this tab')),
+        buttons: [{ label: 'Cancel', link: true }, { label: 'Continue with ' + name, primary: true, onClick: () => {
+          popup = window.open(start, 'airlock-stepup', 'popup,width=520,height=680');
+          if (!popup) { err.textContent = 'The popup was blocked.'; return true; }
+          waiting();
+          timer = setInterval(poll, 1500);
+          return true;
+        } }] });
     });
   };
 

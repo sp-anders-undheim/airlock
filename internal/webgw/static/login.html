@@ -7,16 +7,23 @@
 <link rel="stylesheet" href="/static/css/airlock.css">
 </head>
 <body>
-<div class="login">
+<div class="login" id="loginRoot" style="visibility:hidden">
   <form method="POST" action="/login" id="loginForm" class="acard">
     <h1><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 6v6c0 4.6 3.4 8.4 8 9.5 4.6-1.1 8-4.9 8-9.5V6z"/><path d="M9 11.5V10a3 3 0 0 1 6 0v1.5"/><rect x="8" y="11.5" width="8" height="6" rx="1"/></svg>Airlock</h1>
     <div class="dim">Sign in to your sessions</div>
+    <div id="sso" class="hidden">
+      <div class="msg hidden" id="ssoErr" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span></span></div>
+      <a class="btn primary sso" id="ssoBtn" href="/login/oidc/start">Sign in</a>
+      <details id="localBox"><summary>Local account</summary></details>
+    </div>
+    <div id="fields">
     <label class="field" for="username">Username</label>
     <input type="text" id="username" name="username" autocomplete="username" autofocus required>
     <label class="field" for="password">Password</label>
     <input type="password" id="password" name="password" autocomplete="current-password" required>
     <div class="msg hidden" id="err" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span></span></div>
-    <button class="btn primary" type="submit">Sign in</button>
+    <button class="btn primary" type="submit" id="localBtn">Sign in</button>
+    </div>
   </form>
 </div>
 <script src="/static/js/login.js"></script>

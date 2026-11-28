@@ -16,6 +16,7 @@ type ProviderInfo struct {
 	SSH         string             `json:"ssh"`
 	Users       int                `json:"users"`
 	LDAP        *config.LDAPConfig `json:"ldap,omitempty"`
+	OIDC        *config.OIDCConfig `json:"oidc,omitempty"`
 }
 
 // Providers lists the static provider and the external provider with their user counts.
@@ -40,9 +41,9 @@ func (a *App) Providers(ctx context.Context) ([]ProviderInfo, error) {
 	case *auth.LDAP:
 		out = append(out, ProviderInfo{Name: ext.Name(), DisplayName: ext.DisplayName(), UsedFor: "web + SSH (password, keys)",
 			SSH: "passwords and keys", Users: counts[ext.Name()], LDAP: ext.Config()})
-	case auth.External:
+	case *auth.OIDC:
 		out = append(out, ProviderInfo{Name: ext.Name(), DisplayName: ext.DisplayName(), UsedFor: "web; SSH with keys",
-			SSH: "keys only", Users: counts[ext.Name()]})
+			SSH: "keys only", Users: counts[ext.Name()], OIDC: ext.Config()})
 	}
 	return out, rows.Err()
 }

@@ -343,3 +343,13 @@ table.t .r { text-align:right; }
 .person b { display:block; } .person .mono { font-family:ui-monospace, monospace; font-size:12px; color:var(--dim); display:block; } .person .em { font-size:12px; color:var(--dim); }
 .aempty { text-align:center; padding:40px 0; } .aempty > .icon { width:34px; height:34px; color:var(--ok); } .aempty b { display:block; font-size:16px; margin:8px 0 14px; }
 .kv2 code { font-size:12px; }
+/* OIDC login: SSO button + folded local account form */
+.login .btn.sso { display:block; text-align:center; margin-top:18px; padding:9px; text-decoration:none; }
+.login #ssoErr { margin:14px 0 0; }
+.login details { margin-top:16px; border-top:1px solid var(--line); padding-top:10px; }
+.login details summary { cursor:pointer; color:var(--dim); font-size:13px; list-style:none; }
+.login details summary::before { content:"▸ "; } .login details[open] summary::before { content:"▾ "; }
+.login details summary::-webkit-details-marker { display:none; }
+.spin { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;
+  animation:airlock-spin .8s linear infinite; vertical-align:-2px; margin-right:6px; }
+@keyframes airlock-spin { to { transform:rotate(360deg); } }

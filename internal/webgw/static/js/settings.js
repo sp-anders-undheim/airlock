@@ -6,6 +6,9 @@
   const nav = A.$('#pnav'), body = A.$('#pbody');
   const sections = [['appearance', 'Appearance', 'palette'], ['terminal', 'Terminal', 'terminal'], ['keys', 'Keys', 'sliders'], ['sshkeys', 'SSH keys', 'key'], ['account', 'Account', 'user']];
   let current = (location.hash || '#appearance').slice(1);
+  // Back from a full-page OIDC step-up ("Continue in this tab"): show SSH keys and open "New key".
+  let openNewKey = current === 'sshkeys-new';
+  if (openNewKey) { current = 'sshkeys'; history.replaceState(null, '', '#sshkeys'); }
   const themes = [
     ['default', 'Default', 'your terminal colours + cyan', ['#1b1f24', '#22272e', '#39c5cf', '#3fb950']],
     ['solarized', 'Solarized', 'dark, calm blue and yellow', ['#002b36', '#073642', '#268bd2', '#b58900']],
@@ -78,6 +81,10 @@
     let k;
     try { k = await A.api('GET', '/keys'); } catch (e) { A.clear(panel).append(h('span', { class: 'err' }, A.errText(e))); return; }
     A.clear(panel);
+    let stepErr = null;
+    try { stepErr = sessionStorage.getItem('airlock.stepup.error'); sessionStorage.removeItem('airlock.stepup.error'); } catch (e) {}
+    if (stepErr) A.alert('Confirm it\'s you', stepErr);
+    else if (openNewKey) { openNewKey = false; setTimeout(() => newKey(k), 0); }
     const full = k.keys.length >= k.max;
     panel.append(h('div', { style: 'display:flex;align-items:center;margin-bottom:8px' }, h('b', {}, 'SSH keys (' + k.keys.length + '/' + k.max + ')'), h('span', { style: 'flex:1' }),
       full ? h('span', { class: 'dim', style: 'margin-right:10px' }, 'Key limit reached (' + k.keys.length + '/' + k.max + ')') : null,

@@ -23,7 +23,7 @@ func (a *App) Overview(ctx context.Context, act *Actor) (*api.Overview, error) {
 		return nil, err
 	}
 	o := &api.Overview{User: *act.ID, ServerName: a.ServerName, SSHHint: a.SSHHint, Version: Version, ServerTime: time.Now().UTC(),
-		LoginChannel: act.Channel}
+		LoginChannel: act.Channel, Fresh: act.Fresh}
 	if o.ServerName == "" {
 		o.ServerName = "airlock"
 	}

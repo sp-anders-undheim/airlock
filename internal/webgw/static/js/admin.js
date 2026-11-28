@@ -282,6 +282,27 @@
         else status.replaceWith(h('span', {}, h('span', { class: 'err' }, '● ' + r.error), ' · checked ' + at));
       }, (x) => status.replaceWith(h('span', { class: 'err' }, A.errText(x))));
     }
+    if (e && e.oidc) {
+      const o = e.oidc, c = (t) => h('code', {}, t), sep = () => h('span', { class: 'dim' }, ' · ');
+      const status = h('span', { class: 'dim' }, 'checking…');
+      const kv = [
+        ['Type', c('oidc')],
+        ['Issuer', [c(o.issuer), o.discovery_url && o.discovery_url !== o.issuer + '/.well-known/openid-configuration' ? [sep(), 'discovery ', c(o.discovery_url)] : null]],
+        ['Client', ['ID ', c(o.client_id), sep(), 'secret file ', c(o.client_secret_file)]],
+        ['Username claim', c(o.username_claim)],
+        ['Scopes', c((o.scopes || []).join(' '))],
+        ['Redirect URI', c(o.redirect_url)],
+        ['SSH', e.ssh],
+        ['Status', status],
+      ];
+      body.append(h('h3', {}, e.display_name + ' settings'), h('div', { class: 'panel' }, h('div', { class: 'kv2' }, kv.map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)]))));
+      A.api('GET', '/admin/providers/check').then((r) => {
+        if (!r) return;
+        const at = A.time(r.checked_at);
+        if (r.ok) status.replaceWith(h('span', {}, h('span', { class: 'ok' }, '● discovery OK'), ' · ' + r.ms + ' ms · checked ' + at));
+        else status.replaceWith(h('span', {}, h('span', { class: 'err' }, '● ' + r.error), ' · checked ' + at));
+      }, (x) => status.replaceWith(h('span', { class: 'err' }, A.errText(x))));
+    }
     body.append(h('h3', {}, 'SSH keys'), h('div', { class: 'panel' }, settingRow('keys.max_per_user', 'Max SSH keys per user', 'Default 10. Existing keys above a lowered limit are kept.', 'int')));
   }
 

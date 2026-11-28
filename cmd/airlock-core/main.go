@@ -103,7 +103,9 @@ func genSecrets(dir, apiDir, regDir string) error {
 	files := map[string]int{"core_api_secret": 40, "postgres_password": 32, "admin_password": 14, "alice_password": 14, "bob_password": 14,
 		"registry_password": 32,
 		// auth-sim (simulated Active Directory, dev only): domain admin, LDAP service account, shared test user password.
-		"ad_admin_password": 14, "ldap_bind_password": 24, "ad_user_password": 14}
+		"ad_admin_password": 14, "ldap_bind_password": 24, "ad_user_password": 14,
+		// auth-sim Keycloak: bootstrap admin, the "airlock" client's secret, shared test user password.
+		"kc_admin_password": 20, "oidc_client_secret": 32, "kc_user_password": 14}
 	for name, n := range files {
 		p := filepath.Join(dir, name)
 		if name == "core_api_secret" && apiDir != "" {
@@ -227,7 +229,11 @@ func serve() error {
 		}
 		set.External = l
 	case cfg.Auth.OIDC != nil:
-		return errors.New("auth.oidc: the OIDC provider is not implemented yet (roadmap stage B, work item 04)")
+		o, err := auth.NewOIDC(cfg.Auth.OIDC, log.With("provider", "oidc"))
+		if err != nil {
+			return err
+		}
+		set.External = o
 	}
 	log.Info("auth providers", "static", true, "external", cfg.Auth.External())
 	a := &app.App{DB: db, RT: rt, Storage: st, Pool: cfg.Storage.Pools[0].Name, Users: users, Auth: set, Audit: sink, Log: log,

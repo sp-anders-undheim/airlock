@@ -81,7 +81,9 @@ func TestAuthErrors(t *testing.T) {
 		return `{"auth": {"ldap": {"urls": ["ldaps://dc1"], "bind_dn": "x", "bind_password_file": "/f", "base_dn": "b"` + extra + `}}}`
 	}
 	cases := map[string]string{
-		"both providers":   `{"auth": {` + ldapOK + `, "oidc": {"issuer": "https://idp", "client_id": "a", "client_secret_file": "/f"}}}`,
+		"both providers":   `{"auth": {` + ldapOK + `, "oidc": {"issuer": "https://idp", "client_id": "a", "client_secret_file": "/f", "redirect_url": "https://a/cb"}}}`,
+		"oidc http":        `{"auth": {"oidc": {"issuer": "http://idp", "client_id": "a", "client_secret_file": "/f", "redirect_url": "https://a/cb"}}}`,
+		"oidc no redirect": `{"auth": {"oidc": {"issuer": "https://idp", "client_id": "a", "client_secret_file": "/f"}}}`,
 		"plain ldap":       `{"auth": {"ldap": {"urls": ["ldap://dc1"], "bind_dn": "x", "bind_password_file": "/f", "base_dn": "b"}}}`,
 		"starttls+ldaps":   ldap(`, "start_tls": true`),
 		"no urls":          `{"auth": {"ldap": {"bind_dn": "x", "bind_password_file": "/f", "base_dn": "b"}}}`,
@@ -106,6 +108,23 @@ func TestAuthErrors(t *testing.T) {
 		if _, err := Parse([]byte(ok)); err != nil {
 			t.Errorf("expected ok: %v", err)
 		}
+	}
+}
+
+func TestAuthOIDC(t *testing.T) {
+	f, err := Parse([]byte(`{"auth": {"oidc": {"display_name": "Entra ID", "issuer": "https://login.example.com/t/v2.0/", "client_id": "a",
+		"client_secret_file": "/f", "redirect_url": "https://airlock.example.com/login/oidc/callback"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := f.Auth.OIDC
+	if f.Auth.External() != "oidc" || o.Issuer != "https://login.example.com/t/v2.0" || o.UsernameClaim != "preferred_username" ||
+		o.DiscoveryURL != "https://login.example.com/t/v2.0/.well-known/openid-configuration" || len(o.Scopes) != 3 {
+		t.Fatalf("defaults: %+v", o)
+	}
+	if _, err := Parse([]byte(`{"auth": {"oidc": {"issuer": "http://kc:8080/realms/a", "insecure": true, "client_id": "a",
+		"client_secret_file": "/f", "redirect_url": "http://localhost:8080/login/oidc/callback"}}}`)); err != nil {
+		t.Fatalf("insecure dev issuer: %v", err)
 	}
 }
 

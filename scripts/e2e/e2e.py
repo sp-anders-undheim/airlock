@@ -172,7 +172,8 @@ def main():
 
     def stack_healthy():
         out = sh("docker compose --profile auth-sim ps --format '{{.Service}} {{.Health}} {{.State}}'").stdout
-        for svc in ["postgres", "dind", "registry", "core", "ssh-gateway", "web-gateway"] + (["samba"] if "ldap" in external else []):
+        for svc in ["postgres", "dind", "registry", "core", "ssh-gateway", "web-gateway"] + (["samba"] if "ldap" in external else []) + \
+                (["keycloak"] if "oidc" in external else []):
             line = next((l for l in out.splitlines() if l.startswith(svc + " ")), "")
             assert "healthy" in line and "unhealthy" not in line, f"{svc}: {line or 'missing'}"
     check("stack is up and healthy", stack_healthy)
@@ -371,6 +372,9 @@ def main():
     if "ldap" in external:
         import ldap_checks
         ldap_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, ssh_run=ssh_run, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp))
+    if "oidc" in external:
+        import oidc_checks
+        oidc_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, ssh_run=ssh_run, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp))
 
     # cleanup
     try:

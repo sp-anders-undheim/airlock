@@ -7,11 +7,13 @@
 #   backend  (internal)  postgres + core              only the Core reaches the state store
 #   frontend             core + gateways              gateways reach only the Core
 #   sessions             dind + registry + demo-target session containers live inside dind on this side
-#   directory            core + samba (auth-sim)   only the Core talks to the directory
+#   directory            core + samba + keycloak (auth-sim)   only the Core talks to the directory and the IdP
+#   idp                  keycloak                  publishes the IdP's login pages to the browser (localhost:8180)
 # The Docker API is a Unix socket in the dind-sock volume, mounted only into core and seed-images. No TCP 2375.
 #
-# Auth simulation (opt-in, dev only, Q36): `make up-ldap` = the stack in LDAP mode with a simulated Active Directory:
-#   AIRLOCK_CONFIG_FILE=airlock.ldap.jsonc docker compose --profile auth-sim up -d --build
+# Auth simulation (opt-in, dev only, Q36): Samba AD DC + Keycloak behind --profile auth-sim.
+#   make up-ldap = AIRLOCK_CONFIG_FILE=airlock.ldap.jsonc docker compose --profile auth-sim up -d --build
+#   make up-oidc = AIRLOCK_CONFIG_FILE=airlock.oidc.jsonc docker compose --profile auth-sim up -d --build
 
 name: airlock
 
@@ -155,6 +157,7 @@ services:
       # Only with --profile auth-sim: wait for the directory's CA on first start. Stopping samba later is fine:
       # local accounts keep working without the directory.
       samba: {condition: service_healthy, required: false}
+      keycloak-seed: {condition: service_completed_successfully, required: false}
     restart: unless-stopped
     logging: *logging
 
@@ -239,6 +242,42 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # Simulated IdP (Keycloak, realm "airlock") for OIDC mode. Login pages at http://localhost:8180 (admin console:
+  # user admin, password .secrets/kc_admin_password). Seeded by keycloak-seed (images/keycloak/seed.sh).
+  keycloak:
+    profiles: [auth-sim]
+    image: quay.io/keycloak/keycloak:26.4
+    entrypoint: ["/bin/bash", "/seed/start.sh"]
+    ports: ["8180:8080"]
+    volumes:
+      - ./.secrets:/secrets:ro
+      - ./images/keycloak:/seed:ro
+      - keycloak-data:/opt/keycloak/data
+    networks: [directory, idp]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 4s
+      retries: 60
+      start_period: 60s
+    depends_on:
+      secrets-init: {condition: service_completed_successfully}
+    restart: unless-stopped
+    logging: *logging
+
+  keycloak-seed:
+    profiles: [auth-sim]
+    image: quay.io/keycloak/keycloak:26.4
+    entrypoint: ["/bin/bash", "/seed/seed.sh"]
+    volumes:
+      - ./.secrets:/secrets:ro
+      - ./images/keycloak:/seed:ro
+    networks: [directory]
+    depends_on:
+      keycloak: {condition: service_healthy}
+    restart: "no"
+    logging: *logging
+
 volumes:
   api-secret:
   registry-auth:
@@ -252,6 +291,7 @@ volumes:
   samba-data:
   samba-etc:
   auth-sim-ca:
+  keycloak-data:
 
 networks:
   backend:
@@ -260,3 +300,4 @@ networks:
   sessions: {}
   directory:
     internal: true
+  idp: {}

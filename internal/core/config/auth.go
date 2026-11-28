@@ -45,17 +45,24 @@ type LDAPAttributes struct {
 	Email       string `json:"email"`
 }
 
-// OIDCConfig is the OIDC provider (stage B3). Implemented in work item 04; validated here so that the
-// "only one external provider" rule (Q39) holds from the start.
+// OIDCConfig is the OIDC provider for the web (stage B3): authorization code flow with PKCE.
 type OIDCConfig struct {
-	DisplayName      string   `json:"display_name"`
-	Issuer           string   `json:"issuer"`
+	DisplayName string `json:"display_name"`
+	// Issuer must equal the "iss" claim and the discovery document's issuer.
+	Issuer string `json:"issuer"`
+	// DiscoveryURL overrides where the Core fetches /.well-known/openid-configuration (e.g. a container-network
+	// name when the browser and the Core reach the IdP under different names). Default: issuer + well-known path.
+	DiscoveryURL     string   `json:"discovery_url"`
 	ClientID         string   `json:"client_id"`
 	ClientSecretFile string   `json:"client_secret_file"`
-	RedirectURL      string   `json:"redirect_url"`
+	RedirectURL      string   `json:"redirect_url"` // the web gateway's /login/oidc/callback as the browser sees it
 	Scopes           []string `json:"scopes"`
 	UsernameClaim    string   `json:"username_claim"`
 	CAFile           string   `json:"ca_file"`
+	Insecure         bool     `json:"insecure"` // allows http:// issuer and discovery URLs (dev only)
+	Timeout          string   `json:"timeout"`
+
+	TimeoutDur time.Duration `json:"-"`
 }
 
 // Default AD filters. {user} is replaced by the escaped login name.
@@ -166,12 +173,35 @@ func (o *OIDCConfig) validate() error {
 	if o.DisplayName == "" {
 		o.DisplayName = "SSO"
 	}
-	u, err := url.Parse(o.Issuer)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return fmt.Errorf("issuer must be an https:// URL")
+	o.Issuer = strings.TrimRight(o.Issuer, "/")
+	for name, raw := range map[string]string{"issuer": o.Issuer, "discovery_url": o.DiscoveryURL, "redirect_url": o.RedirectURL} {
+		if raw == "" && name != "issuer" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			return fmt.Errorf("%s must be an https:// URL", name)
+		}
+		if u.Scheme == "http" && !o.Insecure && name != "redirect_url" {
+			return fmt.Errorf("%s: plain http needs insecure: true (dev only)", name)
+		}
+	}
+	if o.RedirectURL == "" {
+		return fmt.Errorf("redirect_url is required (the web gateway's /login/oidc/callback)")
+	}
+	if o.DiscoveryURL == "" {
+		o.DiscoveryURL = o.Issuer + "/.well-known/openid-configuration"
 	}
 	if o.ClientID == "" || o.ClientSecretFile == "" {
 		return fmt.Errorf("client_id and client_secret_file are required")
+	}
+	o.TimeoutDur = 10 * time.Second
+	if o.Timeout != "" {
+		d, err := time.ParseDuration(o.Timeout)
+		if err != nil || d < 500*time.Millisecond || d > time.Minute {
+			return fmt.Errorf("timeout must be a duration between 500ms and 1m")
+		}
+		o.TimeoutDur = d
 	}
 	if o.UsernameClaim == "" {
 		o.UsernameClaim = "preferred_username"

@@ -4,12 +4,14 @@
 COMPOSE ?= docker compose
 T ?= timeout
 
-.PHONY: help up up-ldap reset-ldap down logs ps test vet fmt e2e vendor reset creds publish
+.PHONY: help up up-ldap reset-ldap up-oidc reset-oidc down logs ps test vet fmt e2e vendor reset creds publish
 
 help:
 	@echo "make up       build and start the stack (first run: a few minutes)"
 	@echo "make up-ldap  the stack in LDAP mode with a simulated Active Directory (profile auth-sim)"
 	@echo "make reset-ldap  re-provision only the simulated Active Directory, then up-ldap"
+	@echo "make up-oidc  the stack in OIDC mode with a simulated IdP (Keycloak, profile auth-sim)"
+	@echo "make reset-oidc  re-create only the simulated IdP, then up-oidc"
 	@echo "make down     stop the stack (keeps data)"
 	@echo "make logs     follow the logs for 60 s (LOGS_TIMEOUT=...)"
 	@echo "make ps       show service health"
@@ -38,6 +40,17 @@ reset-ldap:
 	-$(T) 60 docker volume rm airlock_samba-data airlock_samba-etc airlock_auth-sim-ca
 	$(MAKE) up-ldap
 
+# OIDC mode: Keycloak (auth-sim profile) + config/airlock.oidc.jsonc.
+up-oidc:
+	AIRLOCK_CONFIG_FILE=airlock.oidc.jsonc $(T) 1500 $(COMPOSE) --profile auth-sim up -d --build
+	@$(COMPOSE) --profile auth-sim ps --format 'table {{.Service}}\t{{.Status}}'
+	@echo; echo "OIDC mode. Keycloak users (password: .secrets/kc_user_password): olivia.oidc, nora.noacct. Admin console: http://localhost:8180"
+
+reset-oidc:
+	$(T) 300 $(COMPOSE) --profile auth-sim rm -sf keycloak keycloak-seed
+	-$(T) 60 docker volume rm airlock_keycloak-data
+	$(MAKE) up-oidc
+
 down:
 	$(T) 300 $(COMPOSE) --profile auth-sim down
 
@@ -50,6 +63,7 @@ ps:
 creds:
 	@for u in admin alice bob; do printf '%-6s %s\n' "$$u" "$$(cat .secrets/$${u}_password 2>/dev/null || echo '(start the stack first)')"; done
 	@printf 'AD users (make up-ldap): %s\n' "$$(cat .secrets/ad_user_password 2>/dev/null || echo '(start the stack first)')"
+	@printf 'Keycloak users (make up-oidc): %s\n' "$$(cat .secrets/kc_user_password 2>/dev/null || echo '(start the stack first)')"
 
 test:
 	GO_TIMEOUT=600 scripts/go.sh vet ./...

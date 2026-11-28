@@ -36,6 +36,7 @@ func (a *App) RunReconciler(ctx context.Context) {
 			a.cleanupEnded(ctx)
 			a.cleanupWebSessions(ctx)
 			a.ExpireAccessRequests(ctx)
+			a.expireOIDCFlows(ctx)
 		}
 		if !runtimeDown && time.Since(lastImages) > 60*time.Second {
 			lastImages = time.Now()

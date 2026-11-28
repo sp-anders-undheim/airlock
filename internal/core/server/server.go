@@ -18,6 +18,7 @@ import (
 
 	"airlock/internal/api"
 	"airlock/internal/core/app"
+	"airlock/internal/core/auth"
 	"airlock/internal/core/settings"
 	"airlock/internal/logx"
 	"airlock/internal/ws"
@@ -52,6 +53,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/auth/publickey", s.gw(s.authPublicKey))
 	mux.Handle("POST /v1/auth/result", s.gw(s.authResult))
 	mux.Handle("POST /v1/web/login", s.gw(s.webLogin))
+	mux.Handle("GET /v1/web/login-info", s.gw(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.App.LoginInfo()) }))
+	// OIDC redirect flow (B3): the web gateway relays the browser; tokens and the client secret stay here.
+	mux.Handle("POST /v1/oidc/start", s.gw(s.oidcStart))
+	mux.Handle("POST /v1/oidc/callback", s.gw(s.oidcCallback))
 	// limited request-access sessions (B4): only their own request and sign-out
 	mux.Handle("GET /v1/access/me", s.requester(s.accessState))
 	mux.Handle("POST /v1/access/me", s.requester(s.accessSubmit))
@@ -299,6 +304,43 @@ func (s *Server) webLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.App.WebLogin(r.Context(), strings.TrimSpace(req.Username), req.Password, r.Header.Get(api.HeaderClientIP), r.Header.Get(api.HeaderClient))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, res)
+}
+
+func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
+	var in app.OIDCStartRequest
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	var act *app.Actor
+	if tok := r.Header.Get(api.HeaderWebToken); tok != "" {
+		a, err := s.App.ResolveWebToken(r.Context(), tok)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		act = a
+	}
+	u, err := s.App.OIDCStart(r.Context(), in, act)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"authorize_url": u})
+}
+
+func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
+	var cb auth.Callback
+	if err := readJSON(r, &cb); err != nil {
+		writeErr(w, err)
+		return
+	}
+	res, err := s.App.OIDCCallback(r.Context(), cb, r.Header.Get(api.HeaderClientIP), r.Header.Get(api.HeaderClient))
 	if err != nil {
 		writeErr(w, err)
 		return

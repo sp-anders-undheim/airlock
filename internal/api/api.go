@@ -155,6 +155,8 @@ type Overview struct {
 	Version      string    `json:"version"`
 	ServerTime   time.Time `json:"server_time"`
 	LoginChannel string    `json:"login_channel,omitempty"`
+	// Fresh is true while the web step-up for adding SSH keys is valid (5 minutes, Q44).
+	Fresh bool `json:"fresh"`
 }
 
 // CatalogueTag is one tag of a catalogue image.

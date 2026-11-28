@@ -240,6 +240,9 @@ func (a *App) ResolveWebToken(ctx context.Context, tok string) (*Actor, error) {
 // WebReauth refreshes the step-up marker after the user typed the password again. Local accounts are checked
 // with their hash, LDAP accounts against the directory (Q27, Q44).
 func (a *App) WebReauth(ctx context.Context, act *Actor, pw string) error {
+	if act.ID.Provider == auth.ProviderOIDC {
+		return errf(http.StatusBadRequest, "use_sso", "Sign in again with %s.", a.Auth.ProviderName(auth.ProviderOIDC))
+	}
 	res, err := a.Auth.Password(ctx, act.ID.Username, pw)
 	if err == nil && (res.Account == nil || res.Account.Username != act.ID.Username) {
 		err = errors.New("re-authenticated as somebody else")
