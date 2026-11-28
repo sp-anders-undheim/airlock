@@ -7,9 +7,9 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"airlock/internal/coreclient"
+	"airlock/internal/localpath"
 	"airlock/internal/logx"
 )
 
@@ -63,6 +63,9 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 		map[string]string{"purpose": purpose, "return_to": r.URL.Query().Get("return"), "binding": binding}, &out)
 	if err != nil {
 		msg, warn := loginMessage(err)
+		if purpose == "stepup" && coreclient.Code(err) == "stepup_not_allowed" {
+			msg = err.Error() // "Sign in first."
+		}
 		if coreclient.Code(err) == "" || coreclient.Status(err) >= 500 && coreclient.Code(err) != "provider_unavailable" {
 			logx.L(r.Context()).Error("oidc start", "error", err.Error())
 		}
@@ -139,12 +142,12 @@ var doneTmpl = template.Must(template.New("done").Parse(`<!doctype html>
 // the callback arrives cross-site, and the SameSite=Strict session cookie is only sent on a same-site navigation.
 // For a step-up in a popup the page tells the opener and closes itself.
 func (s *Server) oidcDone(w http.ResponseWriter, mode string, ok bool, msg, next string) {
-	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
-		next = "/"
-		if mode == "stepup" {
-			next = "/settings#sshkeys"
-		}
+	def := "/"
+	if mode == "stepup" {
+		def = "/settings#sshkeys"
 	}
+	// The return path comes from the browser (and back through the Core): never let it leave this origin.
+	next = localpath.Or(next, def)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = doneTmpl.Execute(w, map[string]any{"Mode": mode, "OK": ok, "Msg": msg, "Next": next})

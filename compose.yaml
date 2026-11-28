@@ -249,6 +249,8 @@ services:
     image: quay.io/keycloak/keycloak:26.4
     entrypoint: ["/bin/bash", "/seed/start.sh"]
     ports: ["8180:8080"]
+    # start-dev keeps users in an embedded H2 file; give it time to flush on stop (it lost users when killed early).
+    stop_grace_period: 30s
     volumes:
       - ./.secrets:/secrets:ro
       - ./images/keycloak:/seed:ro

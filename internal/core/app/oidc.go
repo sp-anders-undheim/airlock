@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 
 	"airlock/internal/api"
 	"airlock/internal/core/auth"
+	"airlock/internal/localpath"
 )
 
 // OIDC web sign-in and step-up (B3). The web gateway relays the browser's redirect; everything secret (client
@@ -54,12 +54,7 @@ func (a *App) oidc() *auth.OIDC {
 }
 
 // validReturn accepts only local paths (no open redirects).
-func validReturn(s string) string {
-	if s == "" || len(s) > 200 || !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.ContainsAny(s, "\\\r\n") {
-		return ""
-	}
-	return s
-}
+func validReturn(s string) string { return localpath.Or(s, "") }
 
 // OIDCStartRequest starts a sign-in or a step-up.
 type OIDCStartRequest struct {

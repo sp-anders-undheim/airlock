@@ -233,6 +233,16 @@ def run(t):
         assert audit(admin(), "auth.provider_mismatch", "admin"), "auth.provider_mismatch not audited"
     t.check("OIDC: an IdP account named like a local account can't sign in (provider mismatch audited)", mismatch)
 
+    def no_open_redirect():
+        # Regression for TEST-REPORT 04 F1: browsers treat "/\\host" and paths with tabs/newlines as other origins.
+        for bad in ["/%5Cevil.example", "/%09/evil.example", "/%0A/evil.example", "//evil.example", "https://evil.example"]:
+            b = Browser(web)
+            _, page = b.open(web + "/login/oidc/start?purpose=stepup&return=" + bad)
+            nxt = dict(re.findall(r'data-(mode|ok|next|msg)="([^"]*)"', page)).get("next")
+            assert nxt == "/settings#sshkeys", (bad, nxt)
+            assert "Sign in first." in page, page[:300]
+    t.check("OIDC: the step-up return path can't be turned into an open redirect", no_open_redirect)
+
     # ------------------------------------------------------------------ IdP down
     def idp_down():
         # Stopping Keycloak (start-dev, embedded H2) right after the logins above sometimes loses its users on the
