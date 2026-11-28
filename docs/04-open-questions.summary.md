@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.10** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.11** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -19,6 +19,11 @@
 - **Q27:** users manage their own SSH login keys in SSH Options and web All settings…, with New and Delete only. Stored in PostgreSQL, DSA rejected, max 10, fresh login before adding on the web. Also the v1 answer to SSH-with-SSO (Q2a).
 - **Q35–Q39 (stage B):** vendor `go-ldap`; Samba AD + Keycloak as the fake corporate world; access requests via an admin badge (30-day expiry, retry after 7 days); UIDs from Airlock; **static + one external provider (LDAP *or* OIDC)**, usernames unique, break-glass can't be shadowed.
 - **Q44 (auth UX):** disabled AD accounts get the generic error, rejection notes allowed, local login folded in OIDC mode, 5-minute step-up for key adds, OIDC users pre-created by exact username. And the UI never says "break-glass".
+
+- **Q45 (auto-provisioning):** off / all / ordered rules with roles (LDAP group, filter, OU; OIDC claim, e-mail domain), applied once at creation; plus a switch to turn access requests off.
+- **Q46 (SCIM):** users + groups → roles; leavers lose sessions at once; DELETE is a soft delete that keeps the home.
+- **Q47 (directory sync):** LDAP leavers get disabled every 15 min, with a guard against "oops, wrong `base_dn`". Plus UPN mapping, honest messages for weird usernames, and sign-out at the IdP.
+- **Q48 (SAML):** not happening. OIDC broker if a SAML-only IdP ever shows up.
 
 ## ❓ Open, and needed fairly soon
 | # | Question |
@@ -57,10 +62,10 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 - SFTP to home and shared volumes (Q32, now roadmap stage H), offloading to a data lake (Q33)
 - Multiple storage pools: placement and removal (Q16–Q17)
 - More Docker modes (Q19), more idle rules (Q20), a net-diag image (Q21)
-- Backlog from stage B: **SAML** only via an OIDC broker (recommendation, waiting for you), and a **directory sync** that disables Airlock accounts whose AD/IdP entry is disabled or gone
+- Backlog from stage B: group → role re-sync on every sign-in, ending sessions when an *admin* disables someone, and web login brute-force throttling
 
 ## Things you need to decide / look at
-- **Stage B is done (v2):** LDAP, OIDC and access requests are implemented. Please confirm the SAML recommendation (drop it, broker if ever needed) and say whether the directory sync goes on the backlog.
+- **Stage B (v2)** grew provisioning (work item 05): auto-provisioning, SCIM, directory sync. Nothing waiting on you here right now; the backlog items above are yours to prioritise whenever.
 - **Q18 is done**, so storage is no longer blocking the PoC. 🎉
 - Q8 (ended session retention) and Q7a are the next ones the implementer will hit.
 - Then skim Q23–Q31 before anyone implements the web workspace.

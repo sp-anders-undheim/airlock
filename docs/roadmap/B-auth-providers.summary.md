@@ -1,6 +1,6 @@
 # Stage B — Auth providers (the short version)
 
-> Status: **Draft v0.5** · Human edition · ✅ **Done (v2)** · Full version: [B-auth-providers.md](B-auth-providers.md)
+> Status: **Draft v0.6** · Human edition · 🚧 **In progress again (v2): provisioning** · Full version: [B-auth-providers.md](B-auth-providers.md)
 
 ## What you get
 - **LDAP (AD first)** for web *and* SSH. Your AD password works in `ssh`, finally.
@@ -8,7 +8,8 @@
 - ⚠️ **One external provider at a time:** `static` (break-glass) + **either** LDAP **or** OIDC. Both at once = config error. No account linking.
 - **Request access** page for people who exist in AD/IdP but not in Airlock. Admins approve (and pick roles) or reject.
 - Admins can still **pre-create** users.
-- **SAML:** research only. PingFederate and Entra both speak OIDC, and XML signatures are a known footgun. Verdict: **don't build it**; a SAML-only IdP goes through an OIDC broker ([note](../../work/04-auth-oidc/SAML-RESEARCH.md)).
+- **Provisioning (B7–B9, work item 05, because you remembered):** auto-provisioning (all, or rules with roles), a switch to turn access requests off, **SCIM** (users + groups → roles, leavers lose access at once), an **LDAP directory sync** for leavers, UPN username mapping, and sign-out at the IdP.
+- **SAML:** research only. PingFederate and Entra both speak OIDC, and XML signatures are a known footgun. Verdict: **don't build it** (decided, Q48); a SAML-only IdP goes through an OIDC broker ([note](../../work/04-auth-oidc/SAML-RESEARCH.md)).
 
 ```mermaid
 sequenceDiagram

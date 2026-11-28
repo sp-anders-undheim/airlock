@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.8** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.9** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -36,7 +36,24 @@ flowchart TD
 - Bind passwords and CA bundles are **file references read only by the Core**. The gateways can't even link the LDAP library (a test checks).
 - People the directory knows but Airlock doesn't get a tiny **request session** that can do exactly one thing: ask an admin nicely.
 - **OIDC** (Entra ID, PingFederate, Keycloak): code flow + PKCE, written with the standard library. The web gateway just carries the browser back and forth; the Core keeps the client secret and checks the tokens. OIDC users get SSH via keys only, and adding a key pops up the IdP for a fresh login.
-- **SAML:** researched, recommended **not** to build (OIDC does the job, XML signatures are a CVE farm). Waiting for your nod.
+- **SAML:** not building it (you nodded). SAML-only IdPs go through an OIDC broker. XML signatures stay someone else's CVE farm.
+
+## Who gets an account? (provisioning, work item 05)
+```mermaid
+flowchart TD
+  OK[IdP / AD says: valid person, no account] --> AP{auth.auto_provision}
+  AP -->|all, or a rule matches| C[account created with the rule's roles] --> IN[signed in]
+  AP -->|off / no match| RQ{auth.access_requests}
+  RQ -->|on| REQ[Request access page]
+  RQ -->|off| NO[You don't have access. Ask an administrator.]
+  IdP[IdP SCIM connector] -->|/scim/v2 + bearer token| CORE[Core: create, update, deactivate, soft-delete, groups → roles]
+  AD[(Active Directory)] -.->|every 15 min| SYNC[directory sync: disable leavers]
+```
+- **Rules** (ordered, first match wins, each with its own roles): LDAP group (nested), LDAP filter, OU; OIDC claim (groups, roles, anything) and e-mail domain. Applied once, at creation.
+- **SCIM**: joiners, movers and leavers driven by the IdP. Leavers lose web logins, running sessions *and* SSH keys at once. DELETE is a soft delete: the home stays until an admin deletes the account.
+- **Directory sync**: the LDAP twin of SCIM leavers, with a guard that refuses to disable more than max(5, 10 %) of the accounts in one go (because someone *will* typo `base_dn`).
+- **UPN usernames** (`carol@corp.example`) can be mapped to `carol` with `strip_domains`.
+- All provisioning policy lives in normal **settings** (UI or config file); the SCIM token file and mappings live in the bootstrap `auth` section.
 
 ## SSH keys
 - Users' login keys live in **PostgreSQL**, tied to the Airlock user, whatever the auth provider (local, LDAP, OIDC). That's how SSO users get SSH (Q2a). Key logins never ask the directory.
@@ -72,7 +89,7 @@ flowchart LR
 ## Tech stack
 - **Go**, standard library first. FIPS 140-3 built in, static binaries, AI writes it well.
 - Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** (`x/sys/cpu` tags along inside `x/crypto`; we don't call it.) No Docker SDK, no `client-go`, our own WebSocket, our own TUI. Everything is vendored.
-- Stage B adds **`go-ldap/ldap/v3`** (Q35, approved) and its three hangers-on: `asn1-ber`, `go-ntlmssp`, `google/uuid`. Core only.
+- Stage B adds **`go-ldap/ldap/v3`** (Q35, approved) and its three hangers-on: `asn1-ber`, `go-ntlmssp`, `google/uuid`. Core only. OIDC and SCIM are standard library.
 - **Web:** vanilla HTML/CSS/JS, no build step, plus xterm.js 6.0.0 and its fit addon. Your `node_modules` folder stays a myth.
 - **Four images, one repo, one version tag:** `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway` and `airlock-init`, on `scratch` or distroless static.
 - **Supply chain:** `govulncheck` in CI, an SBOM per image, signed images.

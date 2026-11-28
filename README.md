@@ -127,6 +127,59 @@ Keycloak people share the password in `.secrets/kc_user_password` (`make creds`)
 The Keycloak admin console is at <http://localhost:8180> (user `admin`, password `.secrets/kc_admin_password`).
 `make e2e` notices OIDC mode and runs the OIDC checks. `make reset-oidc` re-creates only Keycloak.
 
+In OIDC mode *Sign out* also signs you out of Keycloak (`idp_logout: true` in the demo config; RP-initiated logout).
+
+## Provisioning: auto-provisioning, SCIM, directory sync
+
+Who gets an Airlock account without an admin approving each person (stage B7–B9, [Arch §3.2](docs/03-architecture.md#32-provisioning-stage-b7b9-work-item-05)).
+Everything below is under *Admin › Login & keys › Provisioning*. You can also put the settings in the config file's
+`settings` section, which locks them (see the commented examples in the demo configs).
+
+**Auto-provisioning** (`auth.auto_provision`): *Off* (default: access requests as above), *Everyone <provider>
+accepts* (with the roles for new accounts), or *By rules*: an ordered list where the first matching rule wins and
+gives its roles. Rules are applied once, when the account is created. Rule types:
+
+| Provider | Rule | Example (demo stack) |
+|----------|------|----------------------|
+| LDAP | Group, including nested groups on AD | `CN=airlock-users,CN=Users,DC=corp,DC=airlock,DC=test` (contains `dave.olsen` and the nested group `airlock-dba` with `carol.jensen`) |
+| LDAP | LDAP filter on the user's entry | `(mail=*@corp.airlock.test)` |
+| LDAP | OU / subtree | `CN=Users,DC=corp,DC=airlock,DC=test` |
+| OIDC | Token claim with allowed values (`groups`, Entra `roles`, `realm_access.roles`, …) | claim `groups` ∋ `airlock-ops` (`olivia.oidc` is a member in Keycloak) |
+| both | E-mail domain | `idp.airlock.test` |
+
+**Access requests** (`auth.access_requests`): switch them off, and people who aren't auto-provisioned read *You
+don't have access to Airlock. Ask an administrator.* (SSH: the same, without a URL).
+
+**SCIM 2.0** (OIDC demo config: `"scim": { "token_file": "/secrets/scim_token" }`): an IdP's provisioning connector
+pushes accounts and groups to `http://localhost:8080/scim/v2` with the bearer token from `.secrets/scim_token`.
+
+```bash
+T=$(cat .secrets/scim_token)
+curl -s -H "Authorization: Bearer $T" -H 'Content-Type: application/scim+json' \
+  -d '{"userName":"sam.scim","displayName":"Sam Scim","emails":[{"value":"sam@idp.airlock.test","primary":true}]}' \
+  http://localhost:8080/scim/v2/Users
+```
+
+- Setting it up at a real IdP. All three take *Tenant URL / Base URL* `https://<airlock>/scim/v2` and *Secret token* = the token file's content:
+  - **Entra ID:** Enterprise application › Provisioning › Automatic.
+  - **Okta:** SCIM 2.0 app with *HTTP Header* auth.
+  - **PingOne / PingFederate:** SCIM outbound connector.
+  
+  Map `userName` to the same name the sign-in uses (or use `username_mapping.strip_domains` for UPNs).
+- `active=false` disables the account and ends its web logins and running sessions. `DELETE` disables it and marks
+  it *deprovisioned*; the home stays until an admin deletes the account.
+- *SCIM group → roles* (`scim.group_roles`): a SCIM account in a mapped group gets exactly the mapped roles.
+- SCIM can't create or take over local accounts (`409`).
+
+**Directory sync** (LDAP mode, `auth.ldap_sync.interval`, default `15m`): disables accounts whose AD entry is gone
+or disabled (their SSH keys stop working too). It re-enables them when the entry is active again. A run that would
+disable more than max(5, 10 %) of the accounts is refused. Try it with
+`docker compose exec samba samba-tool user disable dave.olsen`, then *Run now*.
+
+**Usernames:** Airlock usernames are lower-case letters, digits, `.`, `-` and `_`, start with a letter, and are at
+most 32 characters long. UPNs like `carol@corp.example` need `username_mapping.strip_domains` in the provider
+config. Anyone else gets *Your <provider> username “X” can't be used in Airlock.*
+
 ## Manual test checklist
 
 Work through these in order; each step lists what you should see. `PW` means the user's password from `make creds`. The demo config uses a **5-minute idle timeout**, so a detached session ends after 5 minutes (that's step 6).

@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.9** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.10** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -49,6 +49,10 @@ flowchart LR
 - **Web login:** a small card. LDAP mode = username + password. OIDC mode = *Sign in with Entra ID* + a folded *Local account* form.
 - **Minimal text everywhere.** One-line errors, no essays, no SSH hints on the login page, and nobody says "break-glass" out loud.
 - **No account yet?** → *Request access* (optional reason) → admin approves (picks roles) or rejects (optional note). Expires after 30 days; retry 7 days after a rejection.
+- **Or skip the queue (work item 05):** with auto-provisioning on, matching people get an account during the sign-in. With access requests switched off, everyone else reads *You don't have access to Airlock. Ask an administrator.* (SSH: same, no URL).
+- **Weird directory names** (UPNs, spaces, leading digits) now get *Your <provider> username “X” can't be used in Airlock.* instead of a lying "wrong password".
+- **SSO sign-out** can also sign you out at the IdP (when the admin turns on `idp_logout`).
+- **Admin › Login & keys › Provisioning:** auto-provisioning mode + rule table, the requests switch, SCIM status + group → roles, and the directory sync with *Run now*. Users get *SCIM*, *deprovisioned* and *disabled by directory sync* tags.
 
 ```mermaid
 flowchart LR

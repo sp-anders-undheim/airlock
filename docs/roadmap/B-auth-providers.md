@@ -1,6 +1,8 @@
 # Stage B — Auth providers
 
-> Status: **Draft v0.5** · Stage status: **done (v2)** · Index: [README.md](README.md)
+> Status: **Draft v0.6** · Stage status: **in-progress (v2)** · Index: [README.md](README.md)
+>
+> v0.6 (2026-11-28): stage **extended** with provisioning (human decision D1 in [`work/05-auth-provisioning`](../../work/05-auth-provisioning/PLAN.md)): B7 auto-provisioning, access-request switch and SCIM, B8 directory sync, B9 username mapping and RP-initiated logout. SAML decided: dropped (Q48). Q45–Q47 decided.
 >
 > v0.2 (2026-11-28): stage started as **v2**. The human decided Q35–Q39 (see [Decisions](#decisions)); B1 changed from "chain of several providers" to **static + at most one external provider**. Work items: [`work/02-auth-mockups`](../../work/02-auth-mockups/) (web mockup round), then LDAP and OIDC implementation items.
 >
@@ -89,12 +91,29 @@ Let users log in with their corporate identity: **LDAP (Active Directory first, 
 - Short written evaluation, inside the B work item: what SAML adds over OIDC for PingFederate and Entra (both support OIDC), the XML signature risks (signature wrapping, canonicalization) and the dependency cost (`crewjam/saml`, `russellhaering/goxmldsig`) against Arch §10.2.
 - Outcome: a recommendation to implement SAML later, or to drop it.
 
+### B7 Provisioning: auto-provisioning, access-request switch, SCIM
+
+Added in v0.6 (work item 05; Q45, Q46). Details: [Arch §3.2](../03-architecture.md#32-provisioning-stage-b7b9-work-item-05).
+
+- **Auto-provisioning** (`auth.auto_provision` setting): `off` / `all` / ordered `rules`, first match wins, each rule with its roles. LDAP: group DN (nested), LDAP filter, OU/subtree. OIDC: claim + values, e-mail domain. Applied at account creation only.
+- **Access-request switch** (`auth.access_requests`): off → *You don't have access to Airlock. Ask an administrator.*
+- **SCIM 2.0** service provider at `/scim/v2` (web gateway relays, Core checks the bearer token from a file): Users and Groups, *group → roles* mapping (`scim.group_roles`), deactivation ends web logins and running sessions, DELETE is a soft delete.
+
+### B8 Directory sync
+
+- The reconciler checks every LDAP account against the directory (`auth.ldap_sync.interval`, default 15 min): missing or AD-disabled → disabled and sessions ended; re-enabled when active again (only if the sync disabled it). Guard: max(5, 10 %) disables per run. Closes the "disabled in AD, SSH key still works" gap (Q47).
+
+### B9 Username mapping and RP-initiated logout
+
+- `username_mapping.strip_domains` maps UPN-style names (`carol@corp.example` → `carol`) for LDAP, OIDC and SCIM; authenticated people with unusable names get a clear message.
+- `auth.oidc.idp_logout`: *Sign out* also ends the IdP session (OpenID Connect RP-Initiated Logout).
+
 ## Out of scope
 
-- SAML implementation (B6 is research only).
+- SAML implementation (B6 is research only; dropped for good, Q48).
 - MFA in Airlock itself (Q3). With OIDC, MFA is the IdP's business; the doc notes that for web logins.
 - SSH device-code flow (Q2b) and short-lived SSH certificates (Q2c).
-- Mapping IdP/LDAP groups to Airlock roles automatically (stays in the backlog; access requests are the chosen route). Reading groups is allowed if it helps Q39 or later work.
+- Re-syncing roles from IdP/LDAP groups on every sign-in (backlog). Since B7, groups decide roles **at account creation** (auto-provisioning rules) and **continuously for SCIM accounts** (group → roles mapping).
 - Importing SSH keys from LDAP (`sshPublicKey`) or the IdP (Arch §3.1, not in v1).
 - The large-scale users UI (stage F). B adds only the minimum admin UI: pending requests list, approve/reject, pre-create, and a provider column.
 
@@ -138,10 +157,12 @@ Decided by the human on 2026-11-28 and moved to the *Decided* table in [04-open-
 - The static break-glass admin still logs in when LDAP and the IdP are down.
 - No new credential reaches the gateways: bind passwords and client secrets are read by the Core only.
 - `make test` and `make e2e` (including the new auth checks) pass. Any new dependency is justified in Arch §10.2.
+- (B7–B9) With auto-provisioning rules, a matching directory/IdP user gets an account with the rule's roles at first sign-in; with requests off, others get the no-access text. A SCIM client creates, deactivates (sessions end, SSH keys stop) and soft-deletes accounts and maps groups to roles; static names can't be claimed. The directory sync disables an AD-disabled user's account and re-enables it later. All covered by E2E.
 
 ## Work items
 
 1. **`work/02-auth-mockups`** (done 2026-11-28): web mockup rounds in `mockups/web/auth/`, approved round 02.
 2. **`work/03-auth-ldap-requests`** (done 2026-11-28): provider set + LDAP provider + access requests (Core, both gateways) + `auth-sim` profile with the Samba AD DC + LDAP-mode E2E.
 3. **`work/04-auth-oidc`** (done 2026-11-28): OIDC provider + step-up for key adds + Keycloak in `auth-sim` + OIDC E2E.
-4. SAML research note: [work/04-auth-oidc/SAML-RESEARCH.md](../../work/04-auth-oidc/SAML-RESEARCH.md) (part of item 3). Recommendation: don't implement; use an OIDC broker for SAML-only IdPs (pending the human).
+4. SAML research note: [work/04-auth-oidc/SAML-RESEARCH.md](../../work/04-auth-oidc/SAML-RESEARCH.md) (part of item 3). Recommendation accepted by the human: don't implement; use an OIDC broker for SAML-only IdPs (Q48).
+5. **`work/05-auth-provisioning`** (in progress): B7–B9 (auto-provisioning, access-request switch, SCIM, directory sync, username mapping, RP-initiated logout) + E2E in LDAP and OIDC mode.
