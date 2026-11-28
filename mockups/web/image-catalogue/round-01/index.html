@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · image-catalogue · round 01</title>
+<style>
+body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#2e3440; color:#e5e9f0; }
+.wrap { padding:20px 24px; }
+h1 { margin:0 0 4px; font-size:20px; } p { margin:4px 0; color:#9aa3b5; }
+a { color:#88c0d0; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:16px; }
+.v { background:#3b4252; border:1px solid #4c566a; border-radius:8px; overflow:hidden; }
+.v h2 { margin:0; padding:10px 14px 2px; font-size:15px; } .v p { padding:0 14px 6px; font-size:13px; }
+.v .states { padding:0 14px 10px; font-size:12.5px; } .v .states div { margin:2px 0; } .v .states b { color:#e5e9f0; font-weight:600; display:inline-block; width:132px; }
+.v .states a { white-space:nowrap; margin-right:8px; }
+.frame { position:relative; height:432px; overflow:hidden; border-top:1px solid #4c566a; }
+.frame iframe { width:1440px; height:900px; border:0; transform:scale(.48); transform-origin:0 0; position:absolute; pointer-events:none; }
+.row2 { display:grid; grid-template-columns:1fr 1fr; }
+.row2 .frame + .frame { border-left:1px solid #4c566a; }
+.row2 .frame { height:216px; } .row2 .frame iframe { transform:scale(.24); }
+.note { margin-top:14px; font-size:12.5px; color:#9aa3b5; }
+.prop { font-size:11px; font-weight:700; color:#222; background:#ffe066; border-radius:3px; padding:0 5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>image-catalogue · round 01</h1>
+  <p>Roadmap stage C, item C5: user catalogue, admin catalogue, add-image flow and registries, for many registries/feeds and ~50 images. Two variants. See <a href="README.md">README.md</a> for the brief, data and the <span class="prop">Proposal Q40 / Q41</span> answers; feedback goes in <a href="FEEDBACK.md">FEEDBACK.md</a>.</p>
+  <div class="grid">
+    <div class="v">
+      <h2><a href="variant-a.html">Variant A · Console</a></h2>
+      <p>Dense table/list first. Inline row expansion for tags, full-page admin views, a cross-image discovered-tags inbox, one-page add-image form with a live preview, registries as one table grouped by host.</p>
+      <div class="states">
+        <div><b>User catalogue</b><a href="variant-a.html#user">list</a><a href="variant-a.html#user-tags">tag picker</a><a href="variant-a.html#user-search">search</a><a href="variant-a.html#user-tools">tool filter</a><a href="variant-a.html#user-registry">by registry</a><a href="variant-a.html#user-cards">cards</a><a href="variant-a.html#user-empty">no match</a></div>
+        <div><b>Admin catalogue</b><a href="variant-a.html#admin">images</a><a href="variant-a.html#admin-image">image</a><a href="variant-a.html#admin-rules">rules</a><a href="variant-a.html#admin-discovered">discovered</a></div>
+        <div><b>Add image</b><a href="variant-a.html#add-suggest">suggest</a><a href="variant-a.html#add-detecting">detecting</a><a href="variant-a.html#add-detected">detected</a><a href="variant-a.html#add-manual">manual</a><a href="variant-a.html#add-err-auth">auth error</a><a href="variant-a.html#add-err-path">not found</a></div>
+        <div><b>Registries</b><a href="variant-a.html#reg">list</a><a href="variant-a.html#reg-edit">edit</a><a href="variant-a.html#reg-new">new</a><a href="variant-a.html#reg-test-fail">test fails</a><a href="variant-a.html#reg-locked">config only</a></div>
+      </div>
+      <div class="frame"><iframe src="variant-a.html#user-tags" loading="lazy" title="A user"></iframe></div>
+      <div class="row2"><div class="frame"><iframe src="variant-a.html#admin-image" loading="lazy" title="A admin"></iframe></div><div class="frame"><iframe src="variant-a.html#reg" loading="lazy" title="A registries"></iframe></div></div>
+    </div>
+    <div class="v">
+      <h2><a href="variant-b.html">Variant B · Master-detail</a></h2>
+      <p>Facets + cards + a permanent detail pane with the tag picker. Admin image list → tabbed detail (Tags · Metadata · Rules · Access · Activity), a 4-step add-image modal, registries as list grouped by host → detail.</p>
+      <div class="states">
+        <div><b>User catalogue</b><a href="variant-b.html#user">cards + detail</a><a href="variant-b.html#user-compact">compact + deprecated</a><a href="variant-b.html#user-filter">tool facets</a><a href="variant-b.html#user-empty">no match</a></div>
+        <div><b>Admin catalogue</b><a href="variant-b.html#admin">tags</a><a href="variant-b.html#admin-meta">metadata</a><a href="variant-b.html#admin-rules">rules</a><a href="variant-b.html#admin-activity">activity</a><a href="variant-b.html#admin-inbox">inbox</a><a href="variant-b.html#admin-locked">config-managed</a></div>
+        <div><b>Add image</b><a href="variant-b.html#add-suggest">1 source</a><a href="variant-b.html#add-err-auth">auth error</a><a href="variant-b.html#add-err-path">not found</a><a href="variant-b.html#add-detecting">2 detecting</a><a href="variant-b.html#add-detected">2 detected</a><a href="variant-b.html#add-manual">2 manual</a><a href="variant-b.html#add-tags">3 tags</a><a href="variant-b.html#add-rules">4 rules</a></div>
+        <div><b>Registries</b><a href="variant-b.html#reg">config feed</a><a href="variant-b.html#reg-edit">UI-managed</a><a href="variant-b.html#reg-test-fail">test fails</a><a href="variant-b.html#reg-new">new</a><a href="variant-b.html#reg-locked">config only</a></div>
+      </div>
+      <div class="frame"><iframe src="variant-b.html#user" loading="lazy" title="B user"></iframe></div>
+      <div class="row2"><div class="frame"><iframe src="variant-b.html#admin" loading="lazy" title="B admin"></iframe></div><div class="frame"><iframe src="variant-b.html#reg-edit" loading="lazy" title="B registries"></iframe></div></div>
+    </div>
+  </div>
+  <p class="note">Icons are placeholders (emoji/unicode). No image logos (decided before the round). Inside each mockup, hover the yellow <b>Mockup state</b> pill (bottom-left) to switch states. Screenshots: <a href="screenshots/">screenshots/</a>.</p>
+</div>
+</body>
+</html>

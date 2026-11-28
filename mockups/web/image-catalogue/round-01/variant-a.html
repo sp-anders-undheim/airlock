@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · image catalogue · round 01 · variant A (console)</title>
+<style>
+/* Nord = mockup default, same variables as user-main round 03 and auth round 02 */
+:root { --bg:#2e3440; --panel:#3b4252; --panel2:#434c5e; --line:#4c566a; --fg:#e5e9f0; --dim:#9aa3b5;
+  --accent:#88c0d0; --ok:#a3be8c; --warn:#ebcb8b; --err:#bf616a; --term:#242933; --sel:#4c566a; }
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; }
+body { font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+.mono, code, kbd, pre { font-family:ui-monospace,"SFMono-Regular","DejaVu Sans Mono",Menlo,Consolas,monospace; }
+code { font-size:12px; background:var(--panel2); padding:0 4px; border-radius:3px; }
+kbd { font-size:11px; padding:0 4px; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; color:var(--dim); white-space:nowrap; }
+a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+button, .btn { font:inherit; color:var(--fg); background:var(--panel2); border:1px solid var(--line); border-radius:4px; padding:3px 9px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; text-decoration:none !important; }
+button:hover, .btn:hover { border-color:var(--accent); }
+.btn.sm, button.sm { padding:1px 7px; font-size:12px; }
+.primary { background:var(--accent) !important; color:var(--bg) !important; border-color:var(--accent) !important; font-weight:600; }
+.btn.off, button:disabled { opacity:.45; cursor:not-allowed; }
+.dim { color:var(--dim); } .ok{color:var(--ok);} .warn{color:var(--warn);} .err{color:var(--err);} .acc{color:var(--accent);}
+.grow { flex:1; } .r { text-align:right; } .nowrap { white-space:nowrap; }
+.tag { font-size:10.5px; padding:0 6px; border-radius:8px; border:1px solid currentColor; white-space:nowrap; display:inline-block; line-height:16px; }
+.tag.fill-warn { background:var(--warn); color:var(--bg); border-color:var(--warn); font-weight:700; }
+.lock { font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:8px; padding:0 6px; white-space:nowrap; }
+.prop { font-size:10.5px; font-weight:700; color:#222; background:#ffe066; border-radius:3px; padding:0 5px; white-space:nowrap; vertical-align:1px; }
+input, select, textarea { font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:3px 7px; }
+input:focus { outline:1px solid var(--accent); border-color:var(--accent); }
+input[type=checkbox], input[type=radio] { accent-color:var(--accent); margin:0; vertical-align:-2px; }
+mark { background:rgba(235,203,139,.35); color:inherit; border-radius:2px; }
+
+/* ---- shared chrome: header ---- */
+.app { display:grid; grid-template-rows:40px 1fr; height:100vh; }
+header { position:relative; display:flex; align-items:center; gap:14px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+.logo { font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:6px; color:var(--fg); }
+.logo svg { width:18px; height:18px; color:var(--accent); }
+.crumb { color:var(--dim); white-space:nowrap; } .crumb b { color:var(--fg); font-weight:600; }
+.cmdbar { position:absolute; left:50%; top:6px; transform:translateX(-50%); width:min(440px,30vw); height:27px; display:flex; align-items:center; gap:8px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:0 6px 0 10px; color:var(--dim); font-size:12.5px; }
+.cmdbar span { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.store { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--dim); white-space:nowrap; }
+.bar { width:70px; height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; display:inline-block; } .bar i { display:block; height:100%; background:var(--ok); }
+.user { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.avatar { width:24px; height:24px; border-radius:50%; background:var(--accent); color:var(--bg); display:grid; place-items:center; font-weight:700; font-size:11px; }
+
+/* ---- admin chrome (from auth round 02) ---- */
+.split { display:grid; grid-template-columns:210px 1fr; min-height:0; }
+nav { background:var(--panel); border-right:1px solid var(--line); padding:10px 8px; overflow:auto; }
+nav .pt { font-size:10.5px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); margin:6px 8px; }
+nav a { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:5px; color:var(--fg); }
+nav a:hover { background:var(--panel2); text-decoration:none; } nav a.active { background:var(--panel2); box-shadow:inset 3px 0 var(--accent); }
+nav a .n { margin-left:auto; background:var(--warn); color:var(--bg); font-weight:700; font-size:11px; border-radius:9px; padding:0 7px; }
+nav a .n.e { background:var(--err); color:#fff; }
+nav a.sub { padding-left:26px; font-size:12.5px; }
+main { overflow:auto; padding:14px 22px 70px; min-width:0; }
+main h2 { margin:0; font-size:18px; } main h3 { margin:18px 0 6px; font-size:13.5px; display:flex; align-items:center; gap:8px; }
+.ph { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.bc { color:var(--dim); font-size:12.5px; margin-bottom:4px; } .bc a { color:var(--dim); }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+.ptabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:4px 0 10px; }
+.ptabs a { padding:5px 12px; color:var(--dim); border-bottom:2px solid transparent; } .ptabs a:hover { text-decoration:none; color:var(--fg); }
+.ptabs a.on { color:var(--fg); border-color:var(--accent); }
+.ptabs .n { font-size:11px; background:var(--warn); color:var(--bg); border-radius:8px; padding:0 6px; font-weight:700; margin-left:4px; }
+.banner { display:flex; align-items:center; gap:10px; border:1px solid var(--warn); background:rgba(235,203,139,.08); border-radius:6px; padding:6px 12px; margin-bottom:10px; }
+.banner.e { border-color:var(--err); background:rgba(191,97,106,.10); }
+.banner.i { border-color:var(--line); background:var(--panel); }
+
+/* ---- dense tables ---- */
+table.t { width:100%; border-collapse:collapse; }
+table.t th { text-align:left; font-weight:600; font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.5px; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; position:sticky; top:0; background:var(--panel); z-index:1; }
+table.t td { padding:4px 8px; border-top:1px solid rgba(76,86,106,.55); vertical-align:middle; }
+table.t tr.row:hover td { background:rgba(136,192,208,.06); }
+table.t tr.sel td { background:rgba(136,192,208,.12); }
+table.t tr.grp td { background:var(--bg); color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.6px; font-weight:600; padding:7px 8px 3px; border-top:0; }
+table.t tr.grp td b { color:var(--fg); }
+table.t tr.off td { opacity:.5; }
+table.t.nw td { white-space:nowrap; }
+table.meta { table-layout:fixed; } table.meta td { word-break:break-all; } table.meta td:nth-child(2) { word-break:normal; overflow:hidden; }
+td.ell { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chips { display:flex; gap:4px; flex-wrap:nowrap; overflow:hidden; }
+.chips span { font-size:11px; padding:0 5px; border:1px solid var(--line); border-radius:3px; white-space:nowrap; color:var(--dim); }
+.chips span.hit { border-color:var(--warn); color:var(--fg); }
+.chips.wrap { flex-wrap:wrap; }
+.star { color:var(--dim); cursor:pointer; } .star.on { color:var(--warn); }
+.go { visibility:hidden; } tr.row:hover .go, tr.sel .go { visibility:visible; }
+
+/* ---- user toolbar ---- */
+.ucat { overflow:auto; padding:12px 20px 70px; }
+.tb { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; position:relative; }
+.tb .search { width:340px; display:flex; align-items:center; gap:6px; background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:3px 8px; }
+.tb .search.on { border-color:var(--accent); }
+.tb .search input { border:0; background:none; padding:0; flex:1; outline:0; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:4px; overflow:hidden; }
+.seg a, .seg span { padding:2px 9px; color:var(--dim); border-left:1px solid var(--line); cursor:pointer; white-space:nowrap; }
+.seg a:first-child, .seg span:first-child { border-left:0; } .seg .on { background:var(--panel2); color:var(--fg); }
+.sel-dd { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:4px; padding:2px 8px; background:var(--panel2); cursor:pointer; white-space:nowrap; }
+.sel-dd.on { border-color:var(--accent); }
+.fchips { display:flex; gap:6px; align-items:center; margin:-2px 0 8px; font-size:12px; }
+.fchip { border:1px solid var(--accent); color:var(--accent); border-radius:10px; padding:0 8px; }
+.kbdhelp { position:fixed; right:14px; bottom:10px; font-size:11.5px; color:var(--dim); background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:3px 8px; }
+.dd { position:absolute; z-index:10; background:var(--panel); border:1px solid var(--accent); border-radius:6px; box-shadow:0 14px 40px rgba(0,0,0,.5); padding:6px 0; }
+.dd .di { display:flex; align-items:center; gap:8px; padding:3px 10px; }
+.dd .di:hover, .dd .di.cur { background:var(--panel2); }
+.dd h5 { margin:6px 10px 2px; font-size:10.5px; text-transform:uppercase; letter-spacing:.7px; color:var(--dim); }
+
+/* expanded user row */
+.xp { display:grid; grid-template-columns:minmax(260px,1fr) minmax(430px,1.3fr) 270px; gap:16px; padding:10px 12px 12px 34px; background:var(--panel); border-left:3px solid var(--accent); }
+.xp h4 { margin:0 0 6px; font-size:10.5px; text-transform:uppercase; letter-spacing:.7px; color:var(--dim); }
+.xp .kv { display:grid; grid-template-columns:70px 1fr; gap:3px 10px; font-size:12px; margin-top:8px; }
+.xp .kv span:nth-child(odd) { color:var(--dim); }
+table.tp { width:100%; border-collapse:collapse; font-size:12.5px; }
+table.tp td { padding:3px 6px; border-top:1px solid rgba(76,86,106,.55); white-space:nowrap; }
+table.tp td:last-child { white-space:normal; }
+table.tp tr.pick td { background:rgba(136,192,208,.14); }
+table.tp tr.eol td { color:var(--dim); } table.tp tr.eol .mono { text-decoration:line-through; }
+.startbox { display:flex; flex-direction:column; gap:8px; }
+.startbox label { font-size:11.5px; color:var(--dim); display:block; margin-bottom:2px; }
+.startbox input { width:100%; }
+.note { font-size:12px; color:var(--dim); }
+.wbox { border:1px solid var(--warn); background:rgba(235,203,139,.08); border-radius:5px; padding:6px 9px; font-size:12px; }
+.ebox { border:1px solid var(--err); background:rgba(191,97,106,.10); border-radius:5px; padding:8px 11px; }
+.ibox { border:1px solid var(--line); background:var(--bg); border-radius:5px; padding:8px 11px; }
+
+/* cards (alt view) */
+.cgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:8px; margin-bottom:8px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px 10px; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.card:hover { border-color:var(--accent); }
+.card .t1 { display:flex; align-items:center; gap:6px; } .card .t1 b { font-size:13.5px; }
+.card .d { color:var(--dim); font-size:12px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; min-height:32px; }
+.card .f { display:flex; gap:6px; font-size:11.5px; color:var(--dim); align-items:center; }
+.ghead { margin:14px 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--dim); font-weight:600; }
+.ghead b { color:var(--fg); }
+
+/* ---- admin forms ---- */
+.sec { background:var(--panel); border:1px solid var(--line); border-radius:6px; margin-bottom:12px; }
+.sec > .sh { display:flex; align-items:center; gap:10px; padding:7px 12px; border-bottom:1px solid var(--line); }
+.sec > .sh b.num { width:20px; height:20px; border-radius:50%; background:var(--panel2); display:grid; place-items:center; font-size:11px; }
+.sec > .sh h4 { margin:0; font-size:13px; }
+.sec > .sb { padding:10px 12px; }
+.sec.dis { opacity:.45; }
+.fgrid { display:grid; grid-template-columns:150px 1fr; gap:8px 14px; align-items:center; }
+.fgrid > label { color:var(--dim); font-size:12.5px; }
+.rowf { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.pill { display:inline-flex; gap:4px; align-items:center; font-size:12px; border:1px solid var(--line); border-radius:10px; padding:0 4px 0 8px; background:var(--panel2); }
+.pill i { font-style:normal; color:var(--dim); cursor:pointer; padding:0 3px; }
+.how { font-size:11.5px; color:var(--dim); }
+.how .bot { color:var(--accent); }
+.spin { width:12px; height:12px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; display:inline-block; animation:sp 1s linear infinite; vertical-align:-2px; }
+@keyframes sp { to { transform:rotate(360deg); } }
+.skel { display:inline-block; height:10px; border-radius:3px; background:linear-gradient(90deg,var(--panel2),var(--line),var(--panel2)); background-size:200% 100%; animation:sk 1.4s infinite; }
+@keyframes sk { to { background-position:-200% 0; } }
+.steps div { padding:2px 0; font-size:12.5px; }
+.ovr { font-size:11px; color:var(--accent); border:1px dashed var(--accent); border-radius:8px; padding:0 6px; white-space:nowrap; }
+.det { font-size:11px; color:var(--ok); white-space:nowrap; }
+.footbar { position:static; margin:0; padding:8px 12px; background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 -6px 18px rgba(0,0,0,.25); display:flex; gap:8px; align-items:center; }
+.layout2 { display:grid; grid-template-columns:minmax(0,1fr) 290px; gap:14px; align-items:start; }
+.preview { position:sticky; top:0; }
+.kvt { display:grid; grid-template-columns:130px 1fr; gap:4px 12px; font-size:12.5px; }
+.kvt > span:nth-child(odd) { color:var(--dim); }
+.testlog { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:var(--term); border:1px solid var(--line); border-radius:5px; padding:8px 10px; line-height:1.6; white-space:pre-wrap; }
+
+@media (max-width:1200px) { .layout2 { grid-template-columns:minmax(0,1fr); } .preview { display:none; } .tb .search { width:240px; } }
+/* ---- mockup state switcher (NOT part of the design) ---- */
+#mock { position:fixed; left:10px; bottom:10px; z-index:60; font:11px system-ui,sans-serif; background:#ffe066; color:#222; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.4); padding:4px 8px; max-width:300px; }
+#mock .list { display:none; max-height:75vh; overflow:auto; } #mock:hover .list { display:block; }
+#mock a { display:block; color:#222; padding:1px 0; text-decoration:none; } #mock a.cur { font-weight:700; text-decoration:underline; }
+#mock .grp { margin-top:5px; font-weight:700; text-transform:uppercase; font-size:9.5px; letter-spacing:.6px; color:#665; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="mock"><b>Mockup state ▴</b> <span id="mockcur"></span><div class="list" id="mocklist"></div></div>
+<script>
+/* Mockup only. Variant A = "Console": dense table/list-first, everything on full-width pages, inline expansion.
+   Icons are placeholders (emoji/unicode). URL hash = state. Today in the fake data: Sun 29 Nov 2026. */
+
+/* ================================================================ fake data (same in both variants) */
+const REGS = [
+ {key:'proget-ops', host:'proget.example.com', url:'proget.example.com/docker-ops/', kind:'ProGet', auth:'Token flow', user:'svc-airlock-ops', secret:'/run/secrets/proget_ops_token', tls:'System CAs', src:'config', st:'ok', stT:'OK · 38 ms', checked:'4 min ago', cat:'yes'},
+ {key:'proget-dev', host:'proget.example.com', url:'proget.example.com/docker-dev/', kind:'ProGet', auth:'Token flow', user:'svc-airlock-dev', secret:'/run/secrets/proget_dev_token', tls:'System CAs', src:'config', st:'ok', stT:'OK · 41 ms', checked:'4 min ago', cat:'yes'},
+ {key:'jfrog-platform', host:'jfrog.example.com', url:'jfrog.example.com/platform-docker/', kind:'Artifactory', auth:'Basic', user:'airlock-reader', secret:'', tls:'System CAs', src:'ui', st:'err', stT:'401 Unauthorized', checked:'2 min ago', cat:'yes'},
+ {key:'harbor-sec', host:'harbor.sec.example.com', url:'harbor.sec.example.com/secops/', kind:'Harbor', auth:'Token flow', user:'robot$airlock+pull', secret:'', tls:'Custom CA · corp-sec-root.pem', src:'ui', st:'ok', stT:'OK · 64 ms', checked:'4 min ago', cat:'yes'},
+ {key:'dockerhub', host:'registry-1.docker.io', url:'docker.io/', kind:'Docker Hub', auth:'Anonymous', user:'', secret:'', tls:'System CAs', src:'config', st:'warn', stT:'Rate limited', checked:'4 min ago', cat:'no'},
+];
+// name, registry key, path, group, description, tools, tags, opts
+// tags: "latest=2.18" moving tag → version · "^" newer than one of your sessions · "!28-Dec" deprecated + EOL · "x" end of life · "?" discovered (admin only)
+// opts: fav, rule (r = release x.y + latest, t = track latest only, d = date tags, m = manual), meta, cfg (managed by config), err/warn (check state), roles, sess, yours
+const IMGS = [
+ ['ansible','proget-ops','airlock/ansible','Automation','Ansible automation toolbox for patching and config runs.','ansible-core 2.18, ansible-lint, molecule, python 3.12, sshpass, git','latest=2.18^ production=2.17 2.18 2.17 2.16 2.15 2.14!28-Dec 2.13x 2.19-rc1? nightly?',{fav:1,rule:'r',meta:'2 overridden',sess:4,yours:'#1 runs 2.17'}],
+ ['terraform','proget-ops','airlock/terraform','Automation','Terraform with linters for infrastructure changes.','terraform 1.9, tflint, terragrunt, tfsec, git','latest=1.9.8 1.9.8 1.9.5 1.8.5!15-Dec 1.10.0?',{rule:'m',sess:1}],
+ ['opentofu','proget-dev','airlock/opentofu','Automation','OpenTofu, a drop-in replacement for Terraform.','tofu 1.8, tflint, terragrunt','latest=1.8.3 1.8.3 1.7.4 1.9.0-beta1?',{rule:'r'}],
+ ['packer','proget-ops','airlock/packer','Automation','VM template builds for vSphere.','packer 1.11, govc, ansible-core','latest=1.11 1.11 1.10',{rule:'r'}],
+ ['awx-cli','proget-ops','airlock/awx-cli','Automation','Talk to AWX and Automation Controller from the shell.','awx 24.6, ansible-core, jq','latest=24.6 24.6',{rule:'r',cfg:1}],
+ ['salt-tools','proget-dev','airlock/salt-tools','Automation','Salt SSH and salt-call for legacy minions.','salt-ssh 3007, python 3.11','latest=3007.1 3007.1 3006.9!31-Jan',{rule:'m'}],
+ ['puppet-bolt','proget-ops','airlock/puppet-bolt','Automation','Bolt tasks and plans against Puppet nodes.','bolt 3.30, pdk, ruby 3.2','latest=3.30 3.30 3.29',{rule:'r'}],
+ ['k8s-tools','proget-ops','airlock/k8s-tools','Cloud & Kubernetes','kubectl, Helm and friends for cluster work.','kubectl 1.31, helm 3.16, k9s, kustomize, stern, kubectx','latest=1.31^ 1.31 1.30 1.29!20-Dec 1.32?',{fav:1,rule:'t',sess:3,yours:'#3 runs an older 1.31 build'}],
+ ['openshift-cli','jfrog-platform','airlock/openshift-cli','Cloud & Kubernetes','OpenShift oc client with kubectl and Helm.','oc 4.16, kubectl 1.29, helm','latest=4.16 4.16 4.15 4.14x',{rule:'r',err:1}],
+ ['argocd-cli','jfrog-platform','airlock/argocd-cli','Cloud & Kubernetes','Argo CD and Argo Rollouts CLIs.','argocd 2.12, kubectl-argo-rollouts, kubectl','latest=2.12 2.12 2.11',{rule:'r',err:1}],
+ ['flux-cli','proget-dev','airlock/flux-cli','Cloud & Kubernetes','Flux CD with SOPS for GitOps repositories.','flux 2.4, sops, age, kubectl','latest=2.4 2.4',{rule:'r'}],
+ ['helm-dev','proget-dev','airlock/helm-dev','Cloud & Kubernetes','Chart development and linting.','helm 3.16, ct, helm-docs, kubeconform','latest=3.16 3.16 3.15',{rule:'r'}],
+ ['azure-cli','jfrog-platform','airlock/azure-cli','Cloud & Kubernetes','Azure CLI with Bicep and kubelogin.','az 2.65, bicep, kubelogin, pwsh','latest=2.65 2.65 2.64 2.63!10-Dec',{rule:'r',err:1}],
+ ['aws-cli','jfrog-platform','airlock/aws-cli','Cloud & Kubernetes','AWS CLI v2 with the SSM plugin and eksctl.','aws 2.18, session-manager-plugin, eksctl, kubectl','latest=2.18 2.18 2.17',{rule:'r',err:1}],
+ ['cloud-sdk','dockerhub','google/cloud-sdk','Cloud & Kubernetes','Google Cloud SDK (upstream image).','gcloud, gsutil, bq, kubectl','latest=497.0.0 497.0.0 495.0.0',{rule:'m',meta:'manual',warn:1}],
+ ['vault-cli','proget-ops','airlock/vault-cli','Cloud & Kubernetes','Vault and Consul CLIs for secrets work.','vault 1.17, consul 1.19, jq','latest=1.17 1.17 1.16',{rule:'r'}],
+ ['rancher-cli','jfrog-platform','airlock/rancher-cli','Cloud & Kubernetes','Rancher CLI with kubectl.','rancher 2.9, kubectl','latest=2.9 2.9',{rule:'r',err:1}],
+ ['alpine-k8s','dockerhub','alpine/k8s','Cloud & Kubernetes','Community kubectl and Helm bundle (upstream image).','kubectl, helm, kustomize, aws-iam-authenticator','1.31.2 1.30.6',{rule:'m',meta:'manual',warn:1}],
+ ['db-clients','proget-ops','airlock/db-clients','Databases','All database clients in one image.','psql 16, sqlplus 23, mysql 8.4, mongosh 2.3, sqlcmd 18, redis-cli','latest=2.3 2.3 2.2 2.1!31-Dec 2.0x 2.4?',{fav:1,rule:'m',sess:2}],
+ ['oracle-client','proget-ops','airlock/oracle-client','Databases','Oracle Instant Client with Data Pump and SQLcl.','sqlplus 23, sqlcl, sqlldr, expdp, impdp','latest=23.5 23.5 21.15 19.24!31-Mar',{rule:'r'}],
+ ['postgres-tools','proget-ops','airlock/postgres-tools','Databases','PostgreSQL clients and dump tools.','psql 16, pg_dump, pgcli, pgbadger, pg_activity','latest=16.4 16.4 15.8',{rule:'r'}],
+ ['mssql-tools','proget-ops','airlock/mssql-tools','Databases','SQL Server sqlcmd and bcp.','sqlcmd 18, bcp, mssql-scripter','latest=18.4 18.4',{rule:'r'}],
+ ['mysql-shell','proget-dev','airlock/mysql-shell','Databases','MySQL Shell with Percona Toolkit.','mysqlsh 8.4, mysql 8.4, pt-online-schema-change','latest=8.4 8.4 8.0!31-Jan',{rule:'r'}],
+ ['mongodb-tools','proget-dev','airlock/mongodb-tools','Databases','mongosh and the MongoDB database tools.','mongosh 2.3, mongodump, mongorestore, mongoexport','latest=100.10 100.10',{rule:'r'}],
+ ['redis-tools','proget-dev','airlock/redis-tools','Databases','redis-cli and RDB analysis.','redis-cli 7.4, rdb-tools','latest=7.4 7.4',{rule:'r'}],
+ ['cqlsh','proget-dev','airlock/cqlsh','Databases','Cassandra cqlsh and nodetool.','cqlsh 6.2, nodetool','latest=4.1 4.1',{rule:'r'}],
+ ['elastic-tools','proget-dev','airlock/elastic-tools','Databases','Elasticsearch and OpenSearch helpers.','elasticdump, opensearch-cli, curl, jq','latest=1.4 1.4',{rule:'r'}],
+ ['net-tools','proget-ops','airlock/net-tools','Network','Network troubleshooting toolbox.','nmap, tcpdump, mtr, dig, netcat, iperf3, tshark','latest=1.4 1.4 1.3 1.2x',{fav:1,rule:'r',sess:1}],
+ ['netshoot','dockerhub','nicolaka/netshoot','Network','Upstream network debugging image.','tcpdump, nmap, iperf3, curl, dig, termshark','latest=v0.13 v0.13 v0.12',{rule:'m',meta:'manual',warn:1}],
+ ['net-automation','jfrog-platform','airlock/net-automation','Network','Netmiko, NAPALM and Nornir for device changes.','netmiko, napalm, nornir, scrapli, ansible-core','latest=2.2 2.2 2.1',{rule:'r',err:1}],
+ ['snmp-tools','proget-ops','airlock/snmp-tools','Network','SNMP walk, get and trap tools with MIBs.','snmpwalk, snmpget, snmptrap, smitools','latest=5.9 5.9',{rule:'r'}],
+ ['dns-tools','proget-ops','airlock/dns-tools','Network','DNS debugging and load testing.','dig, kdig, dnsperf, ldns-utils, whois','latest=1.1 1.1',{rule:'r'}],
+ ['mail-tools','proget-ops','airlock/mail-tools','Network','SMTP testing.','swaks, openssl, mutt','latest=1.0 1.0',{rule:'r',cfg:1}],
+ ['sec-tools','harbor-sec','secops/sec-tools','Security','Image scanners and SBOM tools.','trivy, grype, syft, cosign, oras','latest=2024.11 2024.11 2024.10',{rule:'d'}],
+ ['pki-tools','harbor-sec','secops/pki-tools','Security','Certificates, keys and CSRs.','openssl 3.3, cfssl, step, certigo, keytool','latest=1.6 1.6 1.5',{rule:'r'}],
+ ['tls-audit','harbor-sec','secops/tls-audit','Security','TLS configuration checks.','testssl.sh, sslscan, nmap','latest=3.2 3.2',{rule:'r'}],
+ ['pentest-lite','harbor-sec','secops/pentest-lite','Security','Approved pentest tools.','nmap, nikto, sqlmap, ffuf','latest=1.3 1.3',{rule:'r',roles:'security'}],
+ ['forensics','harbor-sec','secops/forensics','Security','Triage and forensics.','sleuthkit, volatility3, yara','latest=0.9 0.9',{rule:'m',roles:'security'}],
+ ['base','proget-ops','airlock/base','Dev & scripting','Minimal shell with the basics.','bash, git, vim, curl, jq, yq','latest=1.2 1.2 1.1 1.0x',{rule:'r',cfg:1}],
+ ['python-dev','proget-dev','airlock/python-dev','Dev & scripting','Python 3.12 with uv and IPython.','python 3.12, uv, ipython, ruff','latest=3.12 3.12 3.11',{rule:'r'}],
+ ['go-dev','proget-dev','airlock/go-dev','Dev & scripting','Go toolchain with linters.','go 1.23, gopls, golangci-lint','latest=1.23 1.23 1.22',{rule:'r'}],
+ ['node-dev','proget-dev','airlock/node-dev','Dev & scripting','Node.js LTS.','node 22, npm, pnpm','latest=22 22 20',{rule:'r'}],
+ ['powershell','jfrog-platform','airlock/powershell','Dev & scripting','PowerShell 7 with Az and PowerCLI modules.','pwsh 7.4, Az, VMware.PowerCLI, ExchangeOnlineManagement','latest=7.4 7.4 7.2!31-Dec',{rule:'r',err:1}],
+ ['git-tools','proget-ops','airlock/git-tools','Dev & scripting','Git hosting CLIs and hooks.','git, gh, glab, pre-commit, git-lfs','latest=1.3 1.3',{rule:'r'}],
+ ['java-tools','proget-dev','airlock/java-tools','Dev & scripting','JDK 21 with Maven.','java 21, maven, keytool, jcmd','latest=21 21 17',{rule:'r'}],
+ ['backup-tools','proget-ops','airlock/backup-tools','Ops & storage','Backup and sync.','restic, rclone, borg','latest=1.5 1.5',{rule:'r'}],
+ ['storage-tools','jfrog-platform','airlock/storage-tools','Ops & storage','Object and file storage clients.','s3cmd, mc, rclone, smbclient, nfs-utils','latest=1.2 1.2',{rule:'r',err:1}],
+ ['vmware-tools','jfrog-platform','airlock/vmware-tools','Ops & storage','vSphere from the command line.','govc, pwsh, VMware.PowerCLI','latest=0.43 0.43',{rule:'r',err:1}],
+ ['log-tools','proget-ops','airlock/log-tools','Ops & storage','Log digging.','lnav, logcli, jq, yq, angle-grinder','latest=1.1 1.1',{rule:'r'}],
+ ['monitoring-tools','proget-ops','airlock/monitoring-tools','Ops & storage','Prometheus and Alertmanager CLIs.','promtool, amtool, logcli, curl','latest=2.54 2.54',{rule:'r'}],
+ ['ldap-tools','proget-ops','airlock/ldap-tools','Ops & storage','LDAP and Kerberos.','ldapsearch, kinit, adcli, msktutil','latest=1.0 1.0',{rule:'r'}],
+];
+const AGES = ['2 h ago','3 weeks ago','2 months ago','4 months ago','7 months ago','1 year ago','1 year ago','1 year ago'];
+function parseTags(spec){
+  let i = 0;
+  return spec.split(' ').map(t => { const o = {};
+    if (t.endsWith('?')) { o.disc = true; t = t.slice(0,-1); }
+    if (t.endsWith('x')) { o.eol = true; t = t.slice(0,-1); }
+    let m = t.match(/^(.*)!(.*)$/); if (m) { o.dep = m[2].replace('-',' '); t = m[1]; }
+    if (t.endsWith('^')) { o.newer = true; t = t.slice(0,-1); }
+    m = t.match(/^(.*)=(.*)$/); if (m) { o.moving = m[2]; t = m[1]; }
+    o.tag = t; o.age = o.disc ? (t === 'nightly' ? '6 h ago' : '40 min ago') : o.moving ? '' : AGES[i++]; return o; });
+}
+const IM = IMGS.map(a => Object.assign({ name:a[0], reg:a[1], path:a[2], group:a[3], desc:a[4], tools:a[5].split(', '), tags:parseTags(a[6]) }, a[7]));
+const REG = Object.fromEntries(REGS.map(r => [r.key, r]));
+const GROUPS = ['Automation','Cloud & Kubernetes','Databases','Network','Security','Dev & scripting','Ops & storage'];
+const tn = t => t.split(' ')[0];
+const userImgs = () => IM.filter(i => !i.roles);
+const approved = im => im.tags.filter(t => !t.disc);
+const defTag = im => im.tags.find(t => t.tag === 'latest') || approved(im)[0];
+const RULES = { r:['<code>x.y</code> + <code>latest</code>','keep 4 / 30 d'], t:['track <code>latest</code>','—'], d:['<code>YYYY.MM</code> + <code>latest</code>','keep 3 / 14 d'], m:['manual','—'] };
+
+/* ================================================================ chrome */
+const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16"/></svg>`;
+function userHeader(){
+  return `<header><a class="logo" href="#user">${LOGO}Airlock</a><span class="crumb"><b>Image catalogue</b></span>
+    <div class="cmdbar">🔍 <span>Sessions, images, commands…</span><kbd>Ctrl+Shift+Space</kbd></div><div class="grow"></div>
+    <div class="store">🏠 Home <span class="bar"><i style="width:12%"></i></span> 1.2 / 10 GiB</div>
+    <div class="user"><div class="avatar">A</div>alice ▾</div></header>`;
+}
+function adminShell(cur, content){
+  const it = (id, label, ic, n, cls) => `<a href="#${id}" class="${cur===id?'active':''} ${cls||''}">${ic} ${label}${n?`<span class="n ${n[1]||''}">${n[0]}</span>`:''}</a>`;
+  return `<div class="app"><header><a class="logo" href="#admin">${LOGO}Airlock</a><span class="crumb"><b>Admin</b></span><div class="grow"></div>
+    <div class="user"><div class="avatar">A</div>admin ▾</div></header>
+    <div class="split"><nav><div class="pt">Admin</div><a>👥 Users &amp; roles</a><a>📨 Access requests</a><a>🔑 Login &amp; keys</a>
+      ${it('admin','Image catalogue','📦',['6'])}${it('reg','Registries','🗄',['1','e'],'sub')}
+      <a>💾 Quotas</a><a>📊 Statistics</a><a>⏱ Session policy</a><a>📢 MOTD</a><a>📜 Audit log</a>
+      <div class="pt" style="margin-top:16px">Go to</div><a href="#user">⌂ Home</a><a href="#user">📦 Catalogue (user view)</a></nav>
+    <main id="main">${content}</main></div></div>`;
+}
+const chips = (tools, n, hit) => `<div class="chips">${tools.slice(0,n).map(t => `<span class="${hit && t.toLowerCase().includes(hit) ? 'hit' : ''}">${hl(t, hit)}</span>`).join('')}${tools.length > n ? `<span>+${tools.length-n}</span>` : ''}</div>`;
+const hl = (s, q) => q ? s.replace(new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + ')','ig'), '<mark>$1</mark>') : s;
+
+/* ================================================================ USER CATALOGUE */
+function userPage(o){
+  // o: q, tool, group ('group'|'reg'|'none'), view ('list'|'cards'), expand, ddTools
+  let list = userImgs();
+  const q = (o.q || '').toLowerCase();
+  if (q) list = list.filter(i => (i.name + ' ' + i.desc + ' ' + i.tools.join(' ')).toLowerCase().includes(q));
+  if (o.tool) list = list.filter(i => i.tools.some(t => tn(t) === o.tool));
+  const favs = list.filter(i => i.fav), rest = list.filter(i => !i.fav);
+  const sections = [];
+  if (favs.length) sections.push(['★ Favourites', '', favs]);
+  if (o.group === 'reg') REGS.forEach(r => { const l = rest.filter(i => i.reg === r.key); if (l.length) sections.push([r.key, r.url, l]); });
+  else if (o.group === 'none') { if (rest.length) sections.push(['All images', '', rest]); }
+  else GROUPS.forEach(g => { const l = rest.filter(i => i.group === g); if (l.length) sections.push([g, '', l]); });
+
+  const total = userImgs().length;
+  const toolbar = `<div class="tb">
+      <div class="search ${q?'on':''}">🔍 <input value="${o.q||''}" placeholder="Search images, tools, descriptions…"><kbd>/</kbd></div>
+      <span class="sel-dd ${o.ddTools||o.tool?'on':''}" id="tooldd">Tool: <b>${o.tool||'any'}</b> ▾</span>
+      <span class="dim" style="margin-left:6px">Group by</span>
+      <span class="seg"><a href="#user" class="${o.group==='group'?'on':''}">Group</a><a href="#user-registry" class="${o.group==='reg'?'on':''}">Registry</a><a class="${o.group==='none'?'on':''}">None</a></span>
+      <label class="dim" style="margin-left:6px"><input type="checkbox" checked> ★ first</label>
+      <span class="grow"></span>
+      <span class="dim">${list.length === total ? total + ' images' : list.length + ' of ' + total + ' images'} · ${userImgs().filter(i=>i.fav).length} favourites</span>
+      <span class="seg"><a href="#user" class="${o.view==='list'?'on':''}" title="Compact list">☰ List</a><a href="#user-cards" class="${o.view==='cards'?'on':''}" title="Cards">▦ Cards</a></span>
+    </div>`;
+  const fchips = (o.q || o.tool) ? `<div class="fchips"><span class="dim">Filters:</span>${o.q?`<span class="fchip">"${o.q}" ✕</span>`:''}${o.tool?`<span class="fchip">tool: ${o.tool} ✕</span>`:''}<a href="#user">Clear all</a></div>` : '';
+
+  let body;
+  if (!list.length) {
+    body = `<div class="panel" style="padding:40px;text-align:center"><div style="font-size:15px;margin-bottom:6px">No images match <b>"${o.q}"</b>.</div>
+      <div class="dim" style="margin-bottom:12px">Searched names, descriptions and tools in ${total} images.</div><a class="btn" href="#user">Clear search</a></div>`;
+  } else if (o.view === 'cards') {
+    body = sections.map(([g, sub, l]) => `<div class="ghead"><b>${g}</b> · ${l.length}${sub?` <span class="mono" style="text-transform:none">${sub}</span>`:''}</div>
+      <div class="cgrid">${l.map(card).join('')}</div>`).join('');
+  } else {
+    body = `<div class="panel"><table class="t"><colgroup><col style="width:28px"><col style="width:150px"><col><col style="width:330px"><col style="width:150px"><col style="width:120px"><col style="width:${o.group==='reg'?0:118}px"><col style="width:70px"></colgroup>
+      <tr><th></th><th>Image</th><th>Description</th><th>Tools</th><th>Default tag</th><th>Tags</th><th>${o.group==='reg'?'':'Registry'}</th><th></th></tr>
+      ${sections.map(([g, sub, l]) => `<tr class="grp"><td colspan="8">▾ <b>${g}</b> · ${l.length}${sub?` · <span class="mono" style="text-transform:none">${sub}</span>`:''}</td></tr>` +
+        l.map(i => row(i, o)).join('')).join('')}</table></div>`;
+  }
+  const dd = o.ddTools ? toolDropdown(o.tool) : '';
+  return `<div class="app">${userHeader()}<div class="ucat">${toolbar}${dd}${fchips}${body}</div></div>
+    <div class="kbdhelp"><kbd>/</kbd> search · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> tags · <kbd>f</kbd> favourite · <kbd>s</kbd> start</div>`;
+}
+function row(i, o){
+  const d = defTag(i), ap = approved(i), dep = ap.filter(t => t.dep).length;
+  const q = (o.q||'').toLowerCase(), sel = o.expand === i.name;
+  return `<tr class="row ${sel?'sel':''}"><td class="star ${i.fav?'on':''}">${i.fav?'★':'☆'}</td>
+    <td><b class="mono">${hl(i.name,q)}</b></td><td class="ell dim">${hl(i.desc,q)}</td><td>${chips(i.tools, 4, q)}</td>
+    <td class="mono nowrap">${d.tag}${d.moving?` <span class="dim">= ${d.moving}</span>`:''}${d.newer?` <span class="acc" title="Newer than your session ${i.yours}">↑</span>`:''}</td>
+    <td class="nowrap dim">${ap.length} tags${dep?` · <span class="warn">${dep} dep.</span>`:''}</td>
+    <td class="dim mono nowrap" style="font-size:11.5px">${o.group==='reg'?'':i.reg}</td>
+    <td class="r"><a class="btn sm go" href="#user-tags">Start ▸</a></td></tr>` + (sel ? `<tr><td colspan="8" style="padding:0">${expanded(i)}</td></tr>` : '');
+}
+function card(i){
+  const d = defTag(i), dep = approved(i).filter(t => t.dep).length;
+  return `<div class="card"><div class="t1"><span class="star ${i.fav?'on':''}">${i.fav?'★':'☆'}</span><b class="mono">${i.name}</b><span class="grow"></span>
+    <span class="mono dim" style="font-size:12px">${d.tag}${d.moving?' = '+d.moving:''}${d.newer?' <span class="acc">↑</span>':''}</span></div>
+    <div class="d">${i.desc}</div>${chips(i.tools, 4)}
+    <div class="f"><span class="mono">${i.reg}</span><span class="grow"></span>${approved(i).length} tags${dep?` · <span class="warn">${dep} dep.</span>`:''}</div></div>`;
+}
+function expanded(i){
+  const tags = approved(i);
+  return `<div class="xp">
+    <div><h4>About</h4><div>${i.desc}</div><div class="chips wrap" style="margin-top:8px">${i.tools.map(t=>`<span>${t}</span>`).join('')}</div>
+      <div class="kv"><span>Image</span><span class="mono">${REG[i.reg].url}${i.path}</span><span>Registry</span><span class="mono">${i.reg}</span>
+      <span>Links</span><span><a>Docs ↗</a> · <a>Source ↗</a> · <a>Changelog ↗</a></span><span>Your sessions</span><span>#1 <span class="mono">ansible:latest</span> (deploy), running 3d 2h</span></div></div>
+    <div><h4>Tags · ${i.name}</h4><table class="tp">
+      ${tags.map((t,k) => { const pick = k === 0;
+        const st = t.eol ? '<span class="err">✗ end of life · can\'t be used for new sessions</span>'
+          : t.dep ? `<span class="warn">! deprecated · EOL ${t.dep}</span>`
+          : t.moving ? `${t.tag==='latest'?'<span class="tag acc">default</span> ':''}<span class="dim">moving · moved ${t.tag==='latest'?'2 h':'12 days'} ago</span>${t.newer?`<br><span class="acc">↑ newer than your ${i.yours.split(' ')[0]} (runs 2.17)</span>`:''}`
+          : (t.age === '2 h ago' ? '<span class="ok">new</span>' : '');
+        return `<tr class="${pick?'pick':''} ${t.eol?'eol':''}"><td><input type="radio" name="tg" ${pick?'checked':''} ${t.eol?'disabled':''}></td>
+          <td class="mono"><b>${t.tag}</b></td><td class="mono dim">${t.moving?'= '+t.moving:''}</td><td class="dim">${t.moving?'':t.age}</td><td>${st}</td></tr>`; }).join('')}
+    </table><div class="note" style="margin-top:6px">Moving tags (<span class="mono">latest</span>, <span class="mono">production</span>) can move to a newer version; a restart then offers it. Pin a number to stay put.</div></div>
+    <div class="startbox"><h4 style="margin-bottom:0">Start</h4>
+      <div><label>Image</label><span class="mono"><b>ansible:latest</b></span> <span class="dim">= 2.18</span></div>
+      <div><label>Name (optional)</label><input placeholder="e.g. lab" value="patch-dec"></div>
+      <div class="note">1 CPU · 2 GiB RAM · home /home/alice<br>Session 3 of 3</div>
+      <div style="display:flex;gap:6px"><button class="primary">▶ Start session <kbd style="color:inherit;border-color:currentColor">⏎</kbd></button><button>★ Unfavourite</button></div>
+    </div></div>`;
+}
+function toolDropdown(sel){
+  const counts = {};
+  userImgs().forEach(i => i.tools.forEach(t => { const n = tn(t); counts[n] = (counts[n]||0) + 1; }));
+  const top = Object.entries(counts).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0, 16);
+  return `<div class="dd" style="left:368px;top:118px;width:250px"><div style="padding:2px 8px 6px"><input style="width:100%" value="kub" placeholder="Filter tools…"></div>
+    <h5>Matching tools</h5><div class="di cur"><input type="checkbox" ${sel==='kubectl'?'checked':''}> <span class="mono">kubectl</span><span class="grow"></span><span class="dim">${counts.kubectl}</span></div>
+    <div class="di"><input type="checkbox"> <span class="mono">kubeconform</span><span class="grow"></span><span class="dim">1</span></div>
+    <div class="di"><input type="checkbox"> <span class="mono">kubectx</span><span class="grow"></span><span class="dim">1</span></div>
+    <div class="di"><input type="checkbox"> <span class="mono">kubelogin</span><span class="grow"></span><span class="dim">1</span></div>
+    <h5>Most common (${Object.keys(counts).length} tools)</h5>${top.slice(0,8).map(([n,c]) => `<div class="di"><input type="checkbox"> <span class="mono">${n}</span><span class="grow"></span><span class="dim">${c}</span></div>`).join('')}
+    <div class="dim" style="padding:4px 10px 0;font-size:11.5px">Tools come from each image's <span class="mono">airlock.tools</span> label.</div></div>`;
+}
+
+/* ================================================================ ADMIN CATALOGUE */
+const discTotal = () => IM.reduce((n,i) => n + i.tags.filter(t => t.disc).length, 0);
+function adminTabs(cur){
+  return `<div class="ptabs"><a href="#admin" class="${cur==='img'?'on':''}">Images (${IM.length})</a><a href="#admin-discovered" class="${cur==='disc'?'on':''}">Discovered tags<span class="n">${discTotal()}</span></a><a class="${cur==='act'?'on':''}">Activity</a><a class="${cur==='def'?'on':''}">Rule defaults</a></div>`;
+}
+function adminList(){
+  const rows = IM.map(i => {
+    const ap = approved(i), d = i.tags.filter(t => t.disc).length, dep = ap.filter(t => t.dep).length, r = RULES[i.rule||'m'];
+    const chk = i.err ? '<span class="err">✗ 401</span>' : i.warn ? '<span class="warn">! 429</span>' : '<span class="dim">4 min</span>';
+    const meta = i.meta === 'manual' ? '<span class="dim">manual</span>' : i.meta ? `<span class="ovr">✎ ${i.meta}</span>` : '<span class="det">● labels</span>';
+    return `<tr class="row ${i.name==='ansible'?'':''}"><td><a href="#admin-image" class="mono" style="color:var(--fg)"><b>${i.name}</b></a> ${i.cfg?'<span class="lock" title="Defined in the config file">🔒 config</span>':''}</td>
+      <td class="mono dim" style="font-size:12px">${i.reg}</td><td class="mono dim" style="font-size:12px">${i.path}</td>
+      <td class="nowrap">${ap.length}${dep?` <span class="warn">· ${dep} dep.</span>`:''}</td>
+      <td>${d?`<span class="tag fill-warn">${d} new</span>`:''}</td>
+      <td class="nowrap" style="font-size:12px">${r[0]==='manual'?'<span class="dim">manual</span>':r[0]}${r[1]!=='—'?' <span class="dim">· '+r[1]+'</span>':''}</td>
+      <td>${meta}</td><td class="dim">${i.roles||'everyone'}</td><td class="r dim">${i.sess||''}</td><td class="nowrap">${chk}</td></tr>`;
+  }).join('');
+  return `<div class="ph"><h2>Image catalogue</h2><span class="grow"></span><button>↻ Check all now</button><a class="btn primary" href="#add-detected">＋ Add image</a></div>
+    ${adminTabs('img')}
+    <div class="banner e">✗ <span><b>jfrog-platform</b> answers <span class="mono">401 Unauthorized</span> since 09:12 · tag checks paused for 9 images. Approved tags keep working.</span><span class="grow"></span><a class="btn sm" href="#reg">Registries ›</a></div>
+    <div class="tb"><div class="search" style="width:260px">🔍 <input placeholder="Filter images, paths, tools…"></div>
+      <span class="sel-dd">Registry: <b>all</b> ▾</span><span class="sel-dd">Group: <b>all</b> ▾</span>
+      <span class="seg"><span class="on">All ${IM.length}</span><span>Discovered tags ${IM.filter(i=>i.tags.some(t=>t.disc)).length}</span><span>Check problems ${IM.filter(i=>i.err||i.warn).length}</span><span>Manual metadata ${IM.filter(i=>i.meta==='manual').length}</span><span>🔒 Config 3</span></span>
+    </div>
+    <div class="panel" style="overflow-x:auto"><table class="t nw"><tr><th>Image</th><th>Registry</th><th>Path</th><th>Tags</th><th>Discovered</th><th>Rules (approve · deprecate)</th><th>Metadata</th><th>Access</th><th class="r">Sess.</th><th>Checked</th></tr>${rows}</table></div>`;
+}
+function adminImage(rulesEdit){
+  const i = IM[0];
+  const how = {
+    'latest':'<span class="bot">🤖 tracked moving tag</span> · moved to 2.18 by the registry 2 h ago · prefetched on 2 nodes',
+    'production':'<span class="bot">🤖 tracked moving tag</span> · moved to 2.17 12 days ago',
+    '2.18':'<span class="bot">🤖 auto-approved by rule</span> <code>^\\d+\\.\\d+$</code> · 2 h ago',
+    '2.17':'approved by <b>admin</b> · 8 Nov',
+    '2.16':'<span class="bot">🤖 auto-approved by rule</span> · 2 Sep',
+    '2.15':'approved by <b>jonas.berg</b> · 30 Jul',
+    '2.14':'<span class="bot">🤖 auto-deprecated by rule</span> keep newest 4 · when 2.18 was approved · 2 h ago',
+    '2.13':'deprecated by <b>admin</b> · 1 Sep · local image removed 1 Oct (EOL cleanup)',
+  };
+  const inuse = {'latest':'3 <span class="dim">(1 on 2.17 digest)</span>','production':'1','2.17':'','2.14':'<span class="warn">1</span>'};
+  const tagRows = approved(i).map(t => `<tr class="row ${t.eol?'off':''}"><td class="mono"><b>${t.tag}</b></td><td class="mono dim">${t.moving?'→ '+t.moving:t.tag+'.'+(t.tag==='2.18'?'0':t.tag==='2.17'?'6':'12')}</td>
+     <td class="mono dim" style="font-size:11.5px">sha256:${(t.tag+'9f2ce1a7b04d').replace(/[^0-9a-f]/g,'').slice(0,8)}…</td><td class="dim nowrap">${t.moving?(t.tag==='latest'?'2 h ago':'12 days ago'):t.age}</td>
+     <td class="nowrap">${t.eol?'<span class="err">end of life · 30 Sep</span>':t.dep?`<span class="warn">deprecated · EOL ${t.dep}</span>`:t.moving?'<span class="ok">approved</span> <span class="dim">· moving</span>':'<span class="ok">approved</span>'}</td>
+     <td class="how">${how[t.tag]||''}</td><td class="r">${inuse[t.tag]||''}</td>
+     <td class="r nowrap">${t.eol?'':t.dep?'<button class="sm">Undeprecate</button> <button class="sm">EOL…</button>':'<button class="sm">Deprecate…</button>'} <button class="sm" title="Remove from the catalogue">✕</button></td></tr>`).join('');
+  const meta = [
+    ['Description','Ansible automation toolbox for patching and config runs.','Ansible toolbox image','airlock.description','ovr','The 2.18 label changed to "Ansible toolbox image"; your override is kept.'],
+    ['Tools','ansible-core 2.18, ansible-lint, molecule, python 3.12, sshpass, git','(same)','airlock.tools','det',''],
+    ['Version','per tag (2.18.0 for 2.18)','(same)','airlock.version','det',''],
+    ['Source','git.example.com/platform/airlock-images','(same)','org.opencontainers.image.source','det',''],
+    ['Docs','wiki.example.com/airlock/ansible','—','org.opencontainers.image.documentation','ovr','No label: set by admin.'],
+    ['Group','Automation','—','(no label)','ovr',''],
+  ];
+  const rules = rulesEdit ? rulesForm(true) : `<div class="panel" style="padding:10px 12px"><div class="kvt">
+      <span>Auto-approve</span><span>release tags matching <code>^\\d+\\.\\d+$</code> · track moving tags <code>latest</code> <code>production</code> · ignore <code>^sha-</code></span>
+      <span>Auto-deprecate</span><span>keep the newest <b>4</b> release tags · end of life <b>30 days</b> after deprecation</span>
+      <span>Last run</span><span>2 h ago · approved 2.18 · deprecated 2.14 · <a href="#admin-discovered">2 tags waiting</a></span></div>
+      <div style="margin-top:8px"><a class="btn sm" href="#admin-rules">Edit rules</a></div></div>`;
+  return `<div class="bc"><a href="#admin">Image catalogue</a> ›</div>
+    <div class="ph"><h2 class="mono">ansible</h2><span class="dim mono">proget-ops / airlock/ansible</span><span class="dim">· Automation · everyone · 4 sessions</span><span class="grow"></span>
+      <button>↻ Check now</button><button>Edit…</button><button title="Remove image">🗑</button></div>
+    <div class="panel" style="padding:8px 12px;margin-bottom:6px"><div class="kvt" style="grid-template-columns:110px 1fr 110px 1fr"><span>Pulls from</span><span class="mono">proget.example.com/docker-ops/airlock/ansible</span>
+      <span>Last check</span><span>4 min ago · 23 tags in registry (14 hidden by <code>^sha-</code>)</span><span>Platform</span><span>linux/amd64 (index has amd64, arm64)</span><span>Added</span><span>by admin · 3 Mar 2026</span></div></div>
+    ${rulesEdit ? '' : `<h3>Discovered, not approved <span class="tag fill-warn">2</span></h3>
+    <div class="panel"><table class="t"><tr><th>Tag</th><th>Version label</th><th>Pushed</th><th>Why it waits</th><th></th></tr>
+      <tr class="row"><td class="mono"><b>2.19-rc1</b></td><td class="mono dim">2.19.0rc1</td><td class="dim">40 min ago</td><td class="how">doesn't match <code>^\\d+\\.\\d+$</code></td><td class="r"><button class="sm primary">Approve</button> <button class="sm">Ignore</button></td></tr>
+      <tr class="row"><td class="mono"><b>nightly</b></td><td class="mono dim">2.19.0.dev20261129</td><td class="dim">6 h ago</td><td class="how">moving tag, not tracked</td><td class="r"><button class="sm">Approve as tracked</button> <button class="sm">Ignore</button></td></tr></table></div>`}
+    <h3>Approved tags · ${approved(i).length}</h3>
+    <div class="panel"><table class="t"><tr><th>Tag</th><th>Version</th><th>Digest</th><th>Published</th><th>Status</th><th>How</th><th class="r">Sessions</th><th></th></tr>${tagRows}</table></div>
+    <h3>Rules <span class="prop">Proposal Q40 / Q41</span></h3>${rules}
+    ${rulesEdit ? '' : `<h3>Metadata</h3><div class="panel"><table class="t"><tr><th>Field</th><th>Shown to users</th><th>Detected (from 2.18)</th><th>Label</th><th>State</th><th></th></tr>
+      ${meta.map(m => `<tr class="row"><td class="dim">${m[0]}</td><td>${m[1]}${m[5]?`<div class="how">${m[5]}</div>`:''}</td><td class="dim">${m[2]}</td><td class="mono dim" style="font-size:11.5px">${m[3]}</td>
+        <td>${m[4]==='ovr'?'<span class="ovr">✎ overridden</span>':'<span class="det">● detected</span>'}</td><td class="r">${m[4]==='ovr'&&m[2]!=='—'?'<button class="sm">↺ Use detected</button>':'<button class="sm">Override…</button>'}</td></tr>`).join('')}</table></div>`}`;
+}
+function rulesForm(withPreview, compact){
+  return `<div class="panel" style="padding:10px 12px">
+    <div class="fgrid">
+      <label>Auto-approve</label><div class="rowf"><label><input type="checkbox" checked> Release tags matching</label><input class="mono" value="^\\d+\\.\\d+$" style="width:150px">
+        <span class="sel-dd">Preset: <b>x.y</b> ▾</span><span class="dim" style="font-size:12px">presets: x.y · x.y.z · YYYY.MM · custom</span></div>
+      <label></label><div class="rowf"><label><input type="checkbox" checked> Track moving tags</label><span class="pill mono">latest<i>✕</i></span><span class="pill mono">production<i>✕</i></span><input placeholder="＋ tag" style="width:80px"></div>
+      <label>Ignore</label><div class="rowf"><input class="mono" value="^sha-|^pr-" style="width:150px"><span class="dim" style="font-size:12px">never listed as discovered (CI builds)</span></div>
+      <label>Auto-deprecate</label><div class="rowf"><label><input type="checkbox" checked> Keep the newest</label><input value="4" style="width:44px"> <span>approved release tags</span></div>
+      <label></label><div class="rowf"><label><input type="checkbox"> Also deprecate tags older than</label><input value="180" style="width:50px"> <span>days</span></div>
+      <label>End of life</label><div class="rowf"><input value="30" style="width:44px"> <span>days after deprecation</span><span class="dim" style="font-size:12px">· tracked moving tags are never deprecated</span></div>
+      <label>Sessions</label><div class="note">Sessions on a deprecated tag keep running and show <span class="warn">! deprecated</span>; Restart offers the newest tag. After end of life the tag can't start new sessions and its local image is removed when no session uses it.</div>
+    </div>
+    ${withPreview ? `<div class="ibox" style="margin-top:10px"><b>Dry run against the 23 tags in the registry now</b>
+      <div class="steps" style="margin-top:4px"><div><span class="ok">✓ stays approved</span> <span class="mono">2.18 2.17 2.16 2.15</span> · <span class="mono">latest production</span></div>
+      <div><span class="warn">! would deprecate</span> <span class="mono">2.14</span> (already deprecated, EOL 28 Dec)</div>
+      <div><span class="dim">· stays discovered</span> <span class="mono">2.19-rc1 nightly</span> · <span class="dim">ignored</span> 14 × <span class="mono">sha-…</span></div></div></div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center"><span class="dim grow" style="font-size:12px">Saved as audit event <span class="mono">image.rules.updated</span>. New images start from the registry's rule defaults (proget-ops: x.y + latest, keep 4 / 30 d).</span><a class="btn" href="#admin-image">Cancel</a><a class="btn primary" href="#admin-image">Save rules</a></div>` : ''}
+  </div>`;
+}
+function adminDiscovered(){
+  const rows = [
+    ['ansible','2.19-rc1','2.19.0rc1','40 min ago','doesn\'t match <code>^\\d+\\.\\d+$</code>',true],
+    ['ansible','nightly','2.19.0.dev20261129','6 h ago','moving tag, not tracked',false],
+    ['terraform','1.10.0','1.10.0','1 day ago','no auto-approve rule (manual image)',true],
+    ['opentofu','1.9.0-beta1','1.9.0-beta1','2 days ago','doesn\'t match <code>^\\d+\\.\\d+\\.\\d+$</code>',false],
+    ['k8s-tools','1.32','1.32.0','3 days ago','rule tracks <code>latest</code> only',false],
+    ['db-clients','2.4','2.4.0','5 days ago','no auto-approve rule (manual image)',false],
+  ];
+  return `<div class="ph"><h2>Image catalogue</h2><span class="grow"></span><button>↻ Check all now</button><a class="btn primary" href="#add-detected">＋ Add image</a></div>
+    ${adminTabs('disc')}
+    <div class="tb"><label><input type="checkbox"> Select all</label><span class="dim">2 selected</span><button class="sm primary">Approve 2</button><button class="sm">Ignore 2</button><button class="sm">Ignore pattern…</button>
+      <span class="grow"></span><span class="sel-dd">Registry: <b>all</b> ▾</span></div>
+    <div class="panel"><table class="t"><tr><th style="width:26px"></th><th>Image</th><th>Tag</th><th>Version label</th><th>Pushed</th><th>Why it waits</th><th></th></tr>
+      ${rows.map(r => `<tr class="row ${r[5]?'sel':''}"><td><input type="checkbox" ${r[5]?'checked':''}></td><td class="mono"><a href="#admin-image" style="color:var(--fg)">${r[0]}</a></td><td class="mono"><b>${r[1]}</b></td><td class="mono dim">${r[2]}</td><td class="dim">${r[3]}</td><td class="how">${r[4]}</td>
+        <td class="r nowrap"><button class="sm primary">Approve</button> <button class="sm">Ignore</button> <a class="btn sm" href="#admin-rules">Rules…</a></td></tr>`).join('')}</table></div>
+    <h3>Automatic changes · last 7 days</h3>
+    <div class="panel"><table class="t"><tr><th>When</th><th>Image</th><th>Change</th><th>By</th></tr>
+      ${[['2 h ago','ansible','<span class="ok">approved</span> <b class="mono">2.18</b>','🤖 rule <code>^\\d+\\.\\d+$</code>'],['2 h ago','ansible','<span class="warn">deprecated</span> <b class="mono">2.14</b> · EOL 28 Dec','🤖 rule keep newest 4'],
+        ['2 h ago','ansible','<b class="mono">latest</b> moved 2.17 → 2.18 · prefetched','🤖 tracked moving tag'],['yesterday','k8s-tools','<b class="mono">latest</b> moved to a new 1.31 build','🤖 tracked moving tag'],
+        ['3 days ago','sec-tools','<span class="ok">approved</span> <b class="mono">2024.11</b>','🤖 rule <code>^\\d{4}\\.\\d{2}$</code>'],['3 days ago','sec-tools','<span class="warn">deprecated</span> <b class="mono">2024.08</b> · EOL 10 Dec','🤖 rule keep newest 3'],
+        ['30 Sep','ansible','<span class="err">end of life</span> <b class="mono">2.13</b> · local image removed 1 Oct','🤖 EOL cleanup']]
+        .map(r => `<tr class="row"><td class="dim nowrap">${r[0]}</td><td class="mono">${r[1]}</td><td>${r[2]}</td><td class="how">${r[3]}</td></tr>`).join('')}</table></div>`;
+}
+
+/* ================================================================ ADD IMAGE */
+function addPage(st){
+  const cfg = {
+    detected:{reg:'proget-ops', path:'airlock/ansible-ee', name:'ansible-ee'}, detecting:{reg:'proget-ops', path:'airlock/ansible-ee', name:'ansible-ee'},
+    suggest:{reg:'proget-ops', path:'airlock/ans', name:''}, manual:{reg:'dockerhub', path:'wbitt/network-multitool', name:'network-multitool'},
+    'err-auth':{reg:'jfrog-platform', path:'airlock/terraform-azure', name:'terraform-azure'}, 'err-path':{reg:'proget-ops', path:'airlock/ansibel', name:'ansibel'} }[st];
+  const r = REG[cfg.reg];
+  const blocked = st.startsWith('err') || st === 'suggest';
+  const regDD = `<span class="sel-dd" style="min-width:330px;justify-content:space-between"><span><b class="mono">${r.key}</b> <span class="dim mono">${r.url}</span></span>${r.st==='err'?'<span class="err">✗</span>':r.st==='warn'?'<span class="warn">!</span>':''} ▾</span>`;
+  const suggest = st === 'suggest' ? `<div class="dd" style="left:0;top:30px;width:420px">
+      <h5>Repositories in docker-ops matching "ans" · 5 of 214</h5>
+      <div class="di cur"><span class="mono"><b>airlock/ans</b>ible-ee</span><span class="grow"></span><span class="dim">12 tags</span></div>
+      <div class="di"><span class="mono"><b>airlock/ans</b>ible</span><span class="grow"></span><span class="lock">in catalogue as ansible</span></div>
+      <div class="di"><span class="mono"><b>airlock/ans</b>ible-lint</span><span class="grow"></span><span class="dim">4 tags</span></div>
+      <div class="di"><span class="mono"><b>airlock/ans</b>ible-navigator</span><span class="grow"></span><span class="dim">3 tags</span></div>
+      <div class="di"><span class="mono">legacy/<b>ans</b>ible-py27</span><span class="grow"></span><span class="dim">1 tag</span></div>
+      <div class="dim" style="padding:4px 10px 0;font-size:11.5px">From the registry's catalogue API (<span class="mono">/v2/_catalog</span>) · cached 3 min ago</div></div>` : '';
+  let srcMsg = '';
+  if (st === 'err-auth') srcMsg = `<div class="ebox" style="margin-top:10px"><b class="err">✗ Authentication failed for jfrog-platform.</b> The registry answered <span class="mono">401 Unauthorized</span> for user <span class="mono">airlock-reader</span> (basic auth).
+      <div style="margin-top:6px;display:flex;gap:8px"><a class="btn sm" href="#reg-edit">Fix credentials in Registries ›</a><button class="sm">↻ Retry</button></div></div>`;
+  if (st === 'err-path') srcMsg = `<div class="ebox" style="margin-top:10px"><b class="err">✗ Not found:</b> <span class="mono">airlock/ansibel</span> doesn't exist in proget-ops (<span class="mono">404 NAME_UNKNOWN</span>).
+      <div style="margin-top:4px">Did you mean <a class="mono" href="#add-detected">airlock/ansible-ee</a> or <span class="mono">airlock/ansible</span> <span class="dim">(already in the catalogue)</span>?</div></div>`;
+  if (st === 'manual') srcMsg = `<div class="ibox" style="margin-top:10px">ℹ Docker Hub has no catalogue API, so there are no path suggestions: type the full path (<span class="mono">library/…</span> for official images). Anonymous access is rate-limited; tag checks use the API sparingly.</div>`;
+
+  const sec = (n, title, inner, dis, extra) => `<div class="sec ${dis?'dis':''}"><div class="sh"><b class="num">${n}</b><h4>${title}</h4><span class="grow"></span>${extra||''}</div><div class="sb">${inner}</div></div>`;
+
+  const source = `<div class="fgrid"><label>Registry</label><div>${regDD}</div>
+      <label>Path</label><div style="position:relative"><div class="rowf"><input class="mono" value="${cfg.path}" style="width:330px;${st==='err-path'?'border-color:var(--err)':''}">${st==='detecting'?'<span class="spin"></span>':''}
+        ${st==='detected'||st==='manual'?'<span class="ok">✓ found</span>':''}</div>${suggest}</div>
+      <label>Name for users</label><div class="rowf"><input class="mono" value="${cfg.name}" style="width:200px"><span class="dim" style="font-size:12px">${cfg.name?'shown as '+cfg.name+':&lt;tag&gt;':'from the last path segment'}</span></div>
+      <label>Group</label><div><span class="sel-dd">${st==='manual'?'Network':'Automation'} ▾</span></div>
+      <label>Pulls from</label><div class="mono dim">${r.url}${cfg.path}:&lt;tag&gt;</div></div>${srcMsg}`;
+
+  let meta;
+  if (st === 'detecting') meta = `<div class="steps"><div><span class="ok">✓</span> Token from proget.example.com for <span class="mono">svc-airlock-ops</span></div>
+      <div><span class="ok">✓</span> Manifest of <span class="mono">latest</span>: OCI index → <span class="mono">linux/amd64</span></div><div><span class="spin"></span> Reading the config blob (labels)…</div></div>
+      <div class="fgrid" style="margin-top:10px">${['Description','Tools','Version','Source','Docs'].map(f=>`<label>${f}</label><div><span class="skel" style="width:${f==='Description'?320:f==='Tools'?260:140}px"></span></div>`).join('')}</div>`;
+  else if (st === 'manual') meta = `<div class="wbox" style="margin-bottom:10px"><b class="warn">Nothing detected.</b> <span class="mono">wbitt/network-multitool:latest</span> has no <span class="mono">airlock.*</span> or <span class="mono">org.opencontainers.image.*</span> labels. Fill in the fields by hand.</div>
+      <div class="fgrid"><label>Description *</label><input placeholder="One line users see in the catalogue" value="Network multitool: curl, dig, tcpdump and friends."><label>Tools</label><input placeholder="comma-separated, e.g. curl, dig, tcpdump" value="curl, dig, tcpdump, nmap, mtr, iperf3"><label>Version</label><input placeholder="per tag, from the tag name if empty" style="width:220px"><label>Source</label><input value="https://github.com/wbitt/Network-MultiTool"><label>Docs</label><input placeholder="https://…"></div>`;
+  else meta = `<table class="t meta"><colgroup><col style="width:95px"><col><col style="width:105px"><col style="width:190px"><col style="width:118px"></colgroup><tr><th>Field</th><th>Value used</th><th>State</th><th>Label</th><th></th></tr>
+      <tr class="row"><td class="dim">Description</td><td><input value="Ansible execution environment for AWX jobs." style="width:100%"><div class="how">detected: "Ansible EE image"</div></td><td><span class="ovr">✎ overridden</span></td><td class="mono dim" style="font-size:11.5px">airlock.description</td><td class="r"><button class="sm">↺ Use detected</button></td></tr>
+      <tr class="row"><td class="dim">Tools</td><td>${chips(['ansible-core 2.17','ansible-runner','receptor','python 3.11','git'],6)}</td><td><span class="det">● detected</span></td><td class="mono dim" style="font-size:11.5px">airlock.tools</td><td class="r"><button class="sm">Override</button></td></tr>
+      <tr class="row"><td class="dim">Version</td><td class="mono">2.17.6 <span class="dim">(per tag)</span></td><td><span class="det">● detected</span></td><td class="mono dim" style="font-size:11.5px">airlock.version</td><td class="r"><button class="sm">Override</button></td></tr>
+      <tr class="row"><td class="dim">Source</td><td class="mono">https://git.example.com/platform/airlock-images</td><td><span class="det">● detected</span></td><td class="mono dim" style="font-size:11.5px">org.opencontainers.image.source</td><td class="r"><button class="sm">Override</button></td></tr>
+      <tr class="row"><td class="dim">Docs</td><td><input placeholder="https://… (optional)" style="width:100%"></td><td class="dim">— no label</td><td class="mono dim" style="font-size:11.5px">org.opencontainers.image.documentation</td><td></td></tr></table>
+      <div class="how" style="margin-top:6px">Read from <span class="mono">latest</span> · linux/amd64 · config blob <span class="mono">sha256:4be1c07e…</span> · no pull. An override sticks when later tags bring different labels.</div>`;
+
+  let tags;
+  if (st === 'detecting') tags = `<div class="steps"><div><span class="spin"></span> Listing tags (page 1 of ?)…</div></div>`;
+  else {
+    const T = st === 'manual'
+      ? [['latest','moving',true,'tracked moving tag'],['extra','moving',false,'not tracked'],['alpine-extra','moving',false,'not tracked'],['alpine-minimal','moving',false,'not tracked'],['fedora','moving',false,'not tracked']]
+      : [['latest','→ 2.17',true,'tracked moving tag'],['2.17','2.17.6',true,'matches <code>^\\d+\\.\\d+$</code>'],['2.16','2.16.12',true,'matches'],['2.15','2.15.13',true,'matches'],['2.14','2.14.18',true,'matches'],
+         ['2.13','2.13.13',false,'matches · <span class="warn">would be deprecated at once (keep 4)</span>'],['2.18-rc2','2.18.0rc2',false,'no match → stays discovered'],['nightly','moving',false,'not tracked → stays discovered']];
+    tags = `<div class="how" style="margin-bottom:6px">${st==='manual'?'5 tags found':'31 tags found (2 pages of <span class="mono">tags/list</span>) · 23 hidden by ignore pattern <code>^sha-</code>'} · ticked = approved when you add the image</div>
+      <table class="t"><tr><th style="width:26px"></th><th>Tag</th><th>Version</th><th>Rule result</th></tr>${T.map(t => `<tr class="row"><td><input type="checkbox" ${t[2]?'checked':''}></td><td class="mono"><b>${t[0]}</b></td><td class="mono dim">${t[1]}</td><td class="how">${t[3]}</td></tr>`).join('')}</table>`;
+  }
+  if (blocked) { const w = `<div class="dim">${st==='suggest'?'Pick a path to read its labels and tags.':'Waiting for an image the registry can serve.'}</div>`; meta = w; tags = w; }
+  const rules = st === 'manual'
+    ? `<div class="fgrid"><label>Auto-approve</label><div class="rowf"><label><input type="checkbox"> Release tags matching</label><input class="mono" placeholder="no version tags found" style="width:180px" disabled></div>
+       <label></label><div class="rowf"><label><input type="checkbox" checked> Track moving tags</label><span class="pill mono">latest<i>✕</i></span></div>
+       <label>Auto-deprecate</label><div class="note">Off: this image has no release tags.</div></div>`
+    : rulesForm(false);
+  const disabledRest = blocked || st === 'detecting';
+  const preview = `<div class="preview"><div class="panel" style="padding:10px 12px"><div class="dim" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">How users will see it</div>
+      ${disabledRest && st!=='detecting' ? '<div class="dim">Pick a registry and a path that exists.</div>' : st==='detecting' ? '<span class="skel" style="width:200px"></span><br><br><span class="skel" style="width:240px"></span>' :
+      `<div class="card" style="background:var(--bg)"><div class="t1"><span class="star">☆</span><b class="mono">${cfg.name}</b><span class="grow"></span><span class="mono dim" style="font-size:12px">latest${st==='manual'?'':' = 2.17'}</span></div>
+        <div class="d">${st==='manual'?'Network multitool: curl, dig, tcpdump and friends.':'Ansible execution environment for AWX jobs.'}</div>
+        ${chips(st==='manual'?['curl','dig','tcpdump','nmap','mtr','iperf3']:['ansible-core 2.17','ansible-runner','receptor','python 3.11','git'],4)}
+        <div class="f"><span class="mono">${cfg.reg}</span><span class="grow"></span>${st==='manual'?'1 tag':'5 tags'}</div></div>`}
+      </div>
+      <div class="panel" style="padding:10px 12px;margin-top:10px;font-size:12px"><div class="dim" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">Registry</div>
+        <div class="kvt" style="grid-template-columns:70px 1fr"><span>Key</span><span class="mono">${r.key}</span><span>Auth</span><span>${r.auth}${r.user?' · <span class="mono">'+r.user+'</span>':''}</span><span>Catalogue</span><span>${r.cat==='yes'?'<span class="ok">✓</span> /v2/_catalog':'<span class="warn">✗ not supported</span>'}</span>
+        <span>Status</span><span class="${r.st==='err'?'err':r.st==='warn'?'warn':'ok'}">● ${r.stT}</span></div></div></div>`;
+
+  return `<div class="bc"><a href="#admin">Image catalogue</a> ›</div><div class="ph"><h2>Add image</h2></div>
+    <div class="layout2"><div>
+      ${sec(1,'Source', source, false)}
+      ${sec(2,'Metadata', meta, blocked, st==='detected'?'<span class="det">● 4 of 5 fields detected</span>':st==='manual'?'<span class="warn">nothing detected</span>':'')}
+      ${sec(3,'Tags', tags, blocked, st==='detected'?'<span class="dim">5 to approve</span>':'')}
+      ${sec(4,'Rules <span class="prop">Proposal Q40 / Q41</span>', rules, disabledRest, st==='detected'?'<span class="dim">pre-filled from proget-ops defaults</span>':'')}
+      ${sec(5,'Access', `<div class="rowf"><label><input type="radio" name="acc" checked> Everyone</label><label><input type="radio" name="acc"> Only roles</label><span class="sel-dd" style="opacity:.5">pick roles ▾</span></div>`, disabledRest)}
+      <div class="footbar"><span class="grow dim">${st==='detected'?'Adds <b class="mono">ansible-ee</b> with 5 approved tags · audited as <span class="mono">image.created</span>':st==='manual'?'Description is required when nothing is detected.':''}</span>
+        <a class="btn" href="#admin">Cancel</a><button class="primary" ${disabledRest?'disabled':''}>Add image</button></div>
+    </div>${preview}</div>`;
+}
+
+/* ================================================================ REGISTRIES */
+function regPage(st){
+  const locked = st === 'locked';
+  const rows = [];
+  const hosts = [...new Set(REGS.map(r => r.host))];
+  hosts.forEach(h => {
+    const rs = REGS.filter(r => r.host === h);
+    if (rs.length > 1) rows.push(`<tr class="grp"><td colspan="8"><b>${h}</b> · ${rs.length} feeds · separate credentials per feed</td></tr>`);
+    rs.forEach(r => {
+      const src = (r.src === 'config' || locked) ? '<span class="lock">🔒 Managed by config</span>' : '<span class="how">UI-managed</span>';
+      const cred = r.auth === 'Anonymous' ? '<span class="dim">—</span>' : (r.src === 'config' || locked)
+        ? `<span class="mono">${r.user}</span><div class="how">file <span class="mono">${r.secret || '/run/secrets/'+r.key.replace('-','_')+'_password'}</span></div>`
+        : `<span class="mono">${r.user}</span><div class="how"><span class="ok">● set</span> · encrypted · <a href="#reg-edit">Replace…</a></div>`;
+      const stc = r.st === 'err' ? 'err' : r.st === 'warn' ? 'warn' : 'ok';
+      rows.push(`<tr class="row ${st==='edit'&&r.key==='harbor-sec'?'sel':''}"><td><b class="mono">${r.key}</b><div>${src}</div></td><td><span class="mono" style="font-size:12px">${r.url}</span><div class="how">${r.kind} · ${r.cat==='yes'?'_catalog ✓':'<span class="warn">no _catalog</span>'}</div></td><td>${r.auth}</td><td>${cred}</td>
+        <td style="font-size:12px">${r.tls.startsWith('Custom')?'🔐 custom CA<div class="how mono">corp-sec-root.pem</div>':'<span class="dim">system</span>'}</td><td class="r">${IM.filter(i => i.reg === r.key).length}</td><td class="nowrap"><span class="${stc}">● ${r.stT}</span><div class="how">tested ${r.checked}</div></td>
+        <td class="r nowrap"><button class="sm">Test</button> ${(r.src==='ui' && !locked)?'<a class="btn sm" href="#reg-edit">Edit</a>':''}</td></tr>`);
+    });
+  });
+  let form = '';
+  if (st === 'edit' || st === 'new' || st === 'test-fail') {
+    const e = st === 'edit';
+    const fail = st === 'test-fail';
+    const name = e ? 'harbor-sec' : 'harbor-lab';
+    form = `<h3>${e ? 'Edit registry <span class="mono">harbor-sec</span>' : 'Add registry'}</h3><div class="sec"><div class="sb"><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+      <div class="fgrid"><label>Key</label><div class="rowf"><input class="mono" value="${name}" style="width:180px" ${e?'disabled':''}><span class="dim" style="font-size:12px">${e?'used by 5 images, can\'t change':'used in image records and config'}</span></div>
+        <label>Base URL</label><div><input class="mono" value="${e?'harbor.sec.example.com/secops/':'harbor-lab.example.com/lab/'}" style="width:100%"><div class="how">host + feed/project path, no scheme · HTTPS only</div></div>
+        <label>Auth</label><div><span class="seg"><span>Anonymous</span><span>Basic</span><span class="on">Token flow</span></span><div class="how">Bearer token from the registry's <span class="mono">WWW-Authenticate</span> realm, with the credentials below</div></div>
+        <label>Username</label><input class="mono" value="${e?'robot$airlock+pull':'robot$airlock-lab'}" style="width:220px">
+        <label>Password / token</label><div>${e?'<div class="rowf"><span class="ok">● set</span><span class="dim">· never shown · last replaced 2 Oct by admin</span><button class="sm">Replace…</button></div>':'<input type="password" value="••••••••••••••••••••" style="width:220px">'}</div></div>
+      <div class="fgrid"><label>TLS</label><div><div class="rowf"><label><input type="radio" name="tls" ${e?'':'checked'}> System CAs</label><label><input type="radio" name="tls" ${e?'checked':''}> Custom CA</label></div>
+          ${e?'<div class="ibox" style="margin-top:6px;font-size:12px">🔐 <b>corp-sec-root.pem</b> · CN=Corp Security Root CA G2 · expires 1 Mar 2028 · <a>Replace…</a></div>':'<div class="how" style="margin-top:4px">No “skip verification” option.</div>'}</div>
+        <label>Catalogue API</label><div class="dim">${fail?'—':'✓ supported (<span class="mono">/v2/_catalog</span>, scoped to the project)'}</div>
+        <label>Last test</label><div>${fail?'<span class="err">✗ failed just now</span>':'<span class="ok">✓ passed</span> <span class="dim">just now</span>'}</div></div></div>
+      <div class="testlog" style="margin-top:10px">${fail
+        ? '<span class="err">✗</span> GET https://harbor-lab.example.com/v2/\n  x509: certificate signed by unknown authority (issuer CN=Lab Issuing CA 1)\n<span class="dim">  → choose “Custom CA” and paste the issuing CA (PEM). Nothing was saved.</span>'
+        : `<span class="ok">✓</span> GET https://${e?'harbor.sec.example.com':'harbor-lab.example.com'}/v2/ → 401, Bearer realm="https://${e?'harbor.sec.example.com':'harbor-lab.example.com'}/service/token"\n<span class="ok">✓</span> token for ${e?'robot$airlock+pull':'robot$airlock-lab'} (scope registry:catalog:*) → 200 · 64 ms\n<span class="ok">✓</span> GET /v2/_catalog → ${e?'5':'2'} repositories under ${e?'secops/':'lab/'}\n<span class="ok">✓</span> TLS verified with ${e?'corp-sec-root.pem':'system CAs'}`}</div>
+      <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><span class="grow how">Credentials are encrypted in PostgreSQL with the Core's key file and never returned by the API or sent to the gateways. <span class="prop">Q42 open</span></span>
+        <a class="btn" href="#reg">Cancel</a><button>Test connection</button><button class="primary" ${fail?'disabled':''}>${e?'Save':'Add registry'}</button></div></div></div>`;
+  }
+  return `<div class="ph"><h2>Registries</h2><span class="grow"></span>${locked?'<button disabled title="Set registry.ui_managed: true to add registries here">＋ Add registry</button>':'<a class="btn primary" href="#reg-new">＋ Add registry</a>'}</div>
+    ${locked ? '<div class="banner i">🔒 <span>Registries are set in the config file. Set <span class="mono">registry.ui_managed: true</span> to add them here.</span></div>'
+      : '<div class="dim" style="margin:-4px 0 10px;font-size:12px">Config file + UI (<span class="mono">registry.ui_managed: true</span>). Config entries are read-only here.</div>'}
+    ${st!=='locked' ? '<div class="banner e">✗ <span><b>jfrog-platform</b>: credentials rejected (401) since 09:12 · 9 images can\'t be checked</span><span class="grow"></span><a class="btn sm" href="#reg-edit">Replace credentials…</a></div>' : ''}
+    <div class="panel" style="overflow-x:auto"><table class="t nw"><tr><th>Key</th><th>Base URL</th><th>Auth</th><th>Credentials</th><th>TLS</th><th class="r">Images</th><th>Connection</th><th></th></tr>${rows.join('')}</table></div>
+    ${form}`;
+}
+
+/* ================================================================ states */
+const STATES = {
+  'User catalogue': { 'user':'list, grouped, ★ first', 'user-tags':'row expanded: tag picker', 'user-search':'search "dump"', 'user-tools':'tool filter (kubectl)', 'user-registry':'grouped by registry', 'user-cards':'cards view', 'user-empty':'no match' },
+  'Admin catalogue': { 'admin':'images (51)', 'admin-image':'image: tags, discovered, metadata', 'admin-rules':'image: edit rules + dry run', 'admin-discovered':'discovered tags inbox + automatic changes' },
+  'Add image': { 'add-suggest':'path suggestions', 'add-detecting':'detecting…', 'add-detected':'detected + override', 'add-manual':'nothing detected (Docker Hub)', 'add-err-auth':'error: auth failed', 'add-err-path':'error: path not found' },
+  'Registries': { 'reg':'list (config + UI)', 'reg-edit':'edit UI-managed (harbor-sec)', 'reg-new':'add registry, test OK', 'reg-test-fail':'add registry, test fails (TLS)', 'reg-locked':'ui_managed: false' },
+};
+function render(){
+  const s = location.hash.slice(1) || 'user';
+  let html;
+  if (s === 'user') html = userPage({group:'group', view:'list'});
+  else if (s === 'user-tags') html = userPage({group:'group', view:'list', expand:'ansible'});
+  else if (s === 'user-search') html = userPage({group:'group', view:'list', q:'dump'});
+  else if (s === 'user-tools') html = userPage({group:'group', view:'list', tool:'kubectl', ddTools:true});
+  else if (s === 'user-registry') html = userPage({group:'reg', view:'list'});
+  else if (s === 'user-cards') html = userPage({group:'group', view:'cards'});
+  else if (s === 'user-empty') html = userPage({group:'group', view:'list', q:'cobol'});
+  else if (s === 'admin') html = adminShell('admin', adminList());
+  else if (s === 'admin-image') html = adminShell('admin', adminImage(false));
+  else if (s === 'admin-rules') html = adminShell('admin', adminImage(true));
+  else if (s === 'admin-discovered') html = adminShell('admin', adminDiscovered());
+  else if (s.startsWith('add-')) html = adminShell('admin', addPage(s.slice(4)));
+  else if (s.startsWith('reg')) html = adminShell('reg', regPage(s.slice(4) || 'list'));
+  document.getElementById('root').innerHTML = html;
+  if (s === 'admin-rules') document.getElementById('main').scrollTop = 520;
+  let cur = s; for (const g in STATES) if (STATES[g][s]) cur = g + ' · ' + STATES[g][s];
+  document.getElementById('mockcur').textContent = cur;
+  document.getElementById('mocklist').innerHTML = Object.entries(STATES).map(([g, l]) => `<div class="grp">${g}</div>` + Object.entries(l).map(([k, t]) => `<a href="#${k}" class="${k===s?'cur':''}">${t}</a>`).join('')).join('');
+}
+window.addEventListener('hashchange', render);
+render();
+</script>
+</body>
+</html>
