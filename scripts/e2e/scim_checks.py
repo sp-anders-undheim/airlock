@@ -86,6 +86,11 @@ def run(t, c):
             code, out, hdrs = s.req("GET", "/Users", token=tok)
             assert code == 401 and "Bearer" in (hdrs.get("WWW-Authenticate") or ""), (code, out, dict(hdrs))
             assert out and ERROR_SCHEMA in out.get("schemas", []) and out.get("status") == "401", out
+        # the auth scheme is case-insensitive (RFC 7235), Basic and query tokens are not accepted
+        code, _, _ = s.req("GET", "/Users", token="", headers={"Authorization": "bearer " + token})
+        assert code == 200, f"lower-case bearer scheme: {code}"
+        for hdr in ("Basic " + token, "Bearer " + token[:-1]):
+            assert s.req("GET", "/Users", token="", headers={"Authorization": hdr})[0] == 401, hdr[:6]
         # a signed-in admin's cookie is not a SCIM credential
         adm = c.admin()
         code, _, _ = s.req("GET", "/Users", token="", headers={"Cookie": "airlock_session=" + adm.token})
@@ -186,7 +191,8 @@ def run(t, c):
     def admin_locks():
         name = state["user"]
         adm = c.admin()
-        adm.api("PATCH", f"/admin/users/{name}", {"display_name": "Renamed"}, ok=(409,))
+        out = adm.api("PATCH", f"/admin/users/{name}", {"display_name": "Renamed"}, ok=(409,))
+        assert (out or {}).get("code") == "managed_by_scim", out
         out = s.patch("Users", state["uid"], {"op": "replace", "path": "displayName", "value": "Scim Renamed"})
         assert out["displayName"] == "Scim Renamed" and c.user(name)["display_name"] == "Scim Renamed", out
         for path in ("id", "meta", "meta.created"):
