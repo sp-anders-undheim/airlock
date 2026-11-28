@@ -181,6 +181,7 @@ def run(t):
         req = next(r for r in adm.api("GET", "/admin/access-requests?status=pending")["requests"] if r["username"] == user)
         assert req["reason"] == "E2E: need net-tools" and req["email"] == f"{user}@corp.airlock.test", req
         adm.api("POST", f"/admin/access-requests/{req['id']}/approve", {"roles": ["user"]}, ok=(204,))
+        state["approved_user"] = user  # cleaned up even if a later step fails
         adm.api("POST", f"/admin/access-requests/{req['id']}/approve", {"roles": ["user"]}, ok=(409,))
         assert audit(adm, "access.requested", user) and audit(adm, "access.approved", user), "access audit events missing"
         assert any(e["data"].get("source") == "access_request" for e in audit(adm, "user.created", user)), "user.created missing"

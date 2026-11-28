@@ -1,8 +1,10 @@
 # Stage B — Auth providers
 
-> Status: **Draft v0.3** · Stage status: **in progress (v2)** · Index: [README.md](README.md)
+> Status: **Draft v0.4** · Stage status: **in progress (v2)** · Index: [README.md](README.md)
 >
 > v0.2 (2026-11-28): stage started as **v2**. The human decided Q35–Q39 (see [Decisions](#decisions)); B1 changed from "chain of several providers" to **static + at most one external provider**. Work items: [`work/02-auth-mockups`](../../work/02-auth-mockups/) (web mockup round), then LDAP and OIDC implementation items.
+>
+> v0.4 (2026-11-28): work item **03 done** (provider set, LDAP, access requests, `auth-sim` with Samba AD DC, LDAP-mode E2E). Keycloak moved to work item 04, where OIDC uses it.
 >
 > v0.3 (2026-11-28): web mockups **approved** ([mockups/web/auth/APPROVED.md](../../mockups/web/auth/APPROVED.md)); UX doc v0.7 updated; Q44 decided; implementation prompt in [`work/03-auth-ldap-requests/PROMPT.md`](../../work/03-auth-ldap-requests/PROMPT.md).
 
@@ -138,6 +140,6 @@ Decided by the human on 2026-11-28 and moved to the *Decided* table in [04-open-
 ## Work items
 
 1. **`work/02-auth-mockups`** (done 2026-11-28): web mockup rounds in `mockups/web/auth/`, approved round 02.
-2. **`work/03-auth-ldap-requests`** (prompt ready): provider set + LDAP provider + access requests (Core, both gateways) + `auth-sim` profile + E2E. Starts after the mockups are approved.
-3. **`work/04-auth-oidc`** (after 03): OIDC provider + step-up for key adds + E2E.
+2. **`work/03-auth-ldap-requests`** (done 2026-11-28): provider set + LDAP provider + access requests (Core, both gateways) + `auth-sim` profile with the Samba AD DC + LDAP-mode E2E.
+3. **`work/04-auth-oidc`** (next): OIDC provider + step-up for key adds + Keycloak in `auth-sim` + OIDC E2E.
 4. SAML research note (can be part of item 3).

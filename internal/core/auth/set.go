@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"airlock/internal/core/config"
 )
@@ -26,6 +28,20 @@ var dummyHash = HashPassword("airlock-dummy-password")
 
 // NormalizeLogin trims and lower-cases a login name (usernames are lower-case; directories are case-insensitive).
 func NormalizeLogin(login string) string { return strings.ToLower(strings.TrimSpace(login)) }
+
+// plausibleLogin reports whether a login can be looked up at all: valid UTF-8 without control characters (a NUL
+// byte can't even be bound as a PostgreSQL text value).
+func plausibleLogin(s string) bool {
+	if s == "" || len(s) > 256 || !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
 
 // ProviderName returns the display name of a provider: "Local" for static accounts, the configured display name
 // of the external provider, or the raw name for a provider that is no longer configured.
@@ -55,7 +71,7 @@ func (s *Set) ExternalName() string {
 //     (the access request flow), success for a name owned by another provider is ErrMismatch.
 func (s *Set) Password(ctx context.Context, login, password string) (*Result, error) {
 	name := NormalizeLogin(login)
-	if name == "" || len(name) > 256 {
+	if !plausibleLogin(strings.TrimSpace(login)) || !plausibleLogin(name) {
 		VerifyPassword(dummyHash, password)
 		return nil, fail(ErrInvalid, "", "unknown_user")
 	}
@@ -71,6 +87,8 @@ func (s *Set) Password(ctx context.Context, login, password string) (*Result, er
 		VerifyPassword(dummyHash, password)
 		return nil, fail(ErrInvalid, "", "unknown_user")
 	}
+	// Every password path pays one argon2 verify, so response times don't reveal which local accounts exist.
+	VerifyPassword(dummyHash, password)
 	id, err := pc.CheckPassword(ctx, strings.TrimSpace(login), password)
 	if err != nil {
 		return nil, err
@@ -100,6 +118,7 @@ func (s *Set) accountPassword(ctx context.Context, acc *Account, login, password
 	if !ok {
 		return nil, fail(ErrUseKey, acc.Provider, "password_not_supported")
 	}
+	VerifyPassword(dummyHash, password)
 	id, err := pc.CheckPassword(ctx, login, password)
 	if err != nil {
 		return nil, err

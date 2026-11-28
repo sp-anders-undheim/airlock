@@ -145,6 +145,9 @@ var _ Accounts = (*Store)(nil)
 
 // Account implements Accounts.
 func (s *Store) Account(ctx context.Context, username string) (*Account, error) {
+	if !plausibleLogin(username) {
+		return nil, nil
+	}
 	var a Account
 	err := s.DB.QueryRowContext(ctx, `SELECT id, username, provider, password_hash, disabled FROM users WHERE username=$1`, username).
 		Scan(&a.ID, &a.Username, &a.Provider, &a.PasswordHash, &a.Disabled)

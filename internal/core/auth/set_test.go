@@ -89,6 +89,10 @@ func TestSetRouting(t *testing.T) {
 		{"bad", "bad-pw", ErrInvalid, "invalid_username", "", true},
 		{"olduser", "x", ErrInvalid, "provider_not_configured", "", false},
 		{"", "x", ErrInvalid, "unknown_user", "", false},
+		{"carol.jensen\x00", "carol-pw", ErrInvalid, "unknown_user", "", false},
+		{"admin\n", "local-pw", nil, "", "admin", false}, // trailing whitespace is trimmed
+		{"ad\x01min", "local-pw", ErrInvalid, "unknown_user", "", false},
+		{"\xff\xfe", "x", ErrInvalid, "unknown_user", "", false},
 	}
 	for _, c := range cases {
 		ext.calls = nil

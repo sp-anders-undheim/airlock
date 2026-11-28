@@ -250,6 +250,7 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 |--------|------|
 | `make up` / `make down` / `make ps` / `make logs` | Start (build), stop, status, follow logs for 60 s |
 | `make up-ldap` | Start in LDAP mode with the simulated Active Directory (`auth-sim` profile) |
+| `make reset-ldap` | Re-provision only the simulated Active Directory (new domain and CA; recreates the Core, keeps everything else) |
 | `make creds` | Print the demo passwords |
 | `make test` | `go vet` + unit tests, in `golang:1.27-alpine` |
 | `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage |

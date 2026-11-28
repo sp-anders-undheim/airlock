@@ -45,7 +45,8 @@ make up             # back to local accounts only
 ```
 
 ## Things you need to decide / look at
-- Nothing blocking. Have a look at the request page and *Access requests* (README › LDAP mode) and tell me if the unmocked bits (the *approved* state, the read-only Rejected/Expired/Approved tabs) look right.
+- ⚠️ **Disabling someone in AD doesn't stop their SSH *key* logins.** Keys live in Airlock and never ask the directory (that's the Q27 design); to cut someone off, disable them in Airlock too. If that's not OK, the fix is a periodic directory sync that disables Airlock accounts whose AD entry is disabled or gone. Say the word and it goes on the backlog.
+- The Tester passed everything (unit, 12/12 default, 19/19 three times in LDAP mode) and found 4 minor things; 3 are fixed, the 4th is "some icons look different from the mockup", which the mockup told us to expect. Have a look at the request page and *Access requests* (README › LDAP mode) and tell me if the unmocked bits (the *approved* state, the read-only Rejected/Expired/Approved tabs) look right.
 
 ## What's next
 - Work item **04**: OIDC (Entra ID / Keycloak), the popup step-up before adding SSH keys, Keycloak in `auth-sim`, and the SAML research note.

@@ -1,6 +1,6 @@
 # Stage B — Auth providers (the short version)
 
-> Status: **Draft v0.3** · Human edition · 🚧 **In progress (v2)** · Full version: [B-auth-providers.md](B-auth-providers.md)
+> Status: **Draft v0.4** · Human edition · 🚧 **In progress (v2)** · Full version: [B-auth-providers.md](B-auth-providers.md)
 
 ## What you get
 - **LDAP (AD first)** for web *and* SSH. Your AD password works in `ssh`, finally.
@@ -42,12 +42,12 @@ sequenceDiagram
 
 ## Work items
 1. 🎨 `work/02-auth-mockups`: web mockups. ✅ **Approved** ([APPROVED.md](../../mockups/web/auth/APPROVED.md)): variant A, on a strict word diet.
-2. `work/03-auth-ldap-requests`: LDAP + access requests + `auth-sim` + E2E. **Next** (prompt ready).
-3. `work/04-auth-oidc`: OIDC + step-up for key adds + SAML note.
+2. `work/03-auth-ldap-requests`: LDAP + access requests + `auth-sim` (Samba AD) + E2E. ✅ **Done** ([summary](../../work/03-auth-ldap-requests/SUMMARY.md)).
+3. `work/04-auth-oidc`: OIDC + step-up for key adds + Keycloak + SAML note. **Next.**
 
 ## Not in B
 - SAML implementation, MFA inside Airlock, automatic group → role mapping, importing SSH keys from AD, migrating users between providers.
 - The big users UI (that's F).
 
 ## Things you need to decide / look at
-- Hand [`work/03-auth-ldap-requests/PROMPT.md`](../../work/03-auth-ldap-requests/PROMPT.md) to an implementer agent.
+- Disabling someone in AD doesn't stop their SSH **key** logins (by design, Q27); see [03's summary](../../work/03-auth-ldap-requests/SUMMARY.md).

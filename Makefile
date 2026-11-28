@@ -4,11 +4,12 @@
 COMPOSE ?= docker compose
 T ?= timeout
 
-.PHONY: help up up-ldap down logs ps test vet fmt e2e vendor reset creds publish
+.PHONY: help up up-ldap reset-ldap down logs ps test vet fmt e2e vendor reset creds publish
 
 help:
 	@echo "make up       build and start the stack (first run: a few minutes)"
 	@echo "make up-ldap  the stack in LDAP mode with a simulated Active Directory (profile auth-sim)"
+	@echo "make reset-ldap  re-provision only the simulated Active Directory, then up-ldap"
 	@echo "make down     stop the stack (keeps data)"
 	@echo "make logs     follow the logs for 60 s (LOGS_TIMEOUT=...)"
 	@echo "make ps       show service health"
@@ -29,6 +30,13 @@ up-ldap:
 	AIRLOCK_CONFIG_FILE=airlock.ldap.jsonc $(T) 1500 $(COMPOSE) --profile auth-sim up -d --build
 	@$(COMPOSE) --profile auth-sim ps --format 'table {{.Service}}\t{{.Status}}'
 	@echo; echo "LDAP mode. Directory users (password: .secrets/ad_user_password): dave.olsen, carol.jensen, erik.lund, mallory (disabled)"
+
+# Re-provision only the simulated AD (new domain, new CA). The Core mounts the CA volume and reads it at start,
+# so it is recreated too; sessions and other data are kept.
+reset-ldap:
+	$(T) 300 $(COMPOSE) --profile auth-sim rm -sf samba core
+	-$(T) 60 docker volume rm airlock_samba-data airlock_samba-etc airlock_auth-sim-ca
+	$(MAKE) up-ldap
 
 down:
 	$(T) 300 $(COMPOSE) --profile auth-sim down

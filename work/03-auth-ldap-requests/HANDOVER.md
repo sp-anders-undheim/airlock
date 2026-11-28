@@ -4,11 +4,21 @@
 
 ## TL;DR
 
-Roadmap stage B part 1 (v2) is implemented: the Core runs the **static provider + at most one external provider** (Q39), with a working **LDAP / Active Directory provider** (vendored `go-ldap/ldap/v3`, search-then-bind, LDAPS/StartTLS), **access requests** end to end (Core API, SSH banners, request-access web page, admin *Access requests*), provider-aware admin pages, an opt-in **`auth-sim` compose profile** with a seeded **Samba AD DC**, and **7 LDAP-mode E2E checks** (19/19 green in the Implementer's dev loop). Keycloak and OIDC are work item 04. Tester status: see STATUS.md / TEST-REPORT.md.
+Roadmap stage B part 1 (v2) is implemented: the Core runs the **static provider + at most one external provider** (Q39), with a working **LDAP / Active Directory provider** (vendored `go-ldap/ldap/v3`, search-then-bind, LDAPS/StartTLS), **access requests** end to end (Core API, SSH banners, request-access web page, admin *Access requests*), provider-aware admin pages, an opt-in **`auth-sim` compose profile** with a seeded **Samba AD DC**, and **7 LDAP-mode E2E checks** (19/19). Tester run T1: **PASS** (unit, 12/12 default stack, 19/19 ×3 in LDAP mode from a fresh Samba, security checks clean) with 4 minor findings, F1–F3 fixed afterwards, F4 accepted. **Work item done.** Keycloak and OIDC are work item 04.
 
 ## Current state
 
-See [STATUS.md](STATUS.md). Everything in [PLAN.md](PLAN.md) "Scope" is built. Unit tests (`make test`) pass. E2E passes in LDAP mode in the dev loop; the Tester run covers the default stack and LDAP mode.
+See [STATUS.md](STATUS.md) (`done`) and [TEST-REPORT.md](TEST-REPORT.md) (run T1). Everything in [PLAN.md](PLAN.md) "Scope" is built.
+
+Tester findings (T1) and what happened to them:
+
+| # | Finding | Resolution |
+|---|---------|------------|
+| F1 | A NUL byte in the login name made the Core answer 500 (PostgreSQL can't bind it) | Fixed: `auth.plausibleLogin` rejects invalid UTF-8 and control characters (checked on the raw login, because `strings.ToLower` turns invalid bytes into U+FFFD) before any DB or LDAP call; `Store.Account` returns "no account" for them. Unit cases in `set_test.go` |
+| F2 | Web login timing showed which **local** accounts exist in LDAP mode (argon2 only on local paths) | Mitigated: every password path now pays one argon2 verify (dummy hash on the external paths). The residual LDAP existing-vs-unknown gap (one bind, ~1 ms in the sim) remains, see "Known issues" |
+| F3 | Re-provisioning only the simulated AD failed (`auth-sim-ca` volume in use by the Core) and was undocumented | `make reset-ldap` (removes samba + core and the three samba volumes, then `make up-ldap`); README make-target table |
+| F4 | Small visual differences from the screenshots (icons, the amber *can't reach* line wraps, upper-case field labels, roles alphabetical) | Accepted: icons are placeholders in the mockups (APPROVED.md says use the existing SVG set); upper-case labels and alphabetical roles are the existing app style |
+| Decision noted by the Tester | A user disabled or deleted in AD can still log in over **SSH with a key** until an admin disables them in Airlock | By design (Q27: key logins never ask the provider; Arch §3.1 "disable the user to cut access"). Raised to the human in SUMMARY.md; a possible later fix is a periodic directory sync that disables Airlock accounts whose directory entry is disabled or gone |
 
 ## What was built
 
@@ -117,7 +127,9 @@ Dependencies (Arch §10.2), all **pre-approved by the human (Q35)**, vendored wi
 ## Known issues / gotchas
 
 - go-ldap has no `context` support; every LDAP operation is bounded by `auth.ldap.timeout` (default 5 s) for dial and each request.
-- Unknown-user vs wrong-password timing differs over LDAP (one bind fewer); the SSH gateway's fixed 500 ms delay covers SSH, the web has none. Acceptable for v2; note for a security review.
+- Unknown-user vs wrong-password timing differs over LDAP (one bind fewer, ~1 ms in the sim); local vs external is equalised with a dummy argon2 verify (F2). The SSH gateway's fixed 500 ms delay covers SSH, the web has none. Acceptable for v2; note for a security review.
+- Disabling a person in AD does not end their **key** logins; disable the Airlock account (see the Tester's decision note above).
+- `make reset-ldap` re-provisions the simulated AD; a new domain has a new CA, which the Core only reads at start (the target recreates the Core).
 - The directory search from the domain root returns AD referrals (continuation references); go-ldap ignores them (the demo `base_dn` is `CN=Users,…`).
 - `make up` after `make up-ldap` leaves `samba` running (harmless); `make down` stops it.
 - Rejected requests block a new request for 7 days, so the E2E creates fresh directory users per run (`samba-tool`).
@@ -126,8 +138,7 @@ Dependencies (Arch §10.2), all **pre-approved by the human (Q35)**, vendored wi
 
 ## Next steps
 
-1. Finish this item: Tester run (default stack + LDAP mode), fix findings, mark `done`.
-2. Work item `04-auth-oidc` (see `PROMPT.md` in this directory, section "Work item 04"): OIDC provider (stdlib), redirect endpoints, OIDC login page, popup step-up, Keycloak in `auth-sim`, OIDC E2E, SAML research note.
+1. Work item `04-auth-oidc` (see `PROMPT.md` in this directory, section "Work item 04"): OIDC provider (stdlib), redirect endpoints, OIDC login page, popup step-up, Keycloak in `auth-sim`, OIDC E2E, SAML research note.
 
 ## References
 
