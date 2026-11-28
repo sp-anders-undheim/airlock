@@ -148,7 +148,7 @@ def run_ldap(t, c):
 
     def ad_user(prefix, extra=""):
         name = f"{prefix}{secrets.token_hex(3)}"
-        samba(f"user create {name} '{adpw}' --given-name=Prov --surname=Test --mail-address={name}@corp.airlock.test {extra}")
+        samba(f"user create {name} '{adpw}' --use-username-as-cn --given-name=Prov --surname=Test --mail-address={name}@corp.airlock.test {extra}")
         created_ad.append(name)
         c.accounts.append(name)
         return name
