@@ -755,6 +755,13 @@
     for (const t of tabs.values()) {
       const s = session(t.n);
       if (s && s.state === 'ended' && t.status !== 'ended' && t.status !== 'failed') showEnded(t, s);
+      else if (s && s.state !== 'ended' && (t.status === 'ended' || t.status === 'failed')) {
+        // Recreated from another window or over SSH: offer to attach (attaching here would take over that terminal).
+        t.status = 'idle';
+        if (s.state === 'starting') showStarting(t);
+        else setCard(t, h('div', { class: 'paneCard' }, h('h3', {}, A.label(s) + ' is running again'), h('p', { class: 'dim' }, 'It was recreated from another window or over SSH.'),
+          h('div', { class: 'actions' }, h('button', { class: 'btn primary', on: { click: () => connect(t) } }, 'Attach'), h('button', { class: 'btn', on: { click: () => closeTab(t.n) } }, 'Close tab'))), true);
+      }
       if (t.term && t.term.options.fontSize !== me.prefs.font_size) { t.term.options.fontSize = me.prefs.font_size; fitTab(t); }
     }
     renderSide();

@@ -160,6 +160,10 @@ func Pad(s string, n int) string {
 func Wrap(text string, n int) []string {
 	var out []string
 	for _, para := range strings.Split(text, "\n") {
+		if utf8.RuneCountInString(para) <= n {
+			out = append(out, para) // keep short lines as they are (alignment)
+			continue
+		}
 		words := strings.Fields(para)
 		if len(words) == 0 {
 			out = append(out, "")

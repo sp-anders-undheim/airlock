@@ -495,7 +495,7 @@ func (u *UI) keySSHKeys(k tui.Key) {
 }
 
 func (u *UI) confirmDeleteKey(key api.SSHKey, keys *api.KeysResponse) {
-	lines := []string{"Title:        " + key.Title, "Fingerprint:  " + key.Fingerprint}
+	lines := []string{"Title:  " + key.Title, "Key:    " + key.Fingerprint}
 	if key.Fingerprint == u.loginFP {
 		lines = append(lines, "", "! You're logged in with this key. This connection stays open, but the next login needs another key or your password.")
 	}

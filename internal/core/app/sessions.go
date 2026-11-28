@@ -699,6 +699,19 @@ func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bo
 			if r.NewerCreated.Valid {
 				details["newer_created"] = r.NewerCreated.Time
 			}
+			if _, ok := details["newer_version"]; !ok {
+				var ver string
+				var pub sql.NullTime
+				if a.DB.QueryRowContext(ctx, `SELECT t.version, t.published_at FROM image_tags t JOIN images i ON i.id=t.image_id
+					WHERE i.repository=$1 AND t.tag=$2 AND t.digest=$3`, r.Repository, r.Tag, newer).Scan(&ver, &pub) == nil {
+					if ver != "" {
+						details["newer_version"] = ver
+					}
+					if pub.Valid {
+						details["newer_created"] = pub.Time
+					}
+				}
+			}
 			e.Details = details
 			return nil, e
 		}

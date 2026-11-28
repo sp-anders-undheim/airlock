@@ -419,6 +419,9 @@
       }
     }
     // ended-session notices (UX §1.2), workspace only (home shows them inline)
+    for (const k of [...toasts.keys()]) {
+      if (k.startsWith('ended-') && !me.sessions.some((s) => s.notice && 'ended-' + s.number === k)) A.dismissToast(k);
+    }
     if (!A.inlineNotices) {
       for (const s of me.sessions) {
         if (!s.notice || A.hasToast('ended-' + s.number)) continue;
