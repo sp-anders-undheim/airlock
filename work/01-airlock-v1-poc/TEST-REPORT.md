@@ -1,5 +1,78 @@
 # TEST REPORT — 01-airlock-v1-poc
 
+## Run 2 — 2026-11-28 14:14–14:36 — PASS (one minor leftover, F9)
+
+Confirmation run for the fixes in `a09d83e`.
+
+### Summary
+
+| Suite | Command | Passed | Failed | Flaky | Skipped | Duration |
+|-------|---------|--------|--------|-------|---------|----------|
+| Clean bring-up (main repo) | `timeout 300 make reset`, then `timeout 1200 docker compose up -d --build` | all 10 services OK | 0 | 0 | 0 | 44 s (build cache warm) |
+| Unit + vet | `make test` and `scripts/go.sh test -count=1 -v ./...` | 45 tests / 11 pkgs, vet clean | 0 | 0 | 0 | ~1 s |
+| E2E | `make e2e` ×2 | 12/12 ×2 | 0 | 0 | 0 | ~27 s each |
+| F1–F8 re-verification | manual: SSH pty driver, browser automation, curl | 8/8 fixed | 0 | 0 | 0 | ~15 min |
+| README regression §1, 2, 5, 9, 11 | manual | 5/5 | 0 | 0 | 0 | ~10 min |
+
+**Verdicts:** bring-up PASS · unit PASS · E2E PASS · F1–F8 PASS · regression PASS · new minor finding F9 (cosmetic).
+
+Environment: as in Run 1 (Docker 29.9.2, Compose v5.6.1, `golang:1.27-alpine`, Python 3.12.3, OpenSSH 9.6p1, Chromium automation). Commit under test `a09d83e`. `config/airlock.jsonc` wasn't touched (`git diff --exit-code config/` clean).
+
+Bring-up: `make reset` emptied `.secrets/`. `docker compose up -d --build` finished in 44 s with no manual steps and generated `.secrets/registry_password` (new). `docker compose ps -a`: postgres, dind, registry, core, ssh-gateway and web-gateway `(healthy)`; secrets-init, init-bin and seed-images `Exited (0)`; demo-target `Up`.
+
+E2E: both runs 12/12. The isolation check now also asserts anonymous `POST`/`GET` to the registry return 401 from inside a session. I reviewed the new assertion: the tokens are built by the shell (`'POST=%''{http_code}'`), so it isn't vacuous. Logs: `test-logs/r2-e2e-1.log`, `r2-e2e-2.log`.
+
+### F1–F8 re-verification
+
+| # | Check | Result |
+|---|-------|--------|
+| F1 | Fresh alice `base:latest` session: `/etc/resolv.conf` has `search airlock.internal` and `options ndots:1`; `getent hosts demo-target` → `172.20.0.2 … demo-target`; `ping -c1 demo-target` OK; `ssh demo-target` reaches its sshd (`Permission denied (publickey,password,…)`). E2E ping assertion passes. | FIXED |
+| F2 | From a session to the registry IP (172.20.0.4:5000): anonymous blob-upload `POST` 401, `GET /v2/_catalog` 401, guessed `-u airlock:airlock` 401. No registry variables in the session environment. The gateways mount only `api-secret` (and the SSH host key); registry credentials are only in `core` and the seeding helper. `make publish IMAGE=base VERSION=1.2` worked with auth (8 s), and the Core pulled 1.2 with auth on restart (see §5). | FIXED |
+| F3 | `GET /api/admin/stats` → `per_image: [{image: base:latest, starts: 8, active: 2}, {image: net-tools:latest, starts: 5, active: 0}]`; the Admin › Statistics page shows the *Usage per image (last 30 days)* table filled. No ERROR/WARN in the Core log. | FIXED |
+| F4 | Settings › SSH keys › New key, wrong password → the modal stays open with *Wrong password.*, URL unchanged; the correct password then opens *New SSH key*. | FIXED |
+| F5 | The SSH takeover dialog shows "at 13:22 UTC" and the ended notice "at 13:32 UTC" (default `TZ=UTC`). With `TZ=Europe/Oslo docker compose up -d ssh-gateway` the notice showed "at 14:32 CET". Restored afterwards (`TZ=UTC` in the container). | FIXED |
+| F6 | Avatar menu: open → Esc → click avatar opens it again (counts 1/0/1). The tab context menu Esc → avatar opens. Click-away closes. Clicking the avatar while open keeps it open (re-renders) instead of toggling; acceptable. | FIXED |
+| F7 | Web home "last used 2m ago (ssh)", admin Users "Last login: just now"; `ssh alice@… ls` UPTIME `<1m`. Remaining spots: see F9. | FIXED (with F9) |
+| F8 | A web tab on #2; #2 stopped and removed via the API → within ~5 s the tab shows "#2 was removed · It was removed from another window or over SSH. · Close tab". | FIXED |
+
+### README regression
+
+| § | Result | Notes |
+|---|--------|-------|
+| 1 | PASS | Intro, picker (base tags `latest = 1.1`, `1.0 ! deprecated, EOL 2027-03-31`), the *Starting #1 base:latest (demo)* screen with the steps (✓ Checking quota, ✓ Pulling, Preparing home, Starting container), shell prompt, `id` uid 10002(alice), `Ctrl-g` key bar, detach message, resume keeps `$DEMO`, `Ctrl-g ?` and `Ctrl-g x` bars, too-small screen at 50×15 and redraw. |
+| 2 | PASS | Web login, *Resume #1* card, workspace replay, `$DEMO` from the web, SSH *Session taken over* dialog with zone, *Take it back* → the web tab shows `⇄ SSH` and the *Session taken over* card. |
+| 5 | PASS | With registry auth: `make publish` OK; `newer_version 1.2` on the running session within ~30 s; SSH list *newer image*; `R` → confirm → newer dialog (1.1 vs 1.2 digests); Keep → `airlock/base 1.1`; Use newer → `airlock/base 1.2`. The dialog wording has F9. |
+| 9 | PASS | bob: `fallocate -l 600M` allowed; after ~45 s `full: true` (117%), SSH footer `Home 0.6 / 0.5 GiB ██████████ ! 117% full`, SSH `n` → *Your home is full*, web API 409 `home_full`; after `rm` and ~40 s new sessions work again. The web banner/toast wasn't rechecked visually this run (same `/api/me` data as Run 1). |
+| 11 | PASS | `docker compose restart ssh-gateway web-gateway`: the attached SSH client drops (exit 255), sessions stay `running`, `resume 1` returns to the same shell (`$GW` still set). `docker compose restart dind`: both running sessions end with `outage` within ~10 s, no leftover managed containers in DinD, the next SSH login shows *ended · outage … at 13:32 UTC*, Recreate works (`airlock/base 1.2`, pulled with registry auth). |
+
+### Failures
+
+#### F9: "just now ago" is still in the newer-image dialogs and the SSH tag list — severity: minor (cosmetic)
+- Repro: right after `make publish IMAGE=base VERSION=1.2`, restart a running `base:latest` session over SSH (`s`, `R`, `y`) → *A newer base:latest is available (published just now ago).* A freshly published tag in the SSH picker shows the same pattern.
+- Suspected cause: the F7 fix covered `home.js`/`admin.js`/`shortcuts.go` but not these places, which still append `" ago"` to `ago(...)`: `internal/sshgw/views.go:542` (newer dialog), `internal/sshgw/views.go:761` and `:764` (tag info in the picker), `internal/webgw/static/js/common.js:486` (web newer-image dialog).
+- Suggested fix: use `A.since()` in common.js:486, and add an equivalent `since()` helper in `internal/sshgw` (return "just now" without " ago").
+
+### Flaky tests
+- None.
+
+### Fixes applied by Tester
+- None this run.
+
+### Tests added
+- None. E2E now covers registry access from a session (added by the Implementer in `a09d83e`).
+
+### Suggestions
+- One browser console 403 showed up right after a logout → admin login switch (13:34:04). It didn't reproduce: no ≥400 responses while visiting all admin pages, home and workspace. Probably a poll that was in flight during the logout; not worth chasing unless it shows up again.
+- Each `docker compose up -d <service>` (e.g. the TZ check) re-runs the one-shot helpers secrets-init, init-bin and seed-images (all exit 0). That's harmless and idempotent; only worth knowing when reading `docker compose ps -a`.
+
+### Not tested
+- Run 1 sections 3, 4, 6, 7, 8 and 10 weren't repeated, except the parts touched by F3, F4, F6, F7 and F8 above.
+- Cold first-build time (build cache still warm).
+
+### State left behind
+- Stack running from `/home/aundhe1m/linux-jumphost`, all services healthy, `ssh-gateway` back on `TZ=UTC`.
+- alice: #1 running (recreated after the DinD test; it will idle out after 5 min), #2 ended (outage, notice seen). bob: ended session, home emptied. `base:latest` = 1.2 in the registry.
+
 ## Run 1 — 2026-11-28 13:07–14:10 — FAIL
 
 ### Summary
