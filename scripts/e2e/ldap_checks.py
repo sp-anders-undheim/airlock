@@ -91,6 +91,14 @@ def run(t):
     def reasons(adm, user):
         return {e["data"].get("reason") for e in audit(adm, "login.failure", user)}
 
+    def status_with_cookie(path, cookie):
+        """GET path with only the given cookie (tokens must not work under the other cookie name)."""
+        req = urllib.request.Request(web + path, headers={"Cookie": cookie, "X-Airlock-CSRF": "1"})
+        try:
+            return urllib.request.urlopen(req, timeout=30).status
+        except urllib.error.HTTPError as e:
+            return e.code
+
     # ------------------------------------------------------------------ directory user with an account
     def directory_login():
         adm = admin()
@@ -155,6 +163,8 @@ def run(t):
         _, st = b.call("GET", "/request/state")
         assert st["state"] == "none" and st["username"] == user and st["display_name"] == "Erin Request" and st["provider_name"] == "Active Directory", st
         b.call("GET", "/api/me", ok=(401,))  # the request session is not a web session
+        for p in ("/api/me", "/api/sessions", "/api/keys", "/api/admin/info"):
+            assert status_with_cookie(p, "airlock_session=" + b.cookie("airlock_request")) == 401, f"request token accepted as a web session: {p}"
         code, err = ssh_banner(user, pwfile)
         assert code == 255 and "Airlock: you don't have access yet. Request it at http" in err, err
         b.call("POST", "/request/submit", {"reason": "x" * 501}, ok=(400,))
@@ -177,6 +187,7 @@ def run(t):
         assert b.call("GET", "/request/state")[1]["state"] == "approved"
         w = Browser(web, user, adpw)
         assert w.cookie("airlock_session") and not w.error, w.url
+        assert status_with_cookie("/request/state", "airlock_request=" + w.cookie("airlock_session")) == 401, "web session accepted as a request session"
         _, s = w.call("POST", "/api/sessions", {"image": "base", "tag": "latest"}, ok=(200, 201, 202))
         n = s["number"]
         end = time.time() + 180
