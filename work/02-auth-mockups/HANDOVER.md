@@ -8,7 +8,7 @@ Roadmap stage **B (auth providers) started as v2** on 2026-11-28. The human deci
 
 ## Current state
 
-See [STATUS.md](STATUS.md). Round 01 complete, feedback recorded in `round-01/FEEDBACK.md`. Round 02 complete (one file, 35 screenshots). Waiting on the human. The 5 open questions from round 01 were not answered; round 02's README lists them with **proposed defaults that go into APPROVED.md if the human approves without comment**.
+See [STATUS.md](STATUS.md). Round 01 complete, feedback recorded in `round-01/FEEDBACK.md`. Round 02 complete (one file, 34 screenshots). Waiting on the human. The 5 open questions from round 01 were not answered; round 02's README lists them with **proposed defaults that go into APPROVED.md if the human approves without comment**.
 
 ## What was built
 
