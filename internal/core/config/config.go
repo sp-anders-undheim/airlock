@@ -118,7 +118,18 @@ var (
 
 // ValidUsername reports whether s is a valid Airlock username.
 func ValidUsername(s string) bool {
-	return userRe.MatchString(s) && !strings.HasSuffix(s, ".") && !strings.Contains(s, "..")
+	return userRe.MatchString(s) && !strings.HasSuffix(s, ".") && !strings.Contains(s, "..") && !reservedUsers[s] &&
+		!strings.HasPrefix(s, "systemd-")
+}
+
+// reservedUsers are system accounts of common base images. A session upserts the user's passwd entry by name, so
+// an Airlock user called "root" would rewrite the container's root entry; with auto-provisioning and SCIM such a
+// name could arrive without an admin (work item 05, T1 suggestion).
+var reservedUsers = map[string]bool{
+	"root": true, "daemon": true, "bin": true, "sys": true, "sync": true, "games": true, "man": true, "lp": true,
+	"mail": true, "news": true, "uucp": true, "proxy": true, "www-data": true, "backup": true, "list": true, "irc": true,
+	"gnats": true, "nobody": true, "nogroup": true, "_apt": true, "messagebus": true, "sshd": true, "adm": true,
+	"operator": true, "halt": true, "shutdown": true, "ftp": true, "postfix": true, "postgres": true, "guest": true,
 }
 
 // ValidImageName reports whether s is a valid catalogue image name.

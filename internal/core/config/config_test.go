@@ -165,3 +165,14 @@ func TestUsernameMappingAndSCIM(t *testing.T) {
 		t.Error("SCIM without an external provider must be refused")
 	}
 }
+
+func TestReservedUsernames(t *testing.T) {
+	for _, n := range []string{"root", "nobody", "www-data", "systemd-network"} {
+		if ValidUsername(n) {
+			t.Errorf("%s must be reserved", n)
+		}
+	}
+	if !ValidUsername("rootkit.fan") || !ValidUsername("carol.jensen") {
+		t.Error("ordinary names must stay valid")
+	}
+}
