@@ -190,7 +190,7 @@ def main():
         state["s"] = s
         s.expect(r"attached to #(\d+)", 180)
         s.expect(r"\$ ", 30)
-        out = shell(s, "id -u; id -un; echo HOME=$HOME; stat -c '%u %a' $HOME; touch ~/w && echo WRITABLE; cat /proc/1/status | grep -E '^Cap(Eff|Bnd)'; grep NoNewPrivs /proc/self/status", "M1")
+        out = shell(s, "id -u; id -un; echo HOME=$HOME; stat -c '%u %a' $HOME; touch ~/w && echo WRIT''ABLE; cat /proc/1/status | grep -E '^Cap(Eff|Bnd)'; grep NoNewPrivs /proc/self/status", "M1")
         uid = [l for l in out.splitlines() if l.strip().isdigit()][0].strip()
         assert int(uid) >= 10000, f"uid {uid} is not a non-root Airlock uid"
         assert f"HOME=/home/{USER}" in out and "WRITABLE" in out, out
@@ -230,9 +230,10 @@ def main():
         targets = [("postgres", 5432), ("core", 7000), ("dind", 2375)] + [(ip, 5432) for ip in ips["postgres"]] + \
                   [(ip, 7000) for ip in ips["core"]] + [(ip, 2375) for ip in ips["dind"]] + [("172.17.0.1", 2375), ("airlock-dind-1", 2375)]
         for host, port in targets:
-            out = shell(s, f"timeout 4 bash -c '</dev/tcp/{host}/{port}' 2>/dev/null && echo OPEN-{port} || echo CLOSED-{port}", "N" + str(port))
+            out = shell(s, f"timeout 4 bash -c '</dev/tcp/{host}/{port}' 2>/dev/null && echo OPEN-$(({port})) || echo CLOSED-$(({port}))", "N" + str(port))
             assert f"CLOSED-{port}" in out, f"session can reach {host}:{port}!"
-        out = shell(s, "ping -c1 -W3 demo-target >/dev/null && echo PINGOK", "P1")
+        # expected tokens are built by the shell so the echoed command line can't satisfy the assertion
+        out = shell(s, "ping -c1 -W3 demo-target >/dev/null && echo PING''OK", "P1")
         assert "PINGOK" in out, "unprivileged ping to demo-target failed: " + out[-300:]
     check("network isolation: no Postgres, Core API or Docker API from a session (ping works)", network_isolation)
 
