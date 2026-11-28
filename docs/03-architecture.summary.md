@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.3** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.4** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -19,6 +19,12 @@ flowchart LR
 - **Only the core** holds the keys to the database and the runtime. A hacked gateway gets a host key and a sad face.
 - **Session containers run no SSH server**, only the SSH *client*.
 - Restarting a gateway doesn't kill sessions. You just reconnect.
+
+## SSH keys
+- Users' login keys live in **PostgreSQL**, tied to the Airlock user, whatever the auth provider. That's how SSO users get SSH (Q2a).
+- The **Core validates** every key with `x/crypto/ssh` plus an explicit type allow-list (it would happily parse DSA otherwise). The UI check is only for convenience.
+- Web adds need a **fresh login**. Successful logins update *last used* and put the fingerprint in the audit log.
+- Config-defined break-glass users can still carry bootstrap keys in the config file. Self-service keys never go there.
 
 ## Runtimes
 - **DinD = dev/PoC only.** One Docker Compose stack, easy, and not for production.

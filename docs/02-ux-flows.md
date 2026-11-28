@@ -1,6 +1,6 @@
 # Airlock — UX Flows
 
-> Status: **Draft v0.5**. Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
+> Status: **Draft v0.6**. v0.6 added SSH key management (§2.8, Q27). Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
 
 SSH and web are **two views of the same backend**. Everything a user can do in the SSH menu, they can also do in the web UI. The web UI adds comfort features on top.
 
@@ -89,7 +89,7 @@ $ ssh alice@airlock.example.com
 alice@airlock's password:          (or SSH key)
 ```
 
-The v1 auth source is static users with an SSH key and/or password. LDAP, OIDC and SAML come later. How SSH works with SSO is pinned in the [open questions](04-open-questions.md).
+The v1 auth source is static users with an SSH key and/or password. LDAP, OIDC and SAML come later. Users manage their own login keys in Options › SSH keys or in the web UI (§2.8). This is also how SSO users get SSH access: they sign in on the web and register a key there (Q2 option a). Other SSH + SSO options remain pinned in the [open questions](04-open-questions.md).
 
 ### 2.2 Intro screen and "Your sessions" (full-screen TUI)
 
@@ -190,11 +190,65 @@ Split panes with the categories on the left:
 |----------|----------|
 | Appearance | **Theme:** Default, Solarized, Nord, Gruvbox, Dracula, Monochrome. **Accents:** Rich (coloured frame, bars, selection) or Muted (colour only on keys and states). Moving the cursor does **not** preview; `Enter` applies and saves the highlighted value; `R` reverts to what was active when Options was opened. Default: Default + Rich. |
 | Detach key | The prefix (§2.4), with blocked keys listed and explained. |
+| SSH keys | The user's login keys: list, New, Delete (§2.8). |
 | Limits & policy | Read only: session limit, idle policy, home quota. |
 | About | Server, user and source address. |
 
 - Colour degrades gracefully: 256 colours → 8/16 colours → `NO_COLOR`/Monochrome (bold, dim and reverse only). Meaning never depends on colour alone.
 - Whether the theme is per user and shared with the web UI is open (Q22).
+
+### 2.8 SSH keys (shared by SSH and web)
+
+Users manage the **public keys they log in to Airlock with**. Decided in Q27. The same window and rules exist in both UIs:
+
+- **SSH UI:** Options › SSH keys (§2.7).
+- **Web UI:** avatar › All settings… › SSH keys (§3).
+
+**Scope.** These keys are only for **logging in to Airlock** over SSH. They are **not** copied into sessions, which have no SSH server (Arch §5–6), and they are not keys for connecting onward to targets. Those stay in the user's home (Q15). The keys are stored in PostgreSQL by the Core (Arch §3.1).
+
+**Management window** (a split pane in SSH, a settings panel on the web):
+
+```
+│  SSH keys (2/10)                                                  │
+│  ▶ alice@laptop        ED25519   SHA256:9f2c…Qk   │ Title    alice@laptop
+│    yubikey-5c          ED25519-SK SHA256:a71e…3d   │ Type     ssh-ed25519
+│                                                    │ Finger-  SHA256:9f2cX0…Qk
+│                                                    │  print
+│                                                    │ Added    2026-11-02
+│                                                    │ Last     today 09:14 from 10.20.4.17
+│                                                    │  used
+│  ──────────────────────────────────────────────────────────────── │
+│   [N] New key     [D] Delete     [Esc] Back                       │
+```
+
+- Each key shows **title**, **key type**, **SHA256 fingerprint**, **added date** and **last used** (time and source IP, or *never*). The fingerprint is the same format that `ssh-keygen -lf` prints, so users can match it.
+- Actions: **New** and **Delete** only. There is **no Edit**. To change a title or key, delete it and add it again, which keeps the audit trail simple.
+- Empty state: *No SSH keys yet* with one line on how to find your public key (`cat ~/.ssh/id_ed25519.pub`) and the *New key* action.
+- At the limit, *New* is disabled with *Key limit reached (10/10)*.
+
+**New key flow:**
+
+```
+New key ─▶ Paste public key ─▶ [validate + extract comment] ─▶ Title (pre-filled from comment, editable) ─▶ Key added
+```
+
+1. **Paste the key** as one line (`<type> <base64> [comment]`). The SSH TUI must support **bracketed paste**, because RSA keys are long (about 400–750 characters) and must arrive as one input, not as keystrokes.
+2. **Validate.** The browser or TUI does a quick check first, so the user can't continue with a malformed key, and shows an inline error. The **Core always validates again** and is the authority (it parses the key with `x/crypto/ssh`). The rules:
+   - Allowed types: `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`, `ssh-rsa` with **at least 2048 bits**, and FIDO security keys `sk-ssh-ed25519@openssh.com` and `sk-ecdsa-sha2-nistp256@openssh.com`.
+   - Rejected: **DSA (`ssh-dss`)** (1024-bit only, SHA-1, removed from current OpenSSH), RSA below 2048 bits, certificates (`*-cert-v01@openssh.com`), **private keys** (with an explicit *"This looks like a private key. Never paste it anywhere. Paste the `.pub` file."* message), and lines with `authorized_keys` **options** (`from=`, `command=`, …) in front of the key.
+   - Duplicates: the same key (same fingerprint) can't be added twice **for the same user**. The same key on two different accounts is allowed.
+   - Limit: **10 keys per user** by default (admin-configurable).
+3. **Title.** The comment from the key (for example `alice@laptop`) is pre-filled as the title, and the user can change it. If there is no comment, the field is empty and required. Max 64 characters.
+4. **Key added.** A confirmation with the fingerprint.
+
+**Logging in again on the web.** Before a key is added in the web UI, a **modal asks the user to log in again** (password for static users, or an SSO popup or redirect later). This protects against a hijacked web session adding the attacker's own key. The SSH UI does **not** ask, because the SSH login is already fresh.
+
+**Delete.** A confirmation with title and fingerprint. Deleting is allowed even if it removes the user's last way in, but there is an **extra warning** in two cases:
+
+- The key is the one the current SSH connection used: *"You're logged in with this key. This connection stays open, but the next login needs another key or your password."*
+- It is the user's **last login method** for SSH (no other keys, and no password): *"This is your last way to log in over SSH. To get back in you'll need the web login or an admin."*
+
+**Not in v1:** key expiry or a maximum key age (Q34), a non-interactive `ssh alice@airlock keys add …` shortcut (rejected: the menu is enough), and admin views of user keys (§5).
 
 ---
 
@@ -207,7 +261,7 @@ The web UI has two user screens: the **home screen** (§3.2) and the **terminal 
 - **Header (40 px):** logo · centred **search bar** (`Sessions, images, commands…`, opens the command palette) · **home storage meter** (`🏠 Home 1.2 / 10 GiB`, red and bold at ≥ 90 %) · **avatar**. Nothing else; the workspace header shows no session context. On the home screen the logo is followed by *Home*.
 - **Command palette:** drops from the top centre. Opened by the search bar or **`Ctrl+Shift+Space`** (alternative offered in settings: `Ctrl+Shift+L`; see Q23). Only the Shift combination is intercepted, so `Ctrl+Space` still reaches the shell. `↑↓` select, `Enter` run, `Esc` close. Sections: *Sessions* (open or start), *Focused tab · #n* (workspace only: Detach, Restart…, Stop…, Split right/down with…, Move tab to other group, Focus other group) and *Airlock* (New session…, Home or Image catalogue, All settings…, Toggle sidebar, Help & SSH access).
 - **Avatar menu:** account and navigation only: name, role and login type; *All settings…* (theme, font, keys); Image catalogue; Keyboard shortcuts; Help & SSH access; Sign out (sessions keep running).
-- **All settings…:** one page for Appearance (theme, with the same names as SSH §2.7), Terminal (font size, copy on select, paste behaviour), Keys (palette shortcut; the SSH detach prefix, §2.4) and Account (login type, sign out everywhere). **Not designed yet**; it gets its own mockup round. Theme scope is Q22.
+- **All settings…:** one page for Appearance (theme, with the same names as SSH §2.7), Terminal (font size, copy on select, paste behaviour), Keys (palette shortcut; the SSH detach prefix, §2.4), **SSH keys** (the key management window and rules from §2.8, plus the web-only fresh login modal before adding) and Account (login type, sign out everywhere). **Not designed yet**; it gets its own mockup round. Theme scope is Q22.
 - **MOTD:** a toast at the centre-bottom, dismissable with ✕, shown again only when the message text changes. It never overlaps the warning toasts.
 - Single-letter shortcuts (`R`, `N`) only work when the focus is **not** in a terminal.
 
@@ -280,7 +334,7 @@ Still planned for the workspace:
 
 - **Clipboard integration** for copy and paste between the browser and the terminal (copy on select and paste behaviour in All settings…).
 - **Theme and font settings**, saved per user (in All settings…; a quick font size control in the avatar menu is Q30).
-- **SSH public key management** in the web UI, if Q2 goes that way (Q27).
+- **SSH public key management** in All settings… › SSH keys (§2.8, Q27).
 - **In-browser editor** (VS Code-like) for editing files in home. This is the largest web feature, so it may come after the PoC.
 
 ### 3.4 Later iterations
@@ -304,7 +358,8 @@ Still planned for the workspace:
 
 | Area | Must-have functions |
 |------|---------------------|
-| **Users & roles** | Create, disable and delete users. Assign roles and permissions (`admin`, `image:custom`, `shared-dir:create`, …). Reset credentials (v1 static users). |
+| **Users & roles** | Create, disable and delete users. Assign roles and permissions (`admin`, `image:custom`, `shared-dir:create`, …). Reset credentials (v1 static users). Admins **cannot view or revoke** a user's SSH keys (§2.8); to cut off access they disable the user, which blocks every login method. Key changes still show up in the audit log. |
+| **Login & keys** | Max SSH keys per user (default 10). There is no switch to turn off self-service keys. |
 | **Image catalogue** | Add an image or tag, set a description and logo, approve, deprecate with an end-of-life date, and restrict images to roles (optional). |
 | **Quotas** | Defaults and per-user or per-role overrides for home size (default 10 GiB), CPU and RAM per session (default 1 CPU / 2 GiB) and max sessions. |
 | **Statistics** | Active sessions, usage per image, storage usage, logins over time. |

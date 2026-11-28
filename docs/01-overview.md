@@ -1,6 +1,6 @@
 # Airlock — Overview
 
-> Status: **Draft v0.3** · Project name: **Airlock** (you pass through the airlock before reaching the target systems).
+> Status: **Draft v0.4** · Project name: **Airlock** (you pass through the airlock before reaching the target systems).
 > Spelling: `Airlock` in prose, `airlock` in code, CLI and container names. A long-form/product name (e.g. "Airlock Toolkit Service") is still open.
 
 ## 1. Problem statement
@@ -79,6 +79,7 @@ Typical session: a working day (a few hours). Work done from Airlock includes on
 | **Volume** | One home (or later shared) space in a pool, with a size limit. |
 | **Shared directory** | *(Nice to have)* A persistent directory that is owned by one user, shared with members and mounted into their sessions. |
 | **Gateway** | The SSH and web front doors. They authenticate the user and proxy the terminal into the session. |
+| **SSH key** | A public key that a user registers in Airlock (SSH Options or web settings) to **log in to Airlock** over SSH. Not copied into sessions. See [UX §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web). |
 | **Runtime driver** | The pluggable backend that creates and runs containers (Docker API for DinD, Kubernetes). |
 | **Recreate** | Starts a new container for a session from its image (same version, or the newer one if the tag has moved). The image is pulled, never built. Home is kept and everything else is fresh. **Restart** is the same thing for a running session. |
 | **Ended** | A session whose container is gone: stopped by the user, by the idle policy, by an admin or by an outage. Never recreated automatically. |

@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.5** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.6** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -16,6 +16,7 @@
 - **Go**, standard library first, vendored, about 2 dependencies in v1. Vanilla JS + xterm.js on the web. PostgreSQL everywhere.
 - **Separate images** (core, ssh-gateway, web-gateway, init), one repo, one version tag.
 - No SSH server in sessions. Restart = recreate, with a "newer image?" prompt.
+- **Q27:** users manage their own SSH login keys in SSH Options and web All settings…, with New and Delete only. Stored in PostgreSQL, DSA rejected, max 10, fresh login before adding on the web. Also the v1 answer to SSH-with-SSO (Q2a).
 
 ## ❓ Open, and needed fairly soon
 | # | Question |
@@ -35,14 +36,14 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 | Q24 | Does `Ctrl-g q` detach in the browser too, or does `Ctrl-g` always go to the shell? |
 | Q25 | After web login: home screen, or straight into the workspace? |
 | Q26 | Closing a browser tab detaches silently. OK, or nag? |
-| Q27 | Manage SSH public keys in the web UI (ties into Q2)? |
 | Q28 | Max editor groups: 2, or a 2×2 grid for the ambitious? |
 | Q29 | Idle toast *Keep alive*: open the tab, or a new "extend 8h" policy? |
 | Q30 | Font size − / + in the avatar menu for screen sharing, or only in settings? |
 | Q31 | Toast re-reminders (idle 5 min, quota 98 %) and a stack cap? |
 
 ## 📌 Pinned for later
-- SSH login with SSO (Q2), MFA (Q3), network restrictions (Q4), backups (Q11, maybe via Longhorn's backup target), credentials (Q15)
+- SSH login with SSO (Q2; keys are the v1 route, certificates and device code later), MFA (Q3), network restrictions (Q4), backups (Q11, maybe via Longhorn's backup target), credentials (Q15)
+- SSH key expiry and stricter key rules (Q34)
 - SFTP to home and shared volumes (Q32), offloading to a data lake (Q33)
 - Multiple storage pools: placement and removal (Q16–Q17)
 - More Docker modes (Q19), more idle rules (Q20), a net-diag image (Q21)

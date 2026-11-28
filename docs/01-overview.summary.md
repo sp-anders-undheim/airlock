@@ -1,6 +1,6 @@
 # Airlock — Overview (the short version)
 
-> Status: **Draft v0.3** · Human edition · Full version: [01-overview.md](01-overview.md)
+> Status: **Draft v0.4** · Human edition · Full version: [01-overview.md](01-overview.md)
 
 ## The problem, in one breath
 - 160 accounts, a few RHEL jump hosts, **everyone has root**. 🔥 *This is fine.* 🔥 (Realistically about 40 will use Airlock.)
@@ -46,6 +46,7 @@ flowchart LR
 | Ended | Container gone (stop, idle, outage). Only the record is left: Recreate or Remove it. |
 | Home | Your persistent folder, the same in every image. The only thing that survives. |
 | Recreate / Restart | Fresh container from the image. Home is kept, everything else is new. |
+| SSH key | Your public key for logging in to Airlock. You add it yourself in Options or All settings…. |
 | Backend / driver / pool / volume | The storage box / our code for it / one configured connection (one in v1) / your home |
 
 ## Things you need to decide / look at

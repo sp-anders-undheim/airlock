@@ -1,6 +1,6 @@
 # Airlock — Open Questions & Pinned Topics
 
-> Status: **Draft v0.5**. Each item gets resolved into the other docs once a decision is made.
+> Status: **Draft v0.6**. Each item gets resolved into the other docs once a decision is made.
 
 ## Decided
 
@@ -26,12 +26,13 @@
 | — | **Packaging** | One repo, one version tag, **separate images**: `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway`, `airlock-init`. Only the Core holds DB and runtime credentials. Base image `scratch` or distroless static. | [Arch §10.3](03-architecture.md#103-packaging-one-repo-separate-images) |
 | — | **State store** | PostgreSQL in every deployment. | [Arch §2](03-architecture.md#2-components) |
 | — | **Config file format** | JSON with `//` and `/* */` comments. Env vars stay bootstrap-only. | [Arch §9](03-architecture.md#9-configuration) |
+| Q27 | **SSH key management** | Users manage their own **login** public keys in both UIs: SSH Options › SSH keys and web All settings… › SSH keys. Stored in PostgreSQL, not the config file; never copied into sessions. **New and Delete only, no Edit.** New = paste → validate (frontend check plus authoritative Core check) → title pre-filled from the key comment → added. Allowed: ed25519, ECDSA, RSA ≥ 2048, FIDO `sk-*`; DSA, certificates, options and private keys are rejected. Duplicates are rejected per user only. Max 10 per user (configurable). The list shows SHA256 fingerprint, added date and last used (time and IP). The web asks for a fresh login in a modal before adding; SSH doesn't. Deleting the last login method only warns. Admins can't view or revoke keys (they disable the user); adds and deletes are audited. No expiry (Q34), no `keys` CLI shortcut, no admin switch to turn off self-service. | [UX §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web), [Arch §3.1](03-architecture.md#31-user-managed-ssh-keys) |
 
 ## Open decisions
 
 | # | Topic | Options / notes | Status |
 |---|-------|-----------------|--------|
-| Q2 | **SSH auth with SSO (OIDC/SAML)** | (a) SSH keys registered in the web UI after SSO, (b) device-code flow, (c) short-lived SSH certificates issued after web SSO, (d) LDAP password for SSH only. | Pinned |
+| Q2 | **SSH auth with SSO (OIDC/SAML)** | (a) SSH keys registered in the web UI after SSO, (b) device-code flow, (c) short-lived SSH certificates issued after web SSO, (d) LDAP password for SSH only. **(a) is the v1 route**, via self-service keys (Q27). (b) and (c) stay candidates for later. | Pinned |
 | Q3 | **MFA** | Not in v1. Later it is delegated to the IdP for web, and SSH depends on Q2. | Pinned |
 | Q4 | **Network egress policy** | Open to the whole admin zone in v1. Later per role or per image restrictions. | Pinned |
 | Q5 | **Long-form/product name** | `Airlock` is the project name. Long form candidates: "Airlock Toolkit Service" (AirLTS). Note that "LTS" usually reads as "Long Term Support". | Open |
@@ -51,13 +52,13 @@
 | Q24 | **SSH prefix in the web terminal** | Should the web terminal also honour the detach prefix (`Ctrl-g q` detaches when the terminal has focus), or does `Ctrl-g` always go to the shell because the web has buttons? Currently: always to the shell. | Open |
 | Q25 | **Landing page after web login** | Always the home screen ([UX §3.2](02-ux-flows.md#32-home-screen)), or straight into the workspace (e.g. when sessions are running, or as a user setting)? | Open |
 | Q26 | **Closing a browser tab** | Closing the tab or window detaches (the session keeps running, per the disconnect policy) **without a warning**. OK, or ask with `beforeunload` while sessions are attached? | Open |
-| Q27 | **SSH key management in the web UI** | Let users add and remove SSH public keys in the web UI (avatar menu or All settings…)? Ties into Q2 option (a). | Open |
 | Q28 | **Max editor groups in v1** | 2 (as mocked up), or 3–4 (e.g. a 2×2 grid)? With a session limit of 3, more than 3 groups is pointless. | Open |
 | Q29 | **Idle toast "Keep alive"** | Means "open the session in a tab" (v1 idle = no terminal attached, Q1), or a separate *Extend by 8h* without attaching? The latter is a new, admin-configurable policy feature. | Open |
 | Q30 | **Quick font size control** | Keep a font size − / + in the avatar menu (handy when screen sharing), or only in All settings…? | Open |
 | Q31 | **Toast reminders and stack cap** | Proposed re-reminders: idle at 5 min left, quota at 98 %. Cap the toast stack (e.g. 3 plus "+N more")? | Open |
 | Q32 | **SFTP to home and shared volumes** | SFTP/SCP through the SSH gateway into the user's home (and later shared directories), without a running session. Not in v1. Candidate library: `github.com/pkg/sftp`. SFTP into a session's ephemeral filesystem was rejected. | Pinned |
 | Q33 | **Offloading home data to a data lake** | Nice to have, not a requirement: tiering or offloading home data to enterprise storage (e.g. Dell PowerScale or ObjectScale). Possible routes: an enterprise CSI StorageClass as the pool, or a backup target (Q11). | Later |
+| Q34 | **SSH key expiry and stricter key policy** | No expiry in v1 (Q27). Later options: an optional expiry date per key, an admin-set maximum key age, automatic cleanup of keys unused for N days, raising the RSA minimum from 2048 to 3072, or allowing only FIDO keys for some roles. | Later |
 
 ## Later iterations (backlog)
 

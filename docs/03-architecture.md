@@ -1,6 +1,6 @@
 # Airlock — Architecture (conceptual)
 
-> Status: **Draft v0.3**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10.
+> Status: **Draft v0.4**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1).
 
 ## 1. Component overview
 
@@ -55,9 +55,24 @@ AuthProvider
 - **v1:** a `static` provider. Users are defined in config or the admin UI, with a password hash and/or SSH public keys.
 - **Later:** `ldap`, `oidc` and `saml` (PingFederate). Several providers can be chained, for example a local break-glass admin plus LDAP.
 - **Authorization** is **managed inside Airlock** (admin UI), with roles mapped to permissions. Mapping IdP groups to roles can come later.
-- The "SSH + SSO" problem (no password to check when using OIDC/SAML) is pinned in the open questions. Candidate solutions are SSH keys registered through the web UI, a device-code flow and short-lived SSH certificates.
+- The "SSH + SSO" problem (no password to check when using OIDC/SAML) is pinned in the open questions (Q2). The v1 answer is option (a): **SSH keys registered by the user** (§3.1). A device-code flow and short-lived SSH certificates stay candidates for later.
 
 Example permissions: `session:use`, `image:custom`, `shared-dir:create`, `admin:users`, `admin:images`, `admin:quotas`, `admin:stats`.
+
+### 3.1 User-managed SSH keys
+
+UX: [02-ux-flows.md §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web). Decided in Q27.
+
+- **Storage:** keys are stored in **PostgreSQL** by the Core and belong to the Airlock user, **whichever auth provider** the user comes from (static now, LDAP/OIDC/SAML later). This is what makes SSH work for SSO users. Keys are **not** config file objects. Q7's "config wins" rule doesn't apply to them, because they are user data that changes often, not deployment settings.
+- **Bootstrap keys:** static users defined in the config file (for example a break-glass admin) may still have keys in the config file. Those are part of the user definition, are only used for login, and are **not shown** in the user's management window.
+- **Record per key:** `id`, `user_id`, `title` (≤ 64 chars), `type`, `bits` (RSA/ECDSA), `public_key` (canonical `authorized_keys` form without options or comment), `fingerprint_sha256`, `created_at`, `last_used_at`, `last_used_ip`. Unique on `(user_id, fingerprint_sha256)`. There is **no** global uniqueness: the same key may exist on two accounts.
+- **Validation (Core, authoritative):** parsed with `x/crypto/ssh` (`ParseAuthorizedKey`). Allowed: `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`, `ssh-rsa` ≥ 2048 bits, `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`. Rejected: `ssh-dss`, RSA < 2048, certificates, any `authorized_keys` options, and anything that looks like a private key. `x/crypto/ssh` still parses DSA keys, so the type allow-list must be enforced explicitly. The frontend check (vanilla JS in the web, Go in the SSH gateway TUI) is only for the user's convenience.
+- **Limit:** max keys per user, default **10**, an admin setting (Arch §9).
+- **No edit API:** create and delete only. The title is set at creation.
+- **Fresh login for web adds:** the web API for adding a key requires a **recent authentication** (a short-lived step-up marker on the web session, set by logging in again in a modal). SSH-originated adds skip it, because the SSH login is fresh. Deleting does not require it.
+- **SSH login:** the SSH gateway passes the offered public key to the Core, which looks it up for that user, among both stored keys and config-defined bootstrap keys. On success the Core updates `last_used_at` and `last_used_ip`, and the login audit event records the key fingerprint.
+- **Admin access:** no admin API to list or revoke a user's keys. Disabling the user blocks all logins, key-based included. Deleting a user deletes their keys.
+- **Not in v1:** key expiry or maximum key age (Q34), and automatic import of keys from LDAP (`sshPublicKey`) or the IdP.
 
 ## 4. Runtime drivers
 
@@ -239,7 +254,8 @@ Backups of home and shared volumes will be needed. They should go to an **extern
 
 v1 events, all structured and forwarded to the SIEM:
 
-- Login success and failure (user, source IP, channel, auth provider)
+- Login success and failure (user, source IP, channel, auth provider, and the key fingerprint for public key logins)
+- SSH key added and deleted (user, channel, source IP, key type, fingerprint, title)
 - Session create, attach, detach, takeover, stop, restart, recreate, end (with reason) and remove (user, image@tag, session id)
 - **Outbound connections** (user, session, destination IP:port, time). These come from the container network layer (for example conntrack or flow logs on the session network), so users can't bypass them.
 - Admin actions (user, role, quota and catalogue changes)

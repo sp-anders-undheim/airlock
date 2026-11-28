@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.5** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.6** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -30,7 +30,7 @@ flowchart LR
   intro -->|r| shell[Session shell]
   intro -->|n| pick[Image / tag panes] --> start[Starting…] --> shell
   intro -->|s| table[Your sessions table]
-  intro -->|o| opts[Options: theme, accents, detach key]
+  intro -->|o| opts[Options: theme, accents, detach key, SSH keys]
   intro -->|?| help[Help]
   shell -->|Ctrl-g q| intro
 ```
@@ -42,6 +42,27 @@ flowchart LR
 - `Esc` and `q` both mean "back". On the intro, `q` quits.
 - **Shortcuts for power users:** `ssh -t alice@airlock resume 2`, `… new ansible:2.15`, `… ls`
 - **No SFTP/SCP in v1.** SFTP to your home is pinned for later (Q32). Move files from inside the session.
+
+## SSH keys (both UIs, Q27 ✅)
+Your **login** keys for Airlock, in SSH *Options › SSH keys* and web *All settings… › SSH keys*. It's also how SSO users get SSH access (Q2a).
+
+```mermaid
+flowchart LR
+  new([New key]) --> paste[Paste .pub line]
+  paste --> check{Valid?<br/>UI check + Core check}
+  check -->|no| err[Inline error] --> paste
+  check -->|yes| title[Title, pre-filled from comment]
+  title -->|web only| reauth[Log in again modal]
+  title -->|SSH| added([Key added ✔])
+  reauth --> added
+```
+- The list shows title, type, SHA256 fingerprint, added date and last used (time + IP). Actions: **New** and **Delete**. No Edit: delete and add it again.
+- Allowed: ed25519, ECDSA, RSA ≥ 2048, FIDO `sk-*`. **DSA is rejected.** So are certificates, `from=`/`command=` options and private keys (we'll shout at you if you paste one).
+- Max **10 per user**. The same key twice on *your* account is rejected; on someone else's account it's allowed.
+- Keys live in **PostgreSQL** and never go into your sessions. Onward-SSH keys stay in `~/.ssh`.
+- Deleting your last way in only **warns**. After that it's the web login or an admin, and that admin will judge you.
+- Admins can't see or revoke your keys. They disable the user instead. Adds and deletes go to the SIEM.
+- Not in v1: expiry (Q34), an `ssh … keys add` shortcut, an admin switch to turn off self-service keys.
 
 ## Web
 The web design is approved too: user-main round 03 ([APPROVED.md](../mockups/web/user-main/APPROVED.md)). 🏆 Two screens, one terminal-obsessed audience.
@@ -56,7 +77,7 @@ flowchart LR
   ws -->|Ctrl+Shift+Space| pal[Command palette]
 ```
 - **Header everywhere:** logo · search bar (= command palette, `Ctrl+Shift+Space`) · home storage meter · avatar. That's it.
-- **Avatar menu:** account + navigation. Theme, font and keys live in **All settings…**, which isn't designed yet (own round).
+- **Avatar menu:** account + navigation. Theme, font, keys and **SSH keys** live in **All settings…**, which isn't designed yet (own round).
 - **Home screen** = the SSH intro screen wearing a browser: Resume #n, New session…, Your sessions (n/3), home bar, SSH hint.
 - **Workspace:** sidebar with sessions, **session action buttons** (Detach · Restart · Stop │ Split right · Split down, only for a running attached tab), then Home / Images / Help.
 - **One tab = one session attachment.** The tab *is* the header; hover it for details, right-click for actions. No terminal header, no footer.
@@ -78,5 +99,6 @@ flowchart LR
 - Is the SSH theme the same setting as the web theme (Q22)?
 - How long ended sessions hang around (Q8).
 - The approved mockups still say "stopped" and "Start", and show 5 GiB homes. The docs win: read it as `ended`, *Recreate* and 10 GiB. The ended-session notice hasn't been mocked up.
-- Nine fresh web questions, Q23–Q31: palette shortcut, `Ctrl-g` in the browser, landing page, closing a tab silently, SSH keys in the web, max groups, what *Keep alive* means, font size in the avatar menu, toast reminders. See [04-open-questions.md](04-open-questions.md).
+- Eight web questions still open, Q23–Q31 (Q27, SSH keys, is done): palette shortcut, `Ctrl-g` in the browser, landing page, closing a tab silently, max groups, what *Keep alive* means, font size in the avatar menu, toast reminders. See [04-open-questions.md](04-open-questions.md).
+- The SSH keys window needs a look in the next mockup rounds: the SSH Options pane and the web All settings… round. The 64-character title limit is my guess, so shout if you want something else.
 - The mockup's Restart tooltip says *SSH: `Ctrl-g r`*, which doesn't exist. Drop the hint, or add the key on purpose.
