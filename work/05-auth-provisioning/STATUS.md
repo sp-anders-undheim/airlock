@@ -1,7 +1,7 @@
 # STATUS — 05-auth-provisioning
 
-**State:** testing
-**Last updated:** 2026-11-28 23:10 by Implementer
+**State:** done
+**Last updated:** 2026-11-29 00:40 by Implementer
 
 ## Checklist
 - [x] Plan written and approved (D1–D4)
@@ -15,12 +15,16 @@
 - [x] Hygiene fixes
 - [x] Admin Provisioning panel + user tags + login/request states
 - [x] Unit tests passing
-- [ ] E2E checks (LDAP + OIDC mode) and Tester run, see TEST-REPORT.md
-- [ ] Docs (Arch, UX, open questions, roadmap B, README), HANDOVER.md and SUMMARY.md
+- [x] E2E checks (LDAP + OIDC mode) and Tester run, see TEST-REPORT.md
+- [x] Docs (Arch, UX, open questions, roadmap B, README), HANDOVER.md and SUMMARY.md
 
 ## Blockers
 - none
 
 ## Log
+- 2026-11-29 00:40 Tester T2: PASS (F1–F3 and reserved names verified; LDAP 28/28, OIDC 34/34). State done; stage B done.
+- 2026-11-29 00:00 Fixed T1 findings (574a8de) and reserved usernames (296cbcb); handover + summary.
+- 2026-11-28 23:55 Tester T1: FAIL (F1 major: Unicode case folding merges identities; F2, F3 minor); all suites green.
+- 2026-11-28 23:30 First Tester session hung on a tool-approval prompt; replaced by a fresh session.
 - 2026-11-28 23:10 Core, gateway, UI, configs and seeds committed (090c0e5, b7dadc1); `make test` green; SCIM smoke test through the gateway OK. E2E authoring + runs delegated to the Tester. (Hygiene items in the E2E scripts are part of the Tester's task.)
 - 2026-11-28 22:40 Plan approved by the human (extend stage B, strip_domains, no mockups, sync 15m / guard max(5,10%)).

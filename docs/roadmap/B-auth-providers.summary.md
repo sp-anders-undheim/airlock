@@ -1,6 +1,6 @@
 # Stage B — Auth providers (the short version)
 
-> Status: **Draft v0.6** · Human edition · 🚧 **In progress again (v2): provisioning** · Full version: [B-auth-providers.md](B-auth-providers.md)
+> Status: **Draft v0.6** · Human edition · ✅ **Done (v2), now with provisioning** · Full version: [B-auth-providers.md](B-auth-providers.md)
 
 ## What you get
 - **LDAP (AD first)** for web *and* SSH. Your AD password works in `ssh`, finally.

@@ -15,7 +15,7 @@ Roadmap stage B was extended with provisioning (B7–B9; human decision D1). The
 - An admin **Provisioning** panel.
 - E2E checks: default 12, LDAP 27, OIDC 34.
 
-Tester run T1 failed on one major security finding: Unicode case folding merged two identities into one account (F1). That and two minor findings were fixed in `574a8de`, and reserved system usernames were added in `296cbcb`. T2 (re-verification) is described in [TEST-REPORT.md](TEST-REPORT.md).
+Tester run T1 failed on one major security finding: Unicode case folding merged two identities into one account (F1). That and two minor findings were fixed in `574a8de`, and reserved system usernames were added in `296cbcb`. T2 **passed** (LDAP 28/28, OIDC 34/34, F1–F3 and reserved names verified). **Work item done; stage B done.**
 
 ## Current state
 
@@ -118,7 +118,7 @@ All human decisions are in PLAN.md (H1–H18, D1–D4) and are recorded as Q45�
 
 ## Next steps
 
-1. Read the T2 result in TEST-REPORT.md. If it passes: set STATUS to `done`, set stage B to `done` in `docs/roadmap/B-auth-providers.md` (+ summary) and `docs/roadmap/README.md` (+ summary), and commit.
+1. Done: T2 passed; STATUS and stage B set to `done`.
 2. A browser check of the Provisioning panel, the tags and the request page `closed` state (D3), when a browser tool can run without approval prompts.
 3. Backlog candidates: web login throttling, ending sessions on admin disable, role re-sync on sign-in, a reserved-name policy for groups, and a diagnostic for unknown SCIM member ids.
 

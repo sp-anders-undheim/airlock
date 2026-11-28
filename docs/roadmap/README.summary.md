@@ -13,7 +13,7 @@
 | | Stage | Status |
 |-|-------|--------|
 | A | v1 PoC | ✅ done (v1) |
-| B | Auth providers: LDAP **or** OIDC, provisioning (SCIM, auto-provisioning, directory sync) | 🚧 **in progress (v2)**: LDAP, OIDC, access requests done; provisioning in `work/05`; SAML dropped |
+| B | Auth providers: LDAP **or** OIDC, provisioning (SCIM, auto-provisioning, directory sync) | ✅ **done (v2)**: LDAP, OIDC, access requests, provisioning (SCIM, auto-provisioning, directory sync); SAML dropped |
 | C | Image catalogue: registries, tags, auto-detect, UI (**D merged in**) | planned |
 | D | ~~Catalogue frontend~~ → merged into C | merged |
 | E | Kubernetes runtime + storage (the production blocker) | planned |

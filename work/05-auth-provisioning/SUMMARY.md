@@ -36,7 +36,7 @@ flowchart TD
   - Audit entries are bounded to 256 characters.
   - SCIM rejects garbage `active` values.
   - `root`, `nobody` and friends can no longer be Airlock usernames.
-- Re-check run T2: see TEST-REPORT.md.
+- Re-check run T2: ✅ **pass** (LDAP 28/28, OIDC 34/34, every fix verified).
 - The first Tester got stuck on an approval prompt for the browser that you never saw, and a second one finished the job. So there are **no UI screenshots yet**.
 
 ## Things you need to decide / look at
@@ -47,4 +47,4 @@ flowchart TD
   - Re-syncing roles from LDAP/OIDC groups on every sign-in. Today rules apply once; SCIM accounts follow their groups all the time.
 
 ## What's next
-- If T2 is green, stage B goes back to ✅. Then F (users UI at scale) gets a lot more interesting, now that accounts can arrive by the hundred.
+- Stage B is ✅ again. Next up: F (users UI at scale) gets a lot more interesting, now that accounts can arrive by the hundred.

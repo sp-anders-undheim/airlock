@@ -1,6 +1,6 @@
 # Stage B — Auth providers
 
-> Status: **Draft v0.6** · Stage status: **in-progress (v2)** · Index: [README.md](README.md)
+> Status: **Draft v0.6** · Stage status: **done (v2)** · Index: [README.md](README.md)
 >
 > v0.6 (2026-11-28): stage **extended** with provisioning (human decision D1 in [`work/05-auth-provisioning`](../../work/05-auth-provisioning/PLAN.md)): B7 auto-provisioning, access-request switch and SCIM, B8 directory sync, B9 username mapping and RP-initiated logout. SAML decided: dropped (Q48). Q45–Q47 decided.
 >
@@ -165,4 +165,4 @@ Decided by the human on 2026-11-28 and moved to the *Decided* table in [04-open-
 2. **`work/03-auth-ldap-requests`** (done 2026-11-28): provider set + LDAP provider + access requests (Core, both gateways) + `auth-sim` profile with the Samba AD DC + LDAP-mode E2E.
 3. **`work/04-auth-oidc`** (done 2026-11-28): OIDC provider + step-up for key adds + Keycloak in `auth-sim` + OIDC E2E.
 4. SAML research note: [work/04-auth-oidc/SAML-RESEARCH.md](../../work/04-auth-oidc/SAML-RESEARCH.md) (part of item 3). Recommendation accepted by the human: don't implement; use an OIDC broker for SAML-only IdPs (Q48).
-5. **`work/05-auth-provisioning`** (in progress): B7–B9 (auto-provisioning, access-request switch, SCIM, directory sync, username mapping, RP-initiated logout) + E2E in LDAP and OIDC mode.
+5. **`work/05-auth-provisioning`** (done 2026-11-29): B7–B9 (auto-provisioning, access-request switch, SCIM, directory sync, username mapping, RP-initiated logout) + E2E in LDAP and OIDC mode.

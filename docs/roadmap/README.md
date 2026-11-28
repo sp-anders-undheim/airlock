@@ -1,6 +1,6 @@
 # Airlock — Roadmap
 
-> Status: **Draft v0.4**. Lists the planned stages after the v1 PoC. Each stage is described briefly in its own file; the detailed design is written when the stage starts (in a work item `PLAN.md` and, where needed, the design docs). v0.2: stage B started as **v2**. v0.3: stage B **done** (work items 03 and 04). v0.4: stage B extended with provisioning (B7–B9, work item 05), back to in-progress.
+> Status: **Draft v0.4**. Lists the planned stages after the v1 PoC. Each stage is described briefly in its own file; the detailed design is written when the stage starts (in a work item `PLAN.md` and, where needed, the design docs). v0.2: stage B started as **v2**. v0.3: stage B **done** (work items 03 and 04). v0.4: stage B extended with provisioning (B7–B9, work item 05), back to in-progress, then done again (work item 05 finished).
 
 ## 1. Stages, versions and work items
 
@@ -23,7 +23,7 @@ Rules:
 | Stage | Title | Status | Version | Depends on | Work items | File |
 |-------|-------|--------|---------|------------|------------|------|
 | A | v1 proof of concept | done | v1 | — | `work/01-airlock-v1-poc` | — |
-| B | Auth providers (LDAP, OIDC, provisioning/SCIM; SAML dropped) | **in-progress** | **v2** | — | `work/02-auth-mockups` ✅, `work/03-auth-ldap-requests` ✅, `work/04-auth-oidc` ✅, `work/05-auth-provisioning` | [B-auth-providers.md](B-auth-providers.md) |
+| B | Auth providers (LDAP, OIDC, provisioning/SCIM; SAML dropped) | **done** | **v2** | — | `work/02-auth-mockups` ✅, `work/03-auth-ldap-requests` ✅, `work/04-auth-oidc` ✅, `work/05-auth-provisioning` ✅ | [B-auth-providers.md](B-auth-providers.md) |
 | C | Image catalogue: registries, tags, auto-detection, UI | planned | — | — (D's scope merged in) | — | [C-image-catalogue.md](C-image-catalogue.md) |
 | D | *Image catalogue frontend* | **merged into C** | — | — | — | see [C](C-image-catalogue.md) |
 | E | Kubernetes runtime and storage drivers | planned | — | — | — | [E-kubernetes.md](E-kubernetes.md) |
@@ -38,7 +38,7 @@ D was merged into C on the human's request (2026-11-28): the frontend changes de
 
 ```mermaid
 flowchart LR
-  A[A · v1 PoC ✅] --> B[B · Auth providers<br/>v2, + provisioning]
+  A[A · v1 PoC ✅] --> B[B · Auth providers<br/>v2 ✅]
   A --> C[C · Image catalogue<br/>incl. former D]
   A --> E[E · Kubernetes]
   B --> F[F · Users & roles UI]
