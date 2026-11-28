@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/ssh"
 
@@ -25,7 +26,8 @@ const webSessionTTL = 12 * time.Hour
 const freshWindow = 5 * time.Minute
 
 func (a *App) loginEvent(ctx context.Context, typ, user, channel, ip string, data map[string]any) {
-	a.Audit.Emit(ctx, audit.Event{Type: typ, User: user, Channel: channel, IP: ip, Data: data})
+	// The user field may hold a raw login as typed (up to the request size limit): keep the audit log bounded.
+	a.Audit.Emit(ctx, audit.Event{Type: typ, User: truncate(user, maxAuditLogin), Channel: channel, IP: ip, Data: data})
 }
 
 // sshBanner builds an SSH login message (UX §2.1). url is appended when the public web URL is configured.
@@ -110,6 +112,9 @@ const maxAuditLogin = 256
 func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
 	}
 	return s[:n] + "…"
 }

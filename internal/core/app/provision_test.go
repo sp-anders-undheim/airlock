@@ -153,3 +153,21 @@ func TestExtractUser(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+func TestCheckUserRes(t *testing.T) {
+	ok := []map[string]any{{"userName": "a", "active": false}, {"userName": "a", "active": "False"}}
+	for _, r := range ok {
+		if err := checkUserRes(r, true); err != nil {
+			t.Errorf("%v: %v", r, err)
+		}
+	}
+	bad := []map[string]any{{"userName": "a", "active": "notabool"}, {"userName": "a", "active": float64(0)}, {"userName": "a"}, {"active": true}}
+	for _, r := range bad {
+		if err := checkUserRes(r, true); err == nil {
+			t.Errorf("%v: want an error", r)
+		}
+	}
+	if err := checkUserRes(map[string]any{"userName": "a"}, false); err != nil {
+		t.Errorf("PUT/POST without active means active: %v", err)
+	}
+}

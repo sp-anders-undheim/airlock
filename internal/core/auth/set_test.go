@@ -94,6 +94,9 @@ func TestSetRouting(t *testing.T) {
 		{"admin\n", "local-pw", nil, "", "admin", false}, // trailing whitespace is trimmed
 		{"ad\x01min", "local-pw", ErrInvalid, "unknown_user", "", false},
 		{"\xff\xfe", "x", ErrInvalid, "unknown_user", "", false},
+		// Unicode case mapping must not merge names: "İ" (U+0130) and the Kelvin sign are not "i" and "k".
+		{"ADM\u0130N", "local-pw", ErrInvalid, "unknown_user", "", true},
+		{"\u212Aaro", "x", ErrInvalid, "unknown_user", "", true},
 	}
 	for _, c := range cases {
 		ext.calls = nil

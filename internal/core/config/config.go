@@ -277,3 +277,15 @@ func Watch(ctx context.Context, path string, interval time.Duration, last [32]by
 		apply(f)
 	}
 }
+
+// ASCIILower lower-cases only the ASCII letters A–Z. Usernames are ASCII, and Unicode case mapping would merge
+// distinct names into one account (strings.ToLower maps "İ" to "i" and the Kelvin sign to "k").
+func ASCIILower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}

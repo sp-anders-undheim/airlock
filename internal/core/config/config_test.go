@@ -151,6 +151,8 @@ func TestUsernameMappingAndSCIM(t *testing.T) {
 		"carol@other.example":       "carol@other.example", // unlisted domain: kept (and invalid as a username)
 		" bob ":                     "bob",
 		"@corp.example":             "@corp.example",
+		"E2E.K\u0130X@corp.example": "e2e.k\u0130x", // only ASCII is folded: İ stays (and the name is invalid)
+		"\u212Aim":                  "\u212Aim",
 	} {
 		if got := m.Map(in); got != want {
 			t.Errorf("Map(%q) = %q, want %q", in, got, want)

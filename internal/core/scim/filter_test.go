@@ -167,3 +167,17 @@ func FuzzParseFilter(f *testing.F) {
 		}
 	})
 }
+
+func TestFilterNoUnicodeFolding(t *testing.T) {
+	f, err := ParseFilter(`userName eq "\u212Aim"`) // Kelvin sign, not K
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Match(map[string]any{"userName": "kim"}) {
+		t.Fatal("the Kelvin sign must not match k")
+	}
+	g, _ := ParseFilter(`userName eq "KIM"`)
+	if !g.Match(map[string]any{"userName": "kim"}) {
+		t.Fatal("ASCII case-insensitive match expected")
+	}
+}

@@ -596,7 +596,7 @@ func compare(actual any, op string, expected any, caseExact bool) bool {
 
 func compareStrings(a, op, e string, caseExact bool) bool {
 	if !caseExact {
-		a, e = strings.ToLower(a), strings.ToLower(e)
+		a, e = asciiLower(a), asciiLower(e)
 	}
 	switch op {
 	case "eq":
@@ -659,4 +659,16 @@ func eqTerms(f Filter) (map[string]any, bool) {
 		return l, true
 	}
 	return nil, false
+}
+
+// asciiLower folds only A–Z. Unicode case mapping would make distinct names equal ("K" Kelvin sign → "k",
+// "İ" → "i"), so a filter could match another person's account.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }

@@ -141,7 +141,7 @@ func (m *UsernameMapping) validate() error {
 
 // Map applies the mapping to a provider username: trimmed, lower-cased, a listed domain stripped.
 func (m UsernameMapping) Map(name string) string {
-	name = strings.ToLower(strings.TrimSpace(name))
+	name = ASCIILower(strings.TrimSpace(name))
 	if at := strings.LastIndexByte(name, '@'); at > 0 {
 		for _, d := range m.StripDomains {
 			if name[at+1:] == d {

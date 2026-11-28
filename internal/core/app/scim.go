@@ -176,7 +176,7 @@ func (a *App) SCIMListUsers(ctx context.Context, q url.Values) (map[string]any, 
 			// The IdP looks people up by the name it knows (e.g. a UPN); the username mapping may have shortened it.
 			mapped := a.usernameMapping().Map(v)
 			match = func(u scimUser, _ map[string]any) bool {
-				return strings.EqualFold(u.SCIMUsername, v) || u.Username == mapped
+				return config.ASCIILower(u.SCIMUsername) == config.ASCIILower(v) || u.Username == mapped
 			}
 		}
 	}
@@ -309,6 +309,9 @@ func (a *App) SCIMCreateUser(ctx context.Context, body []byte) (map[string]any, 
 	if err != nil {
 		return nil, err
 	}
+	if err := checkUserRes(res, false); err != nil {
+		return nil, err
+	}
 	f := extractUser(res)
 	if f.UserName == "" {
 		return nil, scim.Errorf(http.StatusBadRequest, "invalidValue", "userName is required")
@@ -428,6 +431,9 @@ func (a *App) SCIMReplaceUser(ctx context.Context, id string, body []byte) (map[
 	if err != nil {
 		return nil, err
 	}
+	if err := checkUserRes(res, false); err != nil {
+		return nil, err
+	}
 	if err := a.scimApply(ctx, u, extractUser(res), false); err != nil {
 		return nil, err
 	}
@@ -448,10 +454,36 @@ func (a *App) SCIMPatchUser(ctx context.Context, id string, body []byte) (map[st
 	if err := scim.ApplyPatch(res, ops); err != nil {
 		return nil, err
 	}
+	if err := checkUserRes(res, true); err != nil {
+		return nil, err
+	}
 	if err := a.scimApply(ctx, u, extractUser(res), false); err != nil {
 		return nil, err
 	}
 	return a.scimRender(ctx, u.ID)
+}
+
+// checkUserRes rejects user resources Airlock can't apply: active must be a boolean (or "true"/"false", as Entra
+// sends it), and after a PATCH userName and active must still be there (they are required in Airlock's view).
+func checkUserRes(res map[string]any, patched bool) error {
+	act := field(res, "active")
+	switch v := act.(type) {
+	case nil:
+		if patched {
+			return scim.Errorf(http.StatusBadRequest, "invalidValue", "active can't be removed")
+		}
+	case bool:
+	case string:
+		if l := strings.ToLower(strings.TrimSpace(v)); l != "true" && l != "false" {
+			return scim.Errorf(http.StatusBadRequest, "invalidValue", "active must be true or false")
+		}
+	default:
+		return scim.Errorf(http.StatusBadRequest, "invalidValue", "active must be true or false")
+	}
+	if patched && str(field(res, "userName")) == "" {
+		return scim.Errorf(http.StatusBadRequest, "invalidValue", "userName can't be removed")
+	}
+	return nil
 }
 
 // SCIMDeleteUser answers DELETE /Users/{id}: a soft delete. The account is disabled (sessions end), marked

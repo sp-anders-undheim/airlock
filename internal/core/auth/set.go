@@ -27,7 +27,9 @@ type Result struct {
 var dummyHash = HashPassword("airlock-dummy-password")
 
 // NormalizeLogin trims and lower-cases a login name (usernames are lower-case; directories are case-insensitive).
-func NormalizeLogin(login string) string { return strings.ToLower(strings.TrimSpace(login)) }
+// Only ASCII letters are folded: Unicode case mapping would let "e2e.kİx" (dotted İ) or a Kelvin sign reach the
+// account "e2e.kix"; such names stay as they are and are not valid usernames.
+func NormalizeLogin(login string) string { return config.ASCIILower(strings.TrimSpace(login)) }
 
 // plausibleLogin reports whether a login can be looked up at all: valid UTF-8 without control characters (a NUL
 // byte can't even be bound as a PostgreSQL text value).
