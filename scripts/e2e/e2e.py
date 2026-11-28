@@ -4,10 +4,12 @@
 Run via scripts/e2e.sh (or `make e2e`). It creates a throwaway user `e2e` through the admin API, exercises SSH and the
 web gateway, checks the network isolation and finally restarts the gateways and DinD. Exit code 0 = all passed.
 """
+import atexit
 import base64
 import http.cookiejar
 import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -156,6 +158,7 @@ def shell(sess, cmd, marker, timeout=20):
 
 def main():
     tmp = tempfile.mkdtemp(prefix="airlock-e2e-")
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)  # keys and password files of this run
     pwfile = os.path.join(tmp, "pw")
     with open(pwfile, "w") as f:
         f.write(PASSWORD + "\n")
@@ -375,6 +378,10 @@ def main():
     if "oidc" in external:
         import oidc_checks
         oidc_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, ssh_run=ssh_run, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp))
+    if external:
+        import provisioning_checks
+        provisioning_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, ssh_run=ssh_run, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp,
+                                                      external=external))
 
     # cleanup
     try:

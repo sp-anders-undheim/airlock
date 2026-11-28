@@ -243,6 +243,29 @@ def run(t):
             assert "Sign in first." in page, page[:300]
     t.check("OIDC: the step-up return path can't be turned into an open redirect", no_open_redirect)
 
+    # ------------------------------------------------------------------ RP-initiated logout (work item 05, P5)
+    def rp_logout():
+        b = Browser(web)
+        b.sso("olivia.oidc", kcpw)
+        assert b.cookie("airlock_session"), "SSO sign-in failed"
+        req = urllib.request.Request(web + "/logout", data=b"", method="POST", headers={"X-Airlock-CSRF": "1"})
+        resp = b.op.open(req, timeout=30)
+        page = resp.read().decode()
+        attrs = {k: html.unescape(v) for k, v in re.findall(r'data-(mode|ok|next|msg)="([^"]*)"', page)}
+        assert resp.status == 200 and resp.geturl() == web + "/logout" and attrs.get("mode") == "logout", (resp.status, resp.geturl(), page[:300])
+        nxt = attrs.get("next", "")
+        assert nxt.startswith("http://localhost:8180/realms/airlock/protocol/openid-connect/logout?"), nxt
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(nxt).query)
+        assert q.get("id_token_hint") and q.get("client_id") == ["airlock"], q
+        assert q.get("post_logout_redirect_uri") == [web + "/login"], q
+        assert not b.cookie("airlock_session"), "the Airlock session cookie must be cleared"
+        # Follow it like oidc-done.js: Keycloak ends its session and sends the browser back to /login.
+        url, _ = b.open(nxt)
+        assert urllib.parse.urlparse(url).path == "/login" and url.startswith(web), url
+        _, page = b.open(web + "/login/oidc/start")
+        assert "kc-form-login" in page, "the IdP session must be gone (Keycloak should ask for the password again)"
+    t.check("OIDC: Sign out ends the IdP session too (RP-initiated logout back to /login)", rp_logout)
+
     # ------------------------------------------------------------------ IdP down
     def idp_down():
         # Stopping Keycloak (start-dev, embedded H2) right after the logins above sometimes loses its users on the
@@ -265,6 +288,10 @@ def run(t):
             end = time.time() + 240
             while time.time() < end and "healthy" not in t.sh("docker compose --profile auth-sim ps --format '{{.Health}}' keycloak").stdout:
                 time.sleep(3)
+            # Keycloak's H2 store has lost its users after a restart before (TEST-REPORT 04 F2): re-run the idempotent seed.
+            r = t.sh("docker compose --profile auth-sim run --rm keycloak-seed", timeout=180)
+            if r.returncode != 0:
+                t.log(f"keycloak-seed after the restart failed: {r.stderr[-300:]}")
         b = Browser(web)
         b.sso("olivia.oidc", kcpw)
         assert b.cookie("airlock_session"), "OIDC sign-in after the IdP restart"

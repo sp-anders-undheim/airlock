@@ -99,22 +99,24 @@ def run(t):
         except urllib.error.HTTPError as e:
             return e.code
 
+    # A random directory user with an account (not the seeded dave.olsen, so the human's demo account is untouched).
+    dave = ad_user("e2e.dir", "Dana", "Directory")
+
     # ------------------------------------------------------------------ directory user with an account
     def directory_login():
         adm = admin()
-        adm.api("DELETE", "/admin/users/dave.olsen", ok=(204, 404))
-        adm.api("POST", "/admin/users", {"username": "dave.olsen", "roles": ["user"], "provider": "ldap"})
-        b = Browser(web, "dave.olsen", adpw)
+        adm.api("POST", "/admin/users", {"username": dave, "roles": ["user"], "provider": "ldap"})
+        b = Browser(web, dave, adpw)
         assert b.cookie("airlock_session") and not b.error, f"web login failed: {b.url}"
         _, me = b.call("GET", "/api/me")
         u = me["user"]
-        assert u["provider"] == "ldap" and u["provider_name"] == "Active Directory" and u["display_name"] == "Dave Olsen", u
-        assert u["email"] == "dave.olsen@corp.airlock.test", "directory e-mail not synced: " + json.dumps(u)
-        b2 = Browser(web, "dave.olsen@corp.airlock.test", adpw)
-        assert b2.call("GET", "/api/me")[1]["user"]["username"] == "dave.olsen", "UPN login must map to the account"
-        code, out, err = t.ssh_run("dave.olsen", "ls", pwfile)
+        assert u["provider"] == "ldap" and u["provider_name"] == "Active Directory" and u["display_name"] == "Dana Directory", u
+        assert u["email"] == f"{dave}@corp.airlock.test", "directory e-mail not synced: " + json.dumps(u)
+        b2 = Browser(web, f"{dave}@corp.airlock.test", adpw)
+        assert b2.call("GET", "/api/me")[1]["user"]["username"] == dave, "UPN login must map to the account"
+        code, out, err = t.ssh_run(dave, "ls", pwfile)
         assert code == 0 and "IMAGE" in out, (code, out, err)
-        code, out, err = t.ssh_run("DAVE.OLSEN", "ls", pwfile)
+        code, out, err = t.ssh_run(dave.upper(), "ls", pwfile)
         assert code == 0, f"case-insensitive SSH login failed: {err}"
         state["dave"] = b
     t.check("LDAP: directory user logs in on the web and over SSH with the AD password (UPN and case-insensitive too)", directory_login)
@@ -128,14 +130,14 @@ def run(t):
     # ------------------------------------------------------------------ rejections
     def rejections():
         adm = admin()
-        for user, pw in [("dave.olsen", "wrong-password"), ("mallory", adpw), ("nobody-" + secrets.token_hex(3), adpw)]:
+        for user, pw in [(dave, "wrong-password"), ("mallory", adpw), ("nobody-" + secrets.token_hex(3), adpw)]:
             b = Browser(web, user, pw)
             assert b.error == ERR_WRONG and not b.cookie("airlock_session") and not b.cookie("airlock_request"), (user, b.url)
-        for user in ["dave.olsen", "mallory"]:
-            code, err = ssh_banner(user, badfile if user == "dave.olsen" else pwfile)
+        for user in [dave, "mallory"]:
+            code, err = ssh_banner(user, badfile if user == dave else pwfile)
             assert code == 255 and "Airlock:" not in err, f"{user}: no extra SSH text expected: {err}"
         time.sleep(1)
-        assert "wrong_password" in reasons(adm, "dave.olsen"), reasons(adm, "dave.olsen")
+        assert "wrong_password" in reasons(adm, dave), reasons(adm, dave)
         assert "directory_account_disabled" in reasons(adm, "mallory"), reasons(adm, "mallory")
         unknown = [e for e in adm.api("GET", "/admin/audit?limit=200&type=login.failure") if e["user"].startswith("nobody-")]
         assert unknown and unknown[0]["data"]["reason"] == "unknown_user" and unknown[0]["data"]["provider"] == "ldap", unknown[:1]
@@ -228,9 +230,9 @@ def run(t):
         try:
             b = admin()
             assert b.api("GET", "/me")["user"]["username"] == "admin"
-            b = Browser(web, "dave.olsen", adpw)
+            b = Browser(web, dave, adpw)
             assert b.error == "Can't reach Active Directory. Try again later." and b.level == "warn", b.url
-            code, err = ssh_banner("dave.olsen", pwfile)
+            code, err = ssh_banner(dave, pwfile)
             assert "Airlock: can't reach Active Directory. Try again later." in err, err
             check = admin().api("GET", "/admin/providers/check")
             assert check and not check["ok"], check
@@ -239,13 +241,13 @@ def run(t):
             end = time.time() + 180
             while time.time() < end and "healthy" not in t.sh("docker compose --profile auth-sim ps --format '{{.Health}}' samba").stdout:
                 time.sleep(2)
-        assert Browser(web, "dave.olsen", adpw).cookie("airlock_session"), "directory login after the restart"
+        assert Browser(web, dave, adpw).cookie("airlock_session"), "directory login after the restart"
     t.check("LDAP: the local admin still logs in when Samba is stopped; directory users see 'can't reach'", directory_down)
 
     # cleanup
     try:
         adm = admin()
-        for u in ["dave.olsen", state.get("approved_user")]:
+        for u in [dave, state.get("approved_user")]:
             if u:
                 adm.api("DELETE", f"/admin/users/{u}", ok=(204, 404))
     except Exception as e:  # noqa: BLE001
