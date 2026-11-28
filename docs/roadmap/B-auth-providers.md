@@ -1,10 +1,12 @@
 # Stage B — Auth providers
 
-> Status: **Draft v0.1** · Stage status: **planned, next (v2)** · Index: [README.md](README.md)
+> Status: **Draft v0.2** · Stage status: **in progress (v2)** · Index: [README.md](README.md)
+>
+> v0.2 (2026-11-28): stage started as **v2**. The human decided Q35–Q39 (see [Decisions](#decisions)); B1 changed from "chain of several providers" to **static + at most one external provider**. Work items: [`work/02-auth-mockups`](../../work/02-auth-mockups/) (web mockup round), then LDAP and OIDC implementation items.
 
 ## Goal
 
-Let users log in with their corporate identity: **LDAP (Active Directory first, generic LDAP supported) for web and SSH**, and **OIDC for web** (PingFederate, Microsoft Entra ID, Keycloak). Unknown users can **request access**, and admins approve or reject requests. SAML is researched, not implemented.
+Let users log in with their corporate identity: **LDAP (Active Directory first, generic LDAP supported) for web and SSH**, and **OIDC for web** (PingFederate, Microsoft Entra ID, Keycloak). A deployment uses one of them at a time, next to the static break-glass users. Unknown users can **request access**, and admins approve or reject requests. SAML is researched, not implemented.
 
 ## Why
 
@@ -21,18 +23,21 @@ Let users log in with their corporate identity: **LDAP (Active Directory first, 
 
 ## In scope
 
-### B1 Provider chain
+### B1 Provider set: static + one external provider
 
-- Several providers configured at once, in order. Example: `static` (break-glass admin) then `ldap`, with `oidc` for the web.
-- Every user record keeps its `provider`. A login is only checked against the user's own provider once the user exists; before that, the chain decides who owns the username (see Q39).
-- The provider list is **config-file only** (bootstrap-like, like `runtime` and `storage`), because it contains secrets (bind password file, client secret file). The admin UI shows it read-only.
+- **Decided (human, 2026-11-28):** a deployment has the `static` provider (break-glass admin, local users) plus **at most one external provider**, either `ldap` **or** `oidc`. Configuring both is a config validation error. There is no chain of external providers and no account linking between providers.
+- Every user record keeps its `provider`. Usernames are **globally unique** (Q39): once an account exists, logins are only checked against that account's provider. Another provider can never log in as that account or claim its name; such attempts are rejected and audited (`auth.provider_mismatch`). Static accounts are therefore never shadowed by a directory or IdP account of the same name.
+- Unknown usernames (no account yet) are checked against the external provider only. A successful external authentication without an account leads to the access request flow (B4).
+- The provider configuration is **config-file only** (bootstrap-like, like `runtime` and `storage`), because it contains secrets (bind password file, client secret file). The admin UI shows it read-only.
+- Switching the external provider (e.g. LDAP → OIDC) is an operator action; existing accounts of the old provider keep their `provider` value and can no longer log in until an admin migrates or deletes them. Migration tooling is out of scope for B.
 
 ### B2 LDAP provider (web + SSH)
 
 - Password authentication by **search, then bind**: a service account binds and searches for the user (configurable base DN and filter, AD default `(&(objectClass=user)(sAMAccountName={user}))`), then the Core binds as the found DN with the given password.
 - Transport: **LDAPS** or **StartTLS** only; plain LDAP is rejected unless an explicit `insecure` flag is set (dev only). A custom CA bundle file can be configured.
 - AD specifics: `sAMAccountName` and/or `userPrincipalName` as the login name, disabled accounts (`userAccountControl` bit 2) rejected, nested groups through `LDAP_MATCHING_RULE_IN_CHAIN` (`1.2.840.113556.1.4.1941`) when groups are read.
-- Attributes mapped into the Airlock user: username, display name, email, and optionally `uidNumber`/`gidNumber` (Q38).
+- Attributes mapped into the Airlock user: username, display name and email. UIDs are **always allocated from Airlock's `user_uid_seq`** (Q38); directory `uidNumber`/`gidNumber` are not used in B.
+- Client: vendored `github.com/go-ldap/ldap/v3` (Q35), listed in Arch §10.2 when it is added.
 - **SSH:** password login over SSH is checked against LDAP when the user's provider is `ldap` (Q2d). Public key login keeps working through the Core's key store (Q27), whichever provider the user comes from.
 - Failed binds are audited like static password failures (and get the same 500 ms delay in the SSH gateway).
 
@@ -41,7 +46,7 @@ Let users log in with their corporate identity: **LDAP (Active Directory first, 
 - Authorization code flow with **PKCE** and `state`/`nonce`, against PingFederate, Entra ID and Keycloak. Discovery from `/.well-known/openid-configuration`; JWKS cached and refreshed on unknown `kid`.
 - ID token verification: signature (RS256, ES256 at minimum), `iss`, `aud`, `exp`, `iat`, `nonce`. Username taken from a configurable claim (`preferred_username`, `upn`, `email`, …).
 - The web gateway handles the redirect endpoints (`/login/oidc/start`, `/login/oidc/callback`); the Core does the token exchange and verification, because the client secret is a Core-only credential (trust boundary, Arch §1). Exact split is decided in the work item.
-- The login page shows a "Sign in with <name>" button per configured OIDC provider, and the username/password form when a password provider exists.
+- The login page shows a "Sign in with <name>" button when the OIDC provider is configured. The static password form stays available for break-glass and local users; how prominent it is gets decided in the mockup round (`mockups/web/auth/`).
 - The fresh-login step-up for adding SSH keys (Q27) must work for OIDC users: re-run the redirect with `prompt=login` / `max_age=0`, or an equivalent. To be designed.
 - SSH for OIDC users: self-service keys only (Q2a). They add keys in the web after an OIDC login.
 
@@ -52,14 +57,19 @@ Let users log in with their corporate identity: **LDAP (Active Directory first, 
 - Admins see pending requests in the admin UI and **approve** (choosing roles) or **reject**. Approval creates the user; the next login works.
 - Admins can also **pre-create** users for an external provider (username + roles, no password), so those users can log in at once.
 - Everything is audited (`access.requested`, `access.approved`, `access.rejected`, `user.created`).
-- Details (notification, default role, expiry of stale requests, rate limit) are Q37.
+- Details decided in Q37 (human, 2026-11-28):
+  - **Notification:** in-app only: a pending count badge on the admin navigation, plus the audit event. Email and SNMP notifications are backlog items for later.
+  - **Default role:** the approve dialog pre-selects the default `user` role; the admin can change it.
+  - **Expiry:** pending requests expire after **30 days** (`access.expired` audit event).
+  - **Rate limit:** at most **one open request per (provider, username)**. After a rejection the user can request again after **7 days**.
 
 ### B5 Auth simulation in the dev stack
 
 - An opt-in compose profile (`docker compose --profile auth-sim up`) adds the simulated directory and IdP, seeded with test users and groups, so the default stack stays light.
 - The E2E suite gets checks for LDAP web login, LDAP SSH password login, OIDC web login, the access-request flow, and the rejection cases (wrong password, disabled account, unknown user, expired token).
 - Unit tests use in-process fakes (a fake LDAP server over `net.Pipe` or a loopback socket, a fake OIDC issuer with `httptest`).
-- The choice of simulator is Q36. Options considered:
+- Because only one external provider is configured at a time (B1), the E2E suite runs the auth checks twice: once with an LDAP config and once with an OIDC config.
+- **Simulator decided (Q36, human, 2026-11-28): Samba AD DC + Keycloak** behind the `auth-sim` profile, with in-process fakes for fast unit tests. Keycloak may federate the Samba directory so the same test users exist for OIDC; settled in the implementation work item. Options that were considered:
 
 | Option | Pros | Cons |
 |--------|------|------|
@@ -67,8 +77,6 @@ Let users log in with their corporate identity: **LDAP (Active Directory first, 
 | Keycloak + glauth or lldap | Lightweight LDAP, seeded from a file, starts in seconds | No AD schema (`sAMAccountName`, `userAccountControl`, nested groups with the matching-rule OID), so AD-specific bugs stay hidden |
 | Dex + glauth | Smallest footprint and fastest start | No SAML; Dex is a broker (static users) and doesn't behave like PingFederate or Entra |
 | Samba AD DC + Keycloak | Closest to production AD: UPN / `sAMAccountName`, `memberOf`, nested groups, disabled accounts, LDAPS | Heaviest: Samba provisioning is slower and more fragile in containers; Keycloak needs about 0.5–1 GB RAM and 20–40 s to start |
-
-Suggestion recorded for the human: Samba AD DC + Keycloak behind the `auth-sim` profile, with in-process fakes for fast unit tests.
 
 ### B6 SAML research (no implementation)
 
@@ -87,13 +95,13 @@ Suggestion recorded for the human: Samba AD DC + Keycloak behind the `auth-sim` 
 ## Dependencies
 
 - None on other stages. F builds on B's access requests and provider column.
-- Dependency policy: LDAP needs either our own minimal client (BER encoding, bind, search, StartTLS) or a vendored `github.com/go-ldap/ldap/v3` (+ `github.com/go-asn1-ber/asn1-ber`). OIDC is feasible with the standard library (`net/http`, `crypto/rsa`, `crypto/ecdsa`, `encoding/json`), so no OIDC library is planned.
+- Dependency policy: LDAP uses a vendored `github.com/go-ldap/ldap/v3` (Q35, decided) with its transitive dependencies (`github.com/go-asn1-ber/asn1-ber`, `github.com/Azure/go-ntlmssp`, `github.com/google/uuid`), each justified in Arch §10.2 when vendored. OIDC is feasible with the standard library (`net/http`, `crypto/rsa`, `crypto/ecdsa`, `encoding/json`), so no OIDC library is planned.
 
 ## Mockups / research needed
 
-- **Web mockups (small round):** login page with SSO buttons, the "Request access" page and its confirmation, the admin "Access requests" list. Reuse the approved style in `mockups/web/user-main/APPROVED.md`.
-- **SSH:** the message text for "authenticated but no access" and for LDAP password failures (no TUI mockup round needed).
-- Research: LDAP client choice (Q35), simulator choice (Q36), SAML (B6).
+- **Web mockups:** `mockups/web/auth/` (work item `02-auth-mockups`, 2 variants per round): login in LDAP mode and OIDC mode with error states, request access and its confirmation/pending/rejected pages, the OIDC fresh-login step-up before adding an SSH key, admin access requests (badge, approve dialog, reject, pre-create) and the provider column in Users. Reuse the approved style in `mockups/web/user-main/APPROVED.md`.
+- **SSH:** the message text for "authenticated but no access" and for LDAP password failures (written in the round README; no TUI mockup round needed).
+- Research: SAML (B6).
 
 ## Open questions
 
@@ -101,24 +109,33 @@ Suggestion recorded for the human: Samba AD DC + Keycloak behind the `auth-sim` 
 |---|----------|
 | Q2 | SSH with SSO: (d) LDAP password over SSH comes into scope in B; (b) and (c) stay later. |
 | Q3 | MFA: for OIDC logins it is delegated to the IdP; SSH stays keys or LDAP password. |
-| Q35 | LDAP client: our own minimal client or vendored `go-ldap/ldap/v3`? |
-| Q36 | Which auth simulator for the dev stack (table in B5)? |
-| Q37 | Access requests: who is notified and how, the default role offered on approval, expiry of stale requests, rate limiting. |
-| Q38 | UID/GID for directory users: AD/LDAP `uidNumber`/`gidNumber` when present, or always Airlock's `user_uid_seq`? Matters for home ownership and files shared with other systems. |
-| Q39 | Username collisions and linking across providers (a static `admin` and an AD `admin`; the same person via LDAP and OIDC); how the local break-glass admin is protected. |
+
+## Decisions
+
+Decided by the human on 2026-11-28 and moved to the *Decided* table in [04-open-questions.md](../04-open-questions.md).
+
+| # | Decision |
+|---|----------|
+| Q35 | Vendor `github.com/go-ldap/ldap/v3` (and its transitive dependencies) instead of writing our own LDAP client. |
+| Q36 | Samba AD DC + Keycloak behind the opt-in `auth-sim` compose profile; in-process fakes for unit tests. |
+| Q37 | In-app notification only (admin nav badge + audit); email/SNMP later. Approval pre-selects the default `user` role. Pending requests expire after 30 days. One open request per (provider, username); re-request 7 days after a rejection. |
+| Q38 | UIDs always come from Airlock's `user_uid_seq`. Using directory `uidNumber`/`gidNumber` is a possible later opt-in (backlog). |
+| Q39 | Usernames are globally unique; each account belongs to exactly one provider; other providers can neither log in as it nor claim its name (rejected and audited), so static break-glass accounts can't be shadowed. **Only one external provider (LDAP or OIDC) is configured at a time**, next to `static`; no linking between providers. |
 
 ## Acceptance criteria
 
-- With `--profile auth-sim`: a directory user logs in to the web and over SSH with their directory password; an OIDC user logs in to the web and adds an SSH key, then logs in over SSH with that key.
+- With `--profile auth-sim` and an LDAP config: a directory user logs in to the web and over SSH with their directory password. With an OIDC config: an OIDC user logs in to the web and adds an SSH key, then logs in over SSH with that key.
+- A config with both `ldap` and `oidc` is rejected at startup with a clear error.
+- A static account can't be logged into through the external provider, even with the same username.
 - A disabled directory account, a wrong password and an unknown user are rejected and audited.
 - An authenticated user with no account can request access; an admin approves it with roles; the user then logs in and starts a session.
 - The static break-glass admin still logs in when LDAP and the IdP are down.
 - No new credential reaches the gateways: bind passwords and client secrets are read by the Core only.
 - `make test` and `make e2e` (including the new auth checks) pass. Any new dependency is justified in Arch §10.2.
 
-## Candidate work items
+## Work items
 
-1. Web mockup round: login with SSO, request access, admin access requests.
-2. Provider chain + LDAP provider + access requests (Core, both gateways) + simulator profile + E2E.
-3. OIDC provider + step-up for key adds + E2E.
+1. **`work/02-auth-mockups`** (started 2026-11-28): web mockup round in `mockups/web/auth/`.
+2. *(next free number)* Provider set + LDAP provider + access requests (Core, both gateways) + `auth-sim` profile + E2E. Starts after the mockups are approved.
+3. *(next free number)* OIDC provider + step-up for key adds + E2E.
 4. SAML research note (can be part of item 3).

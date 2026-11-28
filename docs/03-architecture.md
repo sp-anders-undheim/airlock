@@ -1,6 +1,6 @@
 # Airlock — Architecture (conceptual)
 
-> Status: **Draft v0.5**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3).
+> Status: **Draft v0.6**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39).
 
 ## 1. Component overview
 
@@ -53,7 +53,7 @@ AuthProvider
 ```
 
 - **v1:** a `static` provider. Users are defined in config or the admin UI, with a password hash and/or SSH public keys.
-- **Later:** `ldap`, `oidc` and `saml` (PingFederate). Several providers can be chained, for example a local break-glass admin plus LDAP.
+- **Later:** `ldap`, `oidc` and `saml` (PingFederate). A deployment runs the `static` provider (break-glass admin, local users) plus **at most one external provider** (`ldap` or `oidc`); each account belongs to exactly one provider and usernames are globally unique (Q39, [roadmap stage B](roadmap/B-auth-providers.md)).
 - **Authorization** is **managed inside Airlock** (admin UI), with roles mapped to permissions. Mapping IdP groups to roles can come later.
 - The "SSH + SSO" problem (no password to check when using OIDC/SAML) is pinned in the open questions (Q2). The v1 answer is option (a): **SSH keys registered by the user** (§3.1). A device-code flow and short-lived SSH certificates stay candidates for later.
 

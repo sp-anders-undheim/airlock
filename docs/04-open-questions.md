@@ -1,6 +1,6 @@
 # Airlock — Open Questions & Pinned Topics
 
-> Status: **Draft v0.7**. Each item gets resolved into the other docs once a decision is made. v0.7 adds Q35–Q43 from the [roadmap](roadmap/README.md) and links Q2, Q3 and Q32 to their stages.
+> Status: **Draft v0.8**. Each item gets resolved into the other docs once a decision is made. v0.7 adds Q35–Q43 from the [roadmap](roadmap/README.md) and links Q2, Q3 and Q32 to their stages. v0.8 moves Q35–Q39 (stage B) to *Decided* and adds access-request notifications and directory UIDs to the backlog.
 
 ## Decided
 
@@ -27,6 +27,11 @@
 | — | **State store** | PostgreSQL in every deployment. | [Arch §2](03-architecture.md#2-components) |
 | — | **Config file format** | JSON with `//` and `/* */` comments. Env vars stay bootstrap-only. | [Arch §9](03-architecture.md#9-configuration) |
 | Q27 | **SSH key management** | Users manage their own **login** public keys in both UIs: SSH Options › SSH keys and web All settings… › SSH keys. Stored in PostgreSQL, not the config file; never copied into sessions. **New and Delete only, no Edit.** New = paste → validate (frontend check plus authoritative Core check) → title pre-filled from the key comment → added. Allowed: ed25519, ECDSA, RSA ≥ 2048, FIDO `sk-*`; DSA, certificates, options and private keys are rejected. Duplicates are rejected per user only. Max 10 per user (configurable). The list shows SHA256 fingerprint, added date and last used (time and IP). The web asks for a fresh login in a modal before adding; SSH doesn't. Deleting the last login method only warns. Admins can't view or revoke keys (they disable the user); adds and deletes are audited. No expiry (Q34), no `keys` CLI shortcut, no admin switch to turn off self-service. | [UX §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web), [Arch §3.1](03-architecture.md#31-user-managed-ssh-keys) |
+| Q35 | **LDAP client library** | Vendor `github.com/go-ldap/ldap/v3` (with `go-asn1-ber`, `Azure/go-ntlmssp`, `google/uuid`), each justified in Arch §10.2 when added. Writing our own BER/LDAP client was rejected (security-sensitive, ~800 lines). Decided 2026-11-28. | [Stage B](roadmap/B-auth-providers.md#decisions) |
+| Q36 | **Auth simulator for the dev stack** | **Samba AD DC + Keycloak** behind the opt-in compose profile `auth-sim`; in-process fakes (fake LDAP server, `httptest` OIDC issuer) for unit tests. Decided 2026-11-28. | [Stage B §B5](roadmap/B-auth-providers.md#b5-auth-simulation-in-the-dev-stack) |
+| Q37 | **Access request details** | In-app notification only (pending count badge in the admin navigation + audit event); email/SNMP later (backlog). The approve dialog pre-selects the default `user` role. Pending requests expire after **30 days**. At most one open request per (provider, username); after a rejection the user may request again after **7 days**. Decided 2026-11-28. | [Stage B §B4](roadmap/B-auth-providers.md#b4-access-requests) |
+| Q38 | **UID/GID for directory users** | Always allocated from Airlock's `user_uid_seq`. Directory `uidNumber`/`gidNumber` are not used (possible later opt-in, backlog). Decided 2026-11-28. | [Stage B §B2](roadmap/B-auth-providers.md#b2-ldap-provider-web--ssh) |
+| Q39 | **Username collisions across providers** | Usernames are globally unique and each account belongs to exactly one provider. Other providers can neither log in as it nor claim its name (rejected, audited `auth.provider_mismatch`), so static break-glass accounts can't be shadowed. **Only one external provider (`ldap` or `oidc`) is configured at a time**, next to `static`; configuring both is a config error. No linking between providers. Decided 2026-11-28. | [Stage B §B1](roadmap/B-auth-providers.md#b1-provider-set-static--one-external-provider), [Arch §3](03-architecture.md#3-authentication--authorization-modules) |
 
 ## Open decisions
 
@@ -59,11 +64,6 @@
 | Q32 | **SFTP to home and shared volumes** | SFTP/SCP through the SSH gateway into the user's home (and later shared directories), without a running session. Not in v1. Candidate library: `github.com/pkg/sftp`. SFTP into a session's ephemeral filesystem was rejected. Planned as roadmap stage [H](roadmap/H-sftp.md). | Pinned |
 | Q33 | **Offloading home data to a data lake** | Nice to have, not a requirement: tiering or offloading home data to enterprise storage (e.g. Dell PowerScale or ObjectScale). Possible routes: an enterprise CSI StorageClass as the pool, or a backup target (Q11). | Later |
 | Q34 | **SSH key expiry and stricter key policy** | No expiry in v1 (Q27). Later options: an optional expiry date per key, an admin-set maximum key age, automatic cleanup of keys unused for N days, raising the RSA minimum from 2048 to 3072, or allowing only FIDO keys for some roles. | Later |
-| Q35 | **LDAP client library** | Our own minimal client (BER, bind, search, StartTLS/LDAPS) or vendored `github.com/go-ldap/ldap/v3` (+ `go-asn1-ber`). Evaluated during stage [B](roadmap/B-auth-providers.md) against Arch §10.2. | Open |
-| Q36 | **Auth simulator for the dev stack** | Keycloak + OpenLDAP, Keycloak + glauth/lldap, Dex + glauth, or Samba AD DC + Keycloak, as an opt-in compose profile `auth-sim`. Pros and cons in [B §B5](roadmap/B-auth-providers.md#b5-auth-simulation-in-the-dev-stack). Suggested: Samba AD DC + Keycloak. | Open |
-| Q37 | **Access request details** | Users who authenticate with an external provider but have no account request access, and admins approve (with roles) or reject (decided for B). Open: who is notified and how, the default role offered on approval, expiry of stale requests, rate limiting. | Open |
-| Q38 | **UID/GID for directory users** | Use AD/LDAP `uidNumber`/`gidNumber` when present, or always allocate from Airlock's `user_uid_seq`? Affects home ownership and files exchanged with other systems. | Open |
-| Q39 | **Username collisions across providers** | A static `admin` and an AD `admin`; the same person via LDAP and OIDC (linking); how the local break-glass admin is protected from being shadowed. | Open |
 | Q40 | **Auto-approve rule for tags** | A tag pattern (e.g. `^\d+\.\d+\.\d+$`), tracked moving tags (`latest`, `production`), both, or something else; per image or per registry. Stage [C](roadmap/C-image-catalogue.md). | Open |
 | Q41 | **Auto-deprecation rule for tags** | Keep the newest N, deprecate by age, or both; default grace period before end of life; effect on running sessions on a newly deprecated tag. Stage [C](roadmap/C-image-catalogue.md). | Open |
 | Q42 | **Key for encrypted registry credentials** | Admins may enter registry credentials in the UI (when the config flag allows UI-managed registries); they are stored encrypted in PostgreSQL (decided for C). Open: where the key lives (file, Kubernetes Secret), rotation, and what happens when it is lost. | Open |
@@ -75,5 +75,7 @@
 - Admin: live session overview with kill support, expansion request queue, shared directory management, MOTD and broadcast, maintenance mode
 - Full session recording and file transfer audit
 - Mapping IdP groups to roles
+- Access request notifications by email or SNMP (Q37)
+- Directory `uidNumber`/`gidNumber` as an opt-in UID source (Q38)
 - Shared directories
 - Multiple storage pools and connections to external storage

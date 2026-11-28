@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.7** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.8** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -17,6 +17,7 @@
 - **Separate images** (core, ssh-gateway, web-gateway, init), one repo, one version tag.
 - No SSH server in sessions. Restart = recreate, with a "newer image?" prompt.
 - **Q27:** users manage their own SSH login keys in SSH Options and web All settings…, with New and Delete only. Stored in PostgreSQL, DSA rejected, max 10, fresh login before adding on the web. Also the v1 answer to SSH-with-SSO (Q2a).
+- **Q35–Q39 (stage B):** vendor `go-ldap`; Samba AD + Keycloak as the fake corporate world; access requests via an admin badge (30-day expiry, retry after 7 days); UIDs from Airlock; **static + one external provider (LDAP *or* OIDC)**, usernames unique, break-glass can't be shadowed.
 
 ## ❓ Open, and needed fairly soon
 | # | Question |
@@ -44,11 +45,6 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 ## 🗺️ Open, from the [roadmap](roadmap/README.summary.md)
 | # | Stage | Question |
 |---|-------|----------|
-| Q35 | B | LDAP: our own small client or vendor `go-ldap`? |
-| Q36 | B | Which fake AD/IdP for the dev stack? (Suggested: Samba AD DC + Keycloak) |
-| Q37 | B | Access requests: notifications, default role, expiry |
-| Q38 | B | UIDs from AD `uidNumber`, or Airlock's own? |
-| Q39 | B | Static `admin` vs AD `admin`, and keeping break-glass safe |
 | Q40 | C | Auto-approve rule: tag pattern, tracked tags, both? |
 | Q41 | C | Auto-deprecation: keep newest N, by age, grace period? |
 | Q42 | C | Where the key for encrypted registry passwords lives |
@@ -62,7 +58,7 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 - More Docker modes (Q19), more idle rules (Q20), a net-diag image (Q21)
 
 ## Things you need to decide / look at
-- **Stage B is next (v2):** Q35–Q39 are the ones the implementer will hit first. Q36 (the simulator) is needed before anything else.
+- **Stage B is in progress (v2):** Q35–Q39 are decided; next up is the auth mockup round (`mockups/web/auth/`).
 - **Q18 is done**, so storage is no longer blocking the PoC. 🎉
 - Q8 (ended session retention) and Q7a are the next ones the implementer will hit.
 - Then skim Q23–Q31 before anyone implements the web workspace.

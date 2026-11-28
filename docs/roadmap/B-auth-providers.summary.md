@@ -1,11 +1,12 @@
 # Stage B — Auth providers (the short version)
 
-> Status: **Draft v0.1** · Human edition · 🎯 Next up (v2) · Full version: [B-auth-providers.md](B-auth-providers.md)
+> Status: **Draft v0.2** · Human edition · 🚧 **In progress (v2)** · Full version: [B-auth-providers.md](B-auth-providers.md)
 
 ## What you get
 - **LDAP (AD first)** for web *and* SSH. Your AD password works in `ssh`, finally.
 - **OIDC** for the web: PingFederate, Entra ID, Keycloak.
-- **Request access** page for people who exist in AD but not in Airlock. Admins approve (and pick roles) or reject.
+- ⚠️ **One external provider at a time:** `static` (break-glass) + **either** LDAP **or** OIDC. Both at once = config error. No account linking.
+- **Request access** page for people who exist in AD/IdP but not in Airlock. Admins approve (and pick roles) or reject.
 - Admins can still **pre-create** users.
 - **SAML:** research only. PingFederate and Entra both speak OIDC, and XML signatures are a known footgun.
 
@@ -14,12 +15,12 @@ sequenceDiagram
   actor U as User
   participant W as Web gateway
   participant C as Core
-  participant I as LDAP / IdP
+  participant I as LDAP or IdP
   U->>W: log in (password or "Sign in with …")
   W->>C: check credentials / OIDC callback
   C->>I: bind + search / token exchange
   I-->>C: ok + attributes
-  alt has an Airlock account
+  alt has an Airlock account (same provider)
     C-->>W: web session
   else no account yet
     C-->>W: "Request access" page
@@ -28,29 +29,25 @@ sequenceDiagram
 ```
 
 ## SSH for directory and SSO users
-- LDAP users: **password or keys**.
-- OIDC users: **keys only**, added in the web after logging in (same as v1).
+- LDAP deployments: **password or keys**.
+- OIDC deployments: **keys only**, added in the web after logging in (same as v1).
 - Device code and SSH certificates: still later (Q2).
 
-## Testing without a real AD
-An opt-in `auth-sim` compose profile with a fake directory + IdP. Options:
+## Decided (2026-11-28, by you, in one form — very efficient)
+- **Q35:** vendor `go-ldap/ldap/v3`. Nobody wants to hand-roll BER.
+- **Q36:** **Samba AD DC + Keycloak** behind `docker compose --profile auth-sim`. Your laptop fan only spins when you ask it to.
+- **Q37:** access requests: in-app badge + audit only (email/SNMP later), default role `user`, expire after 30 days, one open request per person, retry 7 days after a rejection.
+- **Q38:** UIDs always from Airlock's own sequence.
+- **Q39:** usernames are globally unique, one provider per account. An AD `admin` can never become the static `admin`.
 
-| Option | 👍 | 👎 |
-|--------|----|----|
-| Keycloak + OpenLDAP | OIDC + SAML in one | OpenLDAP config pain, not AD-like |
-| Keycloak + glauth/lldap | Light, quick | Hides AD quirks |
-| Dex + glauth | Tiny | No SAML, not Ping-like |
-| **Samba AD DC + Keycloak** | **Behaves like real AD** | Heavy, slower to start |
-
-Suggestion: **Samba AD DC + Keycloak**, opt-in only, so your laptop fan only spins when you ask it to.
+## Work items
+1. 🎨 `work/02-auth-mockups`: web mockups (login, request access, admin requests). **Now.**
+2. LDAP + access requests + `auth-sim` + E2E.
+3. OIDC + step-up for key adds + SAML note.
 
 ## Not in B
-- SAML implementation, MFA inside Airlock, automatic group → role mapping, importing SSH keys from AD.
+- SAML implementation, MFA inside Airlock, automatic group → role mapping, importing SSH keys from AD, migrating users between providers.
 - The big users UI (that's F).
 
 ## Things you need to decide / look at
-- **Q35:** LDAP: write our own small client, or vendor `go-ldap`? (Evaluated during B.)
-- **Q36:** which simulator (table above).
-- **Q37:** access requests: who gets notified, default role, do stale requests expire?
-- **Q38:** UIDs: use AD `uidNumber` when there is one, or always Airlock's own?
-- **Q39:** what if a static `admin` and an AD `admin` both exist? And how do we keep break-glass safe?
+- Give feedback on the mockup round in `mockups/web/auth/round-01/`.

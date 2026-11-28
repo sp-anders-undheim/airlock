@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.5** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.6** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -8,7 +8,7 @@ flowchart LR
   ssh([SSH client]) --> sg[airlock-ssh-gateway<br/>menu TUI]
   web([Browser]) --> wg[airlock-web-gateway<br/>UI + terminals]
   sg & wg -->|internal API| core[airlock-core]
-  core --> auth[Auth modules<br/>static → LDAP/OIDC/SAML]
+  core --> auth[Auth modules<br/>static + one of LDAP/OIDC]
   core --> rt[Runtime driver<br/>DinD or Kubernetes]
   core --> st[Storage driver<br/>one pool: home volumes]
   core --> db[(PostgreSQL)]
