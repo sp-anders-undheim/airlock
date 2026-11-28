@@ -105,7 +105,9 @@ func genSecrets(dir, apiDir, regDir string) error {
 		// auth-sim (simulated Active Directory, dev only): domain admin, LDAP service account, shared test user password.
 		"ad_admin_password": 14, "ldap_bind_password": 24, "ad_user_password": 14,
 		// auth-sim Keycloak: bootstrap admin, the "airlock" client's secret, shared test user password.
-		"kc_admin_password": 20, "oidc_client_secret": 32, "kc_user_password": 14}
+		"kc_admin_password": 20, "oidc_client_secret": 32, "kc_user_password": 14,
+		// SCIM bearer token (the IdP's provisioning connector sends it; only the Core reads it).
+		"scim_token": 40}
 	for name, n := range files {
 		p := filepath.Join(dir, name)
 		if name == "core_api_secret" && apiDir != "" {
@@ -235,9 +237,14 @@ func serve() error {
 		}
 		set.External = o
 	}
-	log.Info("auth providers", "static", true, "external", cfg.Auth.External())
+	if cfg.Auth.SCIM != nil {
+		if _, err := os.Stat(cfg.Auth.SCIM.TokenFile); err != nil {
+			return fmt.Errorf("auth.scim.token_file: %w", err)
+		}
+	}
+	log.Info("auth providers", "static", true, "external", cfg.Auth.External(), "scim", cfg.Auth.SCIM != nil)
 	a := &app.App{DB: db, RT: rt, Storage: st, Pool: cfg.Storage.Pools[0].Name, Users: users, Auth: set, Audit: sink, Log: log,
-		ServerName: orDefault(cfg.Server.Name, "airlock"), SSHHint: cfg.Server.SSHHint, WebURL: cfg.Server.WebURL}
+		ServerName: orDefault(cfg.Server.Name, "airlock"), SSHHint: cfg.Server.SSHHint, WebURL: cfg.Server.WebURL, SCIM: cfg.Auth.SCIM}
 	if err := a.ApplyConfig(ctx, cfg); err != nil {
 		return fmt.Errorf("apply config: %w", err)
 	}

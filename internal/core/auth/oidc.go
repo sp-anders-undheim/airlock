@@ -45,6 +45,7 @@ type oidcDiscovery struct {
 	AuthorizationEndpoint string   `json:"authorization_endpoint"`
 	TokenEndpoint         string   `json:"token_endpoint"`
 	JWKSURI               string   `json:"jwks_uri"`
+	EndSessionEndpoint    string   `json:"end_session_endpoint"`
 	Algs                  []string `json:"id_token_signing_alg_values_supported"`
 }
 
@@ -223,6 +224,24 @@ func (o *OIDC) AuthURL(ctx context.Context, state, nonce, challenge string, step
 	return d.AuthorizationEndpoint + sep + q.Encode(), nil
 }
 
+// EndSessionURL builds the RP-initiated logout URL (OpenID Connect RP-Initiated Logout 1.0) for an ID token, or ""
+// when the IdP publishes no end_session_endpoint or discovery fails (the sign-out then stays local).
+func (o *OIDC) EndSessionURL(ctx context.Context, idTokenHint, postLogout string) string {
+	d, err := o.discovery(ctx)
+	if err != nil || d.EndSessionEndpoint == "" {
+		return ""
+	}
+	q := url.Values{"id_token_hint": {idTokenHint}, "client_id": {o.cfg.ClientID}}
+	if postLogout != "" {
+		q.Set("post_logout_redirect_uri", postLogout)
+	}
+	sep := "?"
+	if strings.Contains(d.EndSessionEndpoint, "?") {
+		sep = "&"
+	}
+	return d.EndSessionEndpoint + sep + q.Encode()
+}
+
 // Exchange trades the authorization code for the ID token (client_secret_basic, PKCE verifier).
 func (o *OIDC) Exchange(ctx context.Context, code, verifier string) (string, error) {
 	d, err := o.discovery(ctx)
@@ -301,7 +320,12 @@ func (o *OIDC) VerifyIDToken(ctx context.Context, raw, nonce string, minAuthTime
 	if err := checkClaims(c, o.cfg.Issuer, o.cfg.ClientID, nonce, o.now(), minAuthTime); err != nil {
 		return nil, invalid(err)
 	}
-	id := &ExternalIdentity{Provider: ProviderOIDC, Username: c.str(o.cfg.UsernameClaim), DisplayName: c.str("name"), Email: c.str("email")}
+	rawName := c.str(o.cfg.UsernameClaim)
+	id := &ExternalIdentity{Provider: ProviderOIDC, Username: o.cfg.UsernameMapping.Map(rawName), RawUsername: rawName,
+		DisplayName: c.str("name"), Email: c.str("email"), Claims: c, IDToken: raw}
+	if v, ok := c["email_verified"].(bool); ok {
+		id.EmailVerified = &v
+	}
 	if id.Username == "" {
 		return nil, invalid(fmt.Errorf("claim %q missing", o.cfg.UsernameClaim))
 	}

@@ -116,3 +116,52 @@ func TestDurations(t *testing.T) {
 		}
 	}
 }
+
+func TestProvisioningSettings(t *testing.T) {
+	ok := []string{
+		`{"mode":"off"}`,
+		`{"mode":"all","roles":["user"]}`,
+		`{"mode":"rules","rules":[{"name":"admins","ldap_group":"CN=Airlock Admins,OU=Groups,DC=corp,DC=example","roles":["admin","user"]},
+			{"ldap_filter":"(&(employeeType=FTE)(department=Net\\29))","roles":["user"]},{"ldap_ou":"OU=Staff,DC=corp","roles":["user"]},
+			{"claim":"groups","values":["0b1c-…"],"roles":["user"]},{"email_domain":"@Corp.Example","roles":["user"]}]}`,
+	}
+	for _, v := range ok {
+		if _, err := Validate(KeyAutoProvision, json.RawMessage(v)); err != nil {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+	bad := []string{
+		`{"mode":"sometimes"}`,
+		`{"mode":"rules","rules":[]}`,
+		`{"mode":"all","rules":[{"ldap_group":"CN=a","claim":"x","values":["y"],"roles":["user"]}]}`, // two matchers
+		`{"mode":"all","rules":[{"claim":"groups","roles":["user"]}]}`,                               // no values
+		`{"mode":"all","rules":[{"ldap_filter":"(a=1","roles":["user"]}]}`,                           // unbalanced
+		`{"mode":"all","rules":[{"ldap_group":"Airlock Admins","roles":["user"]}]}`,                  // not a DN
+		`{"mode":"all","rules":[{"email_domain":"corp","roles":["user"]}]}`,
+		`{"mode":"all","rules":[{"ldap_ou":"OU=x","roles":[]}]}`, // no roles
+		`{"mode":"all","rules":[{"ldap_ou":"OU=x","roles":["Bad Role"]}]}`,
+		`{"mode":"all","typo":1}`,
+	}
+	for _, v := range bad {
+		if _, err := Validate(KeyAutoProvision, json.RawMessage(v)); err == nil {
+			t.Errorf("%s: want an error", v)
+		}
+	}
+	norm, _ := Validate(KeyAutoProvision, json.RawMessage(`{"mode":"rules","rules":[{"email_domain":"@Corp.Example","roles":["user"]}]}`))
+	snap := NewSnapshot(nil, map[string]json.RawMessage{KeyAutoProvision: norm})
+	if ap := snap.AutoProvision(); ap.Mode != "rules" || ap.Roles[0] != "user" || ap.Rules[0].EmailDomain != "corp.example" {
+		t.Fatalf("snapshot: %+v", ap)
+	}
+	if !NewSnapshot(nil, nil).Bool(KeyAccessRequests) || NewSnapshot(nil, nil).AutoProvision().Mode != "off" {
+		t.Fatal("defaults: requests on, auto-provisioning off")
+	}
+	if _, err := Validate(KeySCIMGroupRoles, json.RawMessage(`[{"group":"Airlock Admins","roles":["admin"]}]`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Validate(KeySCIMGroupRoles, json.RawMessage(`[{"group":"","roles":["admin"]}]`)); err == nil {
+		t.Fatal("empty group must be refused")
+	}
+	if v, err := Validate(KeyLDAPSyncInterval, json.RawMessage(`"0"`)); err != nil || string(v) != `"0"` {
+		t.Fatalf("interval 0 (off): %s %v", v, err)
+	}
+}

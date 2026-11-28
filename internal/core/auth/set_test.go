@@ -86,7 +86,8 @@ func TestSetRouting(t *testing.T) {
 		{"nobody", "x", ErrInvalid, "unknown_user", "", true},
 		// A UPN that resolves to a local account's name: rejected and flagged (Q39).
 		{"admin@corp.test", "ad-pw", ErrMismatch, "provider_mismatch", "", true},
-		{"bad", "bad-pw", ErrInvalid, "invalid_username", "", true},
+		// Authenticated, but the directory name can't be an Airlock username: a distinct error (shown only now).
+		{"bad", "bad-pw", ErrBadUsername, "invalid_username", "", true},
 		{"olduser", "x", ErrInvalid, "provider_not_configured", "", false},
 		{"", "x", ErrInvalid, "unknown_user", "", false},
 		{"carol.jensen\x00", "carol-pw", ErrInvalid, "unknown_user", "", false},

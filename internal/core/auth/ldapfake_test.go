@@ -251,6 +251,54 @@ func match(p *ber.Packet, e fakeEntry) bool {
 		}
 	case 7:
 		return get(str(p)) != nil
+	case 9: // extensible match: [1] matchingRule, [2] type, [3] value; the AD in-chain rule follows memberOf
+		var rule, typ, val string
+		for _, c := range p.Children {
+			switch c.Tag {
+			case 1:
+				rule = c.Data.String()
+			case 2:
+				typ = c.Data.String()
+			case 3:
+				val = c.Data.String()
+			}
+		}
+		if !strings.EqualFold(typ, "memberOf") {
+			return false
+		}
+		if rule != "1.2.840.113556.1.4.1941" {
+			for _, v := range get("memberOf") {
+				if strings.EqualFold(v, val) {
+					return true
+				}
+			}
+			return false
+		}
+		return fakeMemberOf(e, val, 0)
 	}
 	return false
 }
+
+// fakeMemberOf follows memberOf through group entries (nested groups); the fake's entries are in fakeGroups.
+func fakeMemberOf(e fakeEntry, group string, depth int) bool {
+	if depth > 10 {
+		return false
+	}
+	for k, vs := range e.attrs {
+		if !strings.EqualFold(k, "memberOf") {
+			continue
+		}
+		for _, v := range vs {
+			if strings.EqualFold(v, group) {
+				return true
+			}
+			if g, ok := fakeGroups[strings.ToLower(v)]; ok && fakeMemberOf(g, group, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fakeGroups are group entries for nested membership (DN lower-cased → entry).
+var fakeGroups = map[string]fakeEntry{}

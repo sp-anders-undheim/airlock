@@ -137,8 +137,18 @@ func (a *App) OIDCCallback(ctx context.Context, cb auth.Callback, ip, client str
 		return a.oidcStepUp(ctx, flow, id, ip, data)
 	}
 	res, err := a.Auth.ExternalLogin(ctx, id)
+	if acc, perr := a.provisionOrNil(ctx, err, res, "web", ip); perr != nil {
+		err = perr
+	} else if acc != nil {
+		res, err = &auth.Result{Account: acc, External: id}, nil
+	}
 	if errors.Is(err, auth.ErrNoAccount) {
 		a.loginEvent(ctx, "login.no_account", id.Username, "web", ip, data)
+		if !a.accessRequestsOn(ctx) {
+			e := a.noAccessError()
+			e.Details = map[string]any{"purpose": purpose, "return_to": ret}
+			return nil, e
+		}
 		tok, err := a.startRequestSession(ctx, id, ip, client)
 		if err != nil {
 			return nil, err
@@ -156,10 +166,19 @@ func (a *App) OIDCCallback(ctx context.Context, cb auth.Callback, ip, client str
 		}
 		data["reason"] = auth.Reason(err)
 		a.loginEvent(ctx, "login.failure", id.Username, "web", ip, data)
+		if errors.Is(err, auth.ErrBadUsername) {
+			e := a.badUsernameError(auth.ProviderOIDC, id.RawUsername)
+			e.Details = map[string]any{"purpose": purpose, "return_to": ret}
+			return nil, e
+		}
 		return nil, a.oidcError(err, purpose, ret)
 	}
 	a.syncExternal(ctx, res)
-	w, err := a.startWebSession(ctx, res.Account, "oidc", ip, client)
+	hint := ""
+	if o.Config().IDPLogout {
+		hint = id.IDToken
+	}
+	w, err := a.startWebSession(ctx, res.Account, "oidc", ip, client, hint)
 	if err != nil {
 		return nil, err
 	}

@@ -215,7 +215,7 @@ func TestOIDCFlow(t *testing.T) {
 	// Happy paths: RS256 and ES256.
 	for _, s := range []signer{rs, es} {
 		fl, id, err, q := run(PurposeLogin, nil, s)
-		if err != nil || id.Username != "Olivia.OIDC" || id.Email != "olivia@example.com" || id.Provider != "oidc" || fl.Purpose != PurposeLogin {
+		if err != nil || id.Username != "olivia.oidc" || id.RawUsername != "Olivia.OIDC" || id.Claims["sub"] != "123" || id.Email != "olivia@example.com" || id.Provider != "oidc" || fl.Purpose != PurposeLogin {
 			t.Fatalf("%s: %v %+v", s.alg, err, id)
 		}
 		if q.Get("prompt") != "" || q.Get("max_age") != "" || q.Get("scope") != "openid profile email" {

@@ -19,6 +19,7 @@ import (
 	"airlock/internal/api"
 	"airlock/internal/core/app"
 	"airlock/internal/core/auth"
+	"airlock/internal/core/scim"
 	"airlock/internal/core/settings"
 	"airlock/internal/logx"
 	"airlock/internal/ws"
@@ -100,6 +101,54 @@ func (s *Server) Handler() http.Handler {
 	ad("POST /v1/admin/access-requests/{id}/approve", "admin:users", s.adminAccessDecide)
 	ad("POST /v1/admin/access-requests/{id}/reject", "admin:users", s.adminAccessDecide)
 	ad("GET /v1/admin/providers/check", "admin:", s.adminProviderCheck)
+	ad("GET /v1/admin/provisioning", "admin:", s.adminProvisioning)
+	ad("POST /v1/admin/provisioning/ldap-sync", "admin:users", s.adminLDAPSync)
+
+	// SCIM 2.0 (relayed by the web gateway from /scim/v2; the IdP's bearer token is checked here)
+	sc := func(pattern string, h func(http.ResponseWriter, *http.Request)) { mux.Handle(pattern, s.scim(h)) }
+	sc("GET /v1/scim/ServiceProviderConfig", func(w http.ResponseWriter, r *http.Request) {
+		writeSCIM(w, 200, scim.ServiceProviderConfig(s.App.SCIMBase()))
+	})
+	sc("GET /v1/scim/ResourceTypes", func(w http.ResponseWriter, r *http.Request) {
+		rt := scim.ResourceTypes(s.App.SCIMBase())
+		writeSCIM(w, 200, scim.ListResponse(rt, len(rt), 1))
+	})
+	sc("GET /v1/scim/Schemas", func(w http.ResponseWriter, r *http.Request) {
+		sch := scim.Schemas()
+		writeSCIM(w, 200, scim.ListResponse(sch, len(sch), 1))
+	})
+	sc("GET /v1/scim/Users", func(w http.ResponseWriter, r *http.Request) {
+		s.scimOut(w, 200)(s.App.SCIMListUsers(r.Context(), r.URL.Query()))
+	})
+	sc("POST /v1/scim/Users", s.scimBody(func(r *http.Request, b []byte) (map[string]any, error) { return s.App.SCIMCreateUser(r.Context(), b) }, 201))
+	sc("GET /v1/scim/Users/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.scimOut(w, 200)(s.App.SCIMGetUser(r.Context(), r.PathValue("id")))
+	})
+	sc("PUT /v1/scim/Users/{id}", s.scimBody(func(r *http.Request, b []byte) (map[string]any, error) {
+		return s.App.SCIMReplaceUser(r.Context(), r.PathValue("id"), b)
+	}, 200))
+	sc("PATCH /v1/scim/Users/{id}", s.scimBody(func(r *http.Request, b []byte) (map[string]any, error) {
+		return s.App.SCIMPatchUser(r.Context(), r.PathValue("id"), b)
+	}, 200))
+	sc("DELETE /v1/scim/Users/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.scimNoContent(w, s.App.SCIMDeleteUser(r.Context(), r.PathValue("id")))
+	})
+	sc("GET /v1/scim/Groups", func(w http.ResponseWriter, r *http.Request) {
+		s.scimOut(w, 200)(s.App.SCIMListGroups(r.Context(), r.URL.Query()))
+	})
+	sc("POST /v1/scim/Groups", s.scimBody(func(r *http.Request, b []byte) (map[string]any, error) { return s.App.SCIMCreateGroup(r.Context(), b) }, 201))
+	sc("GET /v1/scim/Groups/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.scimOut(w, 200)(s.App.SCIMGetGroup(r.Context(), r.PathValue("id"), r.URL.Query()))
+	})
+	sc("PUT /v1/scim/Groups/{id}", s.scimBody(func(r *http.Request, b []byte) (map[string]any, error) {
+		return s.App.SCIMReplaceGroup(r.Context(), r.PathValue("id"), b)
+	}, 200))
+	sc("PATCH /v1/scim/Groups/{id}", s.scimBody(func(r *http.Request, b []byte) (map[string]any, error) {
+		return s.App.SCIMPatchGroup(r.Context(), r.PathValue("id"), b)
+	}, 200))
+	sc("DELETE /v1/scim/Groups/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.scimNoContent(w, s.App.SCIMDeleteGroup(r.Context(), r.PathValue("id")))
+	})
 	ad("PATCH /v1/admin/users/{u}", "admin:users", s.adminUpdateUser)
 	ad("DELETE /v1/admin/users/{u}", "admin:users", s.adminDeleteUser)
 	ad("GET /v1/admin/roles", "admin:", s.adminRoles)
@@ -130,8 +179,10 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 			return
 		}
 		lvl := slog.LevelDebug
-		if sw.status >= 500 {
+		if sw.status >= 500 && sw.status != http.StatusServiceUnavailable {
 			lvl = slog.LevelError
+		} else if sw.status == http.StatusServiceUnavailable || sw.status == statusClientClosed {
+			lvl = slog.LevelWarn
 		} else if r.Method != http.MethodGet && !strings.HasPrefix(r.URL.Path, "/v1/auth/") {
 			lvl = slog.LevelInfo
 		}
@@ -233,9 +284,18 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// statusClientClosed is nginx's "client closed request": the caller went away before the answer.
+const statusClientClosed = 499
+
 func writeErr(w http.ResponseWriter, err error) {
 	e := app.AsError(err)
-	if e.Status >= 500 {
+	switch {
+	case errors.Is(err, context.Canceled):
+		e = &app.Error{Status: statusClientClosed, Code: "client_closed", Msg: "request cancelled"}
+		slog.Default().Warn("request cancelled by the client")
+	case e.Code == "provider_unavailable":
+		slog.Default().Warn("auth provider unavailable", "error", err.Error())
+	case e.Status >= 500:
 		slog.Default().Error("internal error", "error", err.Error())
 	}
 	writeJSON(w, e.Status, api.Error{Error: e.Msg, Code: e.Code, Details: e.Details})
@@ -402,11 +462,12 @@ func (s *Server) webLogout(w http.ResponseWriter, r *http.Request) {
 		All bool `json:"all"`
 	}
 	_ = readJSON(r, &req)
-	if err := s.App.WebLogout(r.Context(), actorFrom(r), req.All); err != nil {
+	logoutURL, err := s.App.WebLogout(r.Context(), actorFrom(r), req.All)
+	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]string{"logout_url": logoutURL})
 }
 
 // --- user
@@ -769,7 +830,7 @@ func settingPerm(key string) string {
 	switch {
 	case strings.HasPrefix(key, "quota."):
 		return "admin:quotas"
-	case strings.HasPrefix(key, "keys."):
+	case strings.HasPrefix(key, "keys."), strings.HasPrefix(key, "auth."), strings.HasPrefix(key, "scim."):
 		return "admin:users"
 	}
 	return "admin:settings"

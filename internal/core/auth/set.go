@@ -138,7 +138,7 @@ func (s *Set) externalResult(ctx context.Context, id *ExternalIdentity) (*Result
 	name := NormalizeLogin(id.Username)
 	id.Username = name
 	if !config.ValidUsername(name) {
-		return nil, fail(ErrInvalid, id.Provider, "invalid_username")
+		return &Result{External: id}, fail(ErrBadUsername, id.Provider, "invalid_username")
 	}
 	acc, err := s.Accounts.Account(ctx, name)
 	if err != nil {
@@ -157,7 +157,7 @@ func (s *Set) externalResult(ctx context.Context, id *ExternalIdentity) (*Result
 
 // IsAuthFailure reports whether err is an expected login failure (as opposed to an internal error).
 func IsAuthFailure(err error) bool {
-	for _, e := range []error{ErrInvalid, ErrDisabled, ErrUnavailable, ErrNoAccount, ErrMismatch, ErrUseKey} {
+	for _, e := range []error{ErrInvalid, ErrDisabled, ErrUnavailable, ErrNoAccount, ErrMismatch, ErrUseKey, ErrBadUsername} {
 		if errors.Is(err, e) {
 			return true
 		}

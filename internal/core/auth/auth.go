@@ -41,6 +41,9 @@ var (
 	ErrMismatch = errors.New("username belongs to another provider")
 	// ErrUseKey means the account's provider has no password login (OIDC): use an SSH key.
 	ErrUseKey = errors.New("password login not available for this account")
+	// ErrBadUsername means the provider authenticated the person, but their (mapped) username is not a valid
+	// Airlock username. Only reported after a successful authentication, so it reveals nothing to a guesser.
+	ErrBadUsername = errors.New("username can't be used in airlock")
 )
 
 // Failure wraps one of the errors above with the provider that decided and an audit reason.
@@ -89,6 +92,13 @@ type ExternalIdentity struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
 	Email       string `json:"email"`
+
+	// Inputs for auto-provisioning rules (B7); kept in memory for the current login only, never stored.
+	RawUsername   string         `json:"-"` // the provider's name before the username mapping
+	DN            string         `json:"-"` // LDAP: the user's entry
+	Claims        map[string]any `json:"-"` // OIDC: the verified ID token claims
+	EmailVerified *bool          `json:"-"` // OIDC: email_verified, when present
+	IDToken       string         `json:"-"` // OIDC: the raw ID token (id_token_hint for RP-initiated logout)
 }
 
 // External is the external provider of a deployment (LDAP or OIDC).

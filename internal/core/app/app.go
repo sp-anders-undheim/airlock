@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"airlock/internal/api"
@@ -40,10 +41,13 @@ type App struct {
 	Log        *slog.Logger
 	ServerName string
 	SSHHint    string
-	WebURL     string // public web address for SSH login messages (server.web_url)
+	WebURL     string             // public web address for SSH login messages (server.web_url)
+	SCIM       *config.SCIMConfig // SCIM service provider (B7); nil when not configured
 
-	cfgMu sync.RWMutex
-	cfg   *config.File
+	// scimLast is the time of the last authenticated SCIM request (admin view; per Core instance).
+	scimLast atomic.Int64
+	cfgMu    sync.RWMutex
+	cfg      *config.File
 
 	// prefetching guards concurrent background pulls of the same image.
 	prefetching sync.Map

@@ -60,8 +60,8 @@ func TestLDAPSearchThenBind(t *testing.T) {
 	if id, err := l.CheckPassword(ctx, "carol.jensen@corp.test", "Carol-pw-1"); err != nil || id.Username != "carol.jensen" {
 		t.Fatalf("upn login: %v %+v", err, id)
 	}
-	// Case-insensitive directory; the raw attribute value is returned (the Set lower-cases it).
-	if id, err := l.CheckPassword(ctx, "DAVE.OLSEN", "Dave-pw-1"); err != nil || id.Username != "Dave.Olsen" {
+	// Case-insensitive directory; the username is lower-cased by the username mapping, the raw value kept.
+	if id, err := l.CheckPassword(ctx, "DAVE.OLSEN", "Dave-pw-1"); err != nil || id.Username != "dave.olsen" || id.RawUsername != "Dave.Olsen" {
 		t.Fatalf("case: %v %+v", err, id)
 	}
 

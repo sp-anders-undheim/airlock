@@ -140,3 +140,26 @@ func TestUsernames(t *testing.T) {
 		}
 	}
 }
+
+func TestUsernameMappingAndSCIM(t *testing.T) {
+	m := UsernameMapping{StripDomains: []string{"@Corp.Example"}}
+	if err := m.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		"Carol.Jensen@corp.example": "carol.jensen",
+		"carol@other.example":       "carol@other.example", // unlisted domain: kept (and invalid as a username)
+		" bob ":                     "bob",
+		"@corp.example":             "@corp.example",
+	} {
+		if got := m.Map(in); got != want {
+			t.Errorf("Map(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if err := (&UsernameMapping{StripDomains: []string{"nodot"}}).validate(); err == nil {
+		t.Error("a domain without a dot must be refused")
+	}
+	if err := (&AuthConfig{SCIM: &SCIMConfig{TokenFile: "/x"}}).Validate(); err == nil {
+		t.Error("SCIM without an external provider must be refused")
+	}
+}

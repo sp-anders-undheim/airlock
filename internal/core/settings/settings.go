@@ -47,6 +47,10 @@ var defs = []Def{
 	{Key: "quota.default.cpus", Kind: "float", Default: `1`, Min: 0.1, Max: 64, Label: "CPUs per session", Group: "quota"},
 	{Key: "quota.default.memory_gib", Kind: "float", Default: `2`, Min: 0.125, Max: 512, Label: "Memory per session (GiB)", Group: "quota"},
 	{Key: "quota.default.max_sessions", Kind: "int", Default: `3`, Min: 0, Max: 50, Label: "Max sessions", Group: "quota"},
+	{Key: KeyAutoProvision, Kind: "json", Default: `{"mode":"off","roles":["user"],"rules":[]}`, Label: "Auto-provisioning", Group: "auth"},
+	{Key: KeyAccessRequests, Kind: "bool", Default: `true`, Label: "Access requests", Group: "auth"},
+	{Key: KeySCIMGroupRoles, Kind: "json", Default: `[]`, Label: "SCIM group → roles", Group: "auth"},
+	{Key: KeyLDAPSyncInterval, Kind: "duration", Default: `"15m"`, Min: 0, Max: 7 * 86400, Label: "Directory sync interval (0 = off)", Group: "auth"},
 }
 
 // Defs returns the static definitions.
@@ -176,7 +180,22 @@ func Validate(key string, raw json.RawMessage) (json.RawMessage, error) {
 		if sec := dur.Seconds(); sec < d.Min || sec > d.Max {
 			return nil, fmt.Errorf("%s: out of range", key)
 		}
+		if dur == 0 {
+			return json.Marshal("0")
+		}
 		return json.Marshal(FormatDuration(dur))
+	case "bool":
+		var b bool
+		if err := json.Unmarshal(raw, &b); err != nil {
+			return nil, fmt.Errorf("%s: expected true or false", key)
+		}
+		return json.Marshal(b)
+	case "json":
+		v, ok := jsonValidators[key]
+		if !ok {
+			return nil, fmt.Errorf("%s: no validator", key)
+		}
+		return v(raw)
 	case "int", "float":
 		var f float64
 		if err := json.Unmarshal(raw, &f); err != nil {
@@ -340,6 +359,13 @@ func (s *Snapshot) Float(key string) (float64, bool) {
 		return 0, false
 	}
 	return f, true
+}
+
+// Bool returns a boolean setting.
+func (s *Snapshot) Bool(key string) bool {
+	var b bool
+	_ = json.Unmarshal(s.raw(key), &b)
+	return b
 }
 
 // Int returns an integer setting (0 if unset).

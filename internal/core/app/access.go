@@ -166,6 +166,9 @@ func (a *App) accessState(ctx context.Context, id auth.ExternalIdentity) (*api.A
 		return nil, err
 	}
 	st := deriveState(r, time.Now())
+	if st.State != api.AccessPending && st.State != api.AccessApproved && !a.accessRequestsOn(ctx) {
+		st = api.AccessState{State: api.AccessClosed}
+	}
 	st.Provider, st.ProviderName, st.Username, st.DisplayName, st.Email = id.Provider, a.Auth.ProviderName(id.Provider), id.Username, id.DisplayName, id.Email
 	return &st, nil
 }
@@ -180,6 +183,9 @@ func (a *App) SubmitAccessRequest(ctx context.Context, ra *RequestActor, in api.
 	reason, err := cleanReason(in.Reason)
 	if err != nil {
 		return nil, err
+	}
+	if !a.accessRequestsOn(ctx) {
+		return nil, errf(http.StatusForbidden, "requests_off", "Access requests are switched off. Ask an administrator.")
 	}
 	tx, err := a.DB.BeginTx(ctx, nil)
 	if err != nil {

@@ -84,6 +84,7 @@ func (s *Server) Handler() http.Handler {
 			s.page(w, r, sub, f)
 		})
 	}
+	mux.HandleFunc("/scim/v2/", s.scimProxy)
 	mux.HandleFunc("/api/", s.proxy)
 	mux.HandleFunc("GET /ws/attach/{n}", s.attach)
 	return logx.Middleware(securityHeaders(mux))
@@ -169,7 +170,7 @@ func (s *Server) setNamedCookie(w http.ResponseWriter, name, value string, maxAg
 // is a warning (amber: the provider is down) rather than an error.
 func loginMessage(err error) (string, bool) {
 	switch coreclient.Code(err) {
-	case "disabled", "provider_mismatch":
+	case "disabled", "provider_mismatch", "no_access", "bad_username":
 		return err.Error(), false
 	case "provider_unavailable":
 		return err.Error(), true
@@ -235,15 +236,28 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := s.actor(r)
+	next := "/login"
 	if a.WebToken != "" {
-		_ = s.Core.Do(r.Context(), a, http.MethodPost, "/v1/web/logout", map[string]bool{"all": r.URL.Query().Get("all") == "1"}, nil)
+		var out struct {
+			LogoutURL string `json:"logout_url"`
+		}
+		_ = s.Core.Do(r.Context(), a, http.MethodPost, "/v1/web/logout", map[string]bool{"all": r.URL.Query().Get("all") == "1"}, &out)
+		// RP-initiated logout: the Core built the URL from the IdP's discovery document; only absolute http(s) URLs.
+		if u, err := url.Parse(out.LogoutURL); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
+			next = out.LogoutURL
+		}
 	}
 	if c, err := r.Cookie(RequestCookie); err == nil {
 		_ = s.Core.Do(r.Context(), coreclient.Actor{RequestToken: c.Value, Channel: "web", IP: clientIP(r)}, http.MethodPost, "/v1/access/logout", nil, nil)
 	}
 	s.setCookie(w, "", -1)
 	s.setNamedCookie(w, RequestCookie, "", -1)
-	http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if next != "/login" {
+		// A page, not a 303: browsers apply the form-action CSP to redirects after a form POST.
+		renderDone(w, "logout", true, "", "Signing you out…", next)
+		return
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 // requestProxy serves the request-access page's two calls (state and submit) for a request session only.
@@ -275,6 +289,48 @@ func (s *Server) requestProxy(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
+}
+
+// scimProxy relays SCIM 2.0 requests (/scim/v2/…) from the IdP's provisioning connector to the Core. The gateway
+// never checks, stores or logs the bearer token; it passes it on in its own header and the Core decides.
+func (s *Server) scimProxy(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/scim/v2")
+	if strings.Contains(rest, "..") || strings.ContainsAny(rest, "\\\x00") {
+		http.NotFound(w, r)
+		return
+	}
+	extra := http.Header{}
+	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		extra.Set(api.HeaderSCIMToken, strings.TrimSpace(tok))
+	}
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		extra.Set("Content-Type", ct)
+	}
+	path := "/v1/scim" + rest
+	if r.URL.RawQuery != "" {
+		path += "?" + r.URL.RawQuery
+	}
+	var body io.Reader
+	if r.Method != http.MethodGet && r.Method != http.MethodDelete {
+		body = http.MaxBytesReader(w, r.Body, 1<<20)
+	}
+	a := coreclient.Actor{Channel: "scim", IP: clientIP(r), Client: r.UserAgent()}
+	resp, err := s.Core.Raw(r.Context(), a, r.Method, path, body, extra)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/scim+json")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, `{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"502","detail":"Airlock core is not reachable"}`)
+		return
+	}
+	defer resp.Body.Close()
+	for _, h := range []string{"Content-Type", "Location", "WWW-Authenticate"} {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 16<<20))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

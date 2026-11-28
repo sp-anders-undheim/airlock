@@ -134,7 +134,7 @@ var doneTmpl = template.Must(template.New("done").Parse(`<!doctype html>
 <meta http-equiv="refresh" content="3;url={{.Next}}">
 </head>
 <body data-mode="{{.Mode}}" data-ok="{{.OK}}" data-next="{{.Next}}" data-msg="{{.Msg}}">
-<div class="login"><div class="acard"><div class="sub">{{if .OK}}Signing you in…{{else}}{{.Msg}}{{end}}</div></div></div>
+<div class="login"><div class="acard"><div class="sub">{{.Text}}</div></div></div>
 <script src="/static/js/oidc-done.js"></script>
 </body></html>`))
 
@@ -148,7 +148,15 @@ func (s *Server) oidcDone(w http.ResponseWriter, mode string, ok bool, msg, next
 	}
 	// The return path comes from the browser (and back through the Core): never let it leave this origin.
 	next = localpath.Or(next, def)
+	text := msg
+	if ok {
+		text = "Signing you in…"
+	}
+	renderDone(w, mode, ok, msg, text, next)
+}
+
+func renderDone(w http.ResponseWriter, mode string, ok bool, msg, text, next string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = doneTmpl.Execute(w, map[string]any{"Mode": mode, "OK": ok, "Msg": msg, "Next": next})
+	_ = doneTmpl.Execute(w, map[string]any{"Mode": mode, "OK": ok, "Msg": msg, "Text": text, "Next": next})
 }

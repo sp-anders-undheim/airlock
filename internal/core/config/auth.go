@@ -15,25 +15,40 @@ import (
 type AuthConfig struct {
 	LDAP *LDAPConfig `json:"ldap"`
 	OIDC *OIDCConfig `json:"oidc"`
+	SCIM *SCIMConfig `json:"scim"`
+}
+
+// SCIMConfig enables the SCIM 2.0 service provider (B7): the IdP provisions accounts of the external provider.
+type SCIMConfig struct {
+	// TokenFile holds the bearer token the IdP sends; read on every request so it can be rotated.
+	TokenFile string `json:"token_file"`
+}
+
+// UsernameMapping turns the provider's username into an Airlock username (B9): e.g. a UPN
+// carol.jensen@corp.example becomes carol.jensen when corp.example is listed. A name with an unlisted domain stays
+// as it is (and is invalid, because Airlock usernames can't contain "@").
+type UsernameMapping struct {
+	StripDomains []string `json:"strip_domains"`
 }
 
 // LDAPConfig is the LDAP / Active Directory provider (stage B2).
 type LDAPConfig struct {
-	DisplayName      string         `json:"display_name"`
-	URLs             []string       `json:"urls"`
-	StartTLS         bool           `json:"start_tls"`
-	Insecure         bool           `json:"insecure"` // allows plain ldap:// without TLS (dev only)
-	CAFile           string         `json:"ca_file"`
-	TLSServerName    string         `json:"tls_server_name"`
-	BindDN           string         `json:"bind_dn"`
-	BindPasswordFile string         `json:"bind_password_file"`
-	BaseDN           string         `json:"base_dn"`
-	UserFilter       string         `json:"user_filter"`
-	UPNLogin         bool           `json:"upn_login"`
-	UPNFilter        string         `json:"upn_filter"`
-	ActiveDirectory  *bool          `json:"active_directory"`
-	Attributes       LDAPAttributes `json:"attributes"`
-	Timeout          string         `json:"timeout"`
+	DisplayName      string          `json:"display_name"`
+	URLs             []string        `json:"urls"`
+	StartTLS         bool            `json:"start_tls"`
+	Insecure         bool            `json:"insecure"` // allows plain ldap:// without TLS (dev only)
+	CAFile           string          `json:"ca_file"`
+	TLSServerName    string          `json:"tls_server_name"`
+	BindDN           string          `json:"bind_dn"`
+	BindPasswordFile string          `json:"bind_password_file"`
+	BaseDN           string          `json:"base_dn"`
+	UserFilter       string          `json:"user_filter"`
+	UPNLogin         bool            `json:"upn_login"`
+	UPNFilter        string          `json:"upn_filter"`
+	ActiveDirectory  *bool           `json:"active_directory"`
+	Attributes       LDAPAttributes  `json:"attributes"`
+	Timeout          string          `json:"timeout"`
+	UsernameMapping  UsernameMapping `json:"username_mapping"`
 
 	TimeoutDur time.Duration `json:"-"`
 }
@@ -52,15 +67,20 @@ type OIDCConfig struct {
 	Issuer string `json:"issuer"`
 	// DiscoveryURL overrides where the Core fetches /.well-known/openid-configuration (e.g. a container-network
 	// name when the browser and the Core reach the IdP under different names). Default: issuer + well-known path.
-	DiscoveryURL     string   `json:"discovery_url"`
-	ClientID         string   `json:"client_id"`
-	ClientSecretFile string   `json:"client_secret_file"`
-	RedirectURL      string   `json:"redirect_url"` // the web gateway's /login/oidc/callback as the browser sees it
-	Scopes           []string `json:"scopes"`
-	UsernameClaim    string   `json:"username_claim"`
-	CAFile           string   `json:"ca_file"`
-	Insecure         bool     `json:"insecure"` // allows http:// issuer and discovery URLs (dev only)
-	Timeout          string   `json:"timeout"`
+	DiscoveryURL     string          `json:"discovery_url"`
+	ClientID         string          `json:"client_id"`
+	ClientSecretFile string          `json:"client_secret_file"`
+	RedirectURL      string          `json:"redirect_url"` // the web gateway's /login/oidc/callback as the browser sees it
+	Scopes           []string        `json:"scopes"`
+	UsernameClaim    string          `json:"username_claim"`
+	CAFile           string          `json:"ca_file"`
+	Insecure         bool            `json:"insecure"` // allows http:// issuer and discovery URLs (dev only)
+	Timeout          string          `json:"timeout"`
+	UsernameMapping  UsernameMapping `json:"username_mapping"`
+	// IDPLogout sends the browser to the IdP's end_session_endpoint on sign-out (RP-initiated logout, B9).
+	IDPLogout bool `json:"idp_logout"`
+	// PostLogoutRedirectURL is where the IdP sends the browser back to (default: server.web_url + "/login").
+	PostLogoutRedirectURL string `json:"post_logout_redirect_url"`
 
 	TimeoutDur time.Duration `json:"-"`
 }
@@ -97,7 +117,39 @@ func (a *AuthConfig) Validate() error {
 			return fmt.Errorf("auth.oidc: %w", err)
 		}
 	}
+	if a.SCIM != nil {
+		if a.External() == "" {
+			return fmt.Errorf("auth.scim: needs an external provider (ldap or oidc); SCIM accounts belong to it")
+		}
+		if a.SCIM.TokenFile == "" {
+			return fmt.Errorf("auth.scim: token_file is required")
+		}
+	}
 	return nil
+}
+
+func (m *UsernameMapping) validate() error {
+	for i, d := range m.StripDomains {
+		d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@"))
+		if !strings.Contains(d, ".") || strings.ContainsAny(d, "@ /") {
+			return fmt.Errorf("username_mapping.strip_domains: bad domain %q", m.StripDomains[i])
+		}
+		m.StripDomains[i] = d
+	}
+	return nil
+}
+
+// Map applies the mapping to a provider username: trimmed, lower-cased, a listed domain stripped.
+func (m UsernameMapping) Map(name string) string {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if at := strings.LastIndexByte(name, '@'); at > 0 {
+		for _, d := range m.StripDomains {
+			if name[at+1:] == d {
+				return name[:at]
+			}
+		}
+	}
+	return name
 }
 
 func (l *LDAPConfig) validate() error {
@@ -155,6 +207,9 @@ func (l *LDAPConfig) validate() error {
 	if l.Attributes.Email == "" {
 		l.Attributes.Email = "mail"
 	}
+	if err := l.UsernameMapping.validate(); err != nil {
+		return err
+	}
 	l.TimeoutDur = 5 * time.Second
 	if l.Timeout != "" {
 		d, err := time.ParseDuration(l.Timeout)
@@ -202,6 +257,14 @@ func (o *OIDCConfig) validate() error {
 			return fmt.Errorf("timeout must be a duration between 500ms and 1m")
 		}
 		o.TimeoutDur = d
+	}
+	if err := o.UsernameMapping.validate(); err != nil {
+		return err
+	}
+	if o.PostLogoutRedirectURL != "" {
+		if u, err := url.Parse(o.PostLogoutRedirectURL); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			return fmt.Errorf("post_logout_redirect_url must be an absolute http(s) URL")
+		}
 	}
 	if o.UsernameClaim == "" {
 		o.UsernameClaim = "preferred_username"

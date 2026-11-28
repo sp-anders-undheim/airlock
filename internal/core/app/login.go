@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -51,7 +52,7 @@ func (a *App) loginFailure(ctx context.Context, err error, res *auth.Result, log
 		data["client"] = client
 	}
 	if user != auth.NormalizeLogin(login) {
-		data["login"] = login
+		data["login"] = truncate(login, maxAuditLogin)
 	}
 	pname := a.Auth.ProviderName(provider)
 	e := &Error{Status: http.StatusUnauthorized, Code: "invalid_credentials", Msg: "Wrong username or password."}
@@ -71,8 +72,17 @@ func (a *App) loginFailure(ctx context.Context, err error, res *auth.Result, log
 		}
 		a.loginEvent(ctx, "auth.provider_mismatch", user, channel, ip, map[string]any{"provider": provider, "account_provider": owner, "login": login})
 		e = &Error{Status: http.StatusForbidden, Code: "provider_mismatch", Msg: "This " + pname + " account can't sign in to Airlock."}
+	case errors.Is(err, auth.ErrBadUsername):
+		raw := user
+		if res != nil && res.External != nil && res.External.RawUsername != "" {
+			raw = res.External.RawUsername
+		}
+		e = a.badUsernameError(provider, raw)
 	case errors.Is(err, auth.ErrNoAccount):
 		a.loginEvent(ctx, "login.no_account", user, channel, ip, data)
+		if !a.accessRequestsOn(ctx) {
+			return a.noAccessError()
+		}
 		e = &Error{Status: http.StatusForbidden, Code: "no_account", Msg: "You don't have access to Airlock yet."}
 		if res != nil && res.External != nil {
 			st, serr := a.accessState(ctx, *res.External)
@@ -92,6 +102,32 @@ func (a *App) loginFailure(ctx context.Context, err error, res *auth.Result, log
 	}
 	a.loginEvent(ctx, "login.failure", user, channel, ip, data)
 	return e
+}
+
+// maxAuditLogin bounds a raw login name stored in the audit log.
+const maxAuditLogin = 256
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}
+
+// badUsernameError: the provider authenticated the person, but their name can't be an Airlock username (B9).
+func (a *App) badUsernameError(provider, raw string) *Error {
+	pname := a.Auth.ProviderName(provider)
+	return &Error{Status: http.StatusForbidden, Code: "bad_username",
+		Msg:     "Your " + pname + " username “" + truncate(raw, 64) + "” can't be used in Airlock. Ask an administrator.",
+		Details: map[string]any{"banner": a.sshBanner("your "+pname+" username can't be used here. Ask an administrator.", "")}}
+}
+
+// provisionOrNil auto-provisions the identity of an ErrNoAccount result; nil when the person stays without account.
+func (a *App) provisionOrNil(ctx context.Context, err error, res *auth.Result, channel, ip string) (*auth.Account, error) {
+	if !errors.Is(err, auth.ErrNoAccount) || res == nil || res.External == nil {
+		return nil, nil
+	}
+	return a.autoProvision(ctx, res.External, channel, ip)
 }
 
 // identity builds the identity of an existing account.
@@ -118,6 +154,11 @@ func (a *App) syncExternal(ctx context.Context, res *auth.Result) {
 // login (/v1/auth/result).
 func (a *App) AuthPassword(ctx context.Context, user, pw, channel, ip string) (*api.Identity, error) {
 	res, err := a.Auth.Password(ctx, user, pw)
+	if acc, perr := a.provisionOrNil(ctx, err, res, channel, ip); perr != nil {
+		return nil, a.loginFailure(ctx, perr, res, user, channel, ip, "")
+	} else if acc != nil {
+		res, err = &auth.Result{Account: acc, External: res.External}, nil
+	}
 	if err != nil {
 		return nil, a.loginFailure(ctx, err, res, user, channel, ip, "")
 	}
@@ -178,9 +219,17 @@ func (a *App) LoginResult(ctx context.Context, ev api.LoginEvent, channel, ip, c
 // external provider knows but who has no account yet (B4).
 func (a *App) WebLogin(ctx context.Context, user, pw, ip, client string) (*api.WebLoginResponse, error) {
 	res, err := a.Auth.Password(ctx, user, pw)
+	if acc, perr := a.provisionOrNil(ctx, err, res, "web", ip); perr != nil {
+		return nil, a.loginFailure(ctx, perr, res, user, "web", ip, client)
+	} else if acc != nil {
+		res, err = &auth.Result{Account: acc, External: res.External}, nil
+	}
 	if errors.Is(err, auth.ErrNoAccount) && res != nil && res.External != nil {
 		a.loginEvent(ctx, "login.no_account", res.External.Username, "web", ip,
 			map[string]any{"method": "password", "provider": res.External.Provider, "client": client})
+		if !a.accessRequestsOn(ctx) {
+			return nil, a.noAccessError()
+		}
 		tok, err := a.startRequestSession(ctx, res.External, ip, client)
 		if err != nil {
 			return nil, err
@@ -193,15 +242,16 @@ func (a *App) WebLogin(ctx context.Context, user, pw, ip, client string) (*api.W
 		return nil, a.loginFailure(ctx, err, res, user, "web", ip, client)
 	}
 	a.syncExternal(ctx, res)
-	return a.startWebSession(ctx, res.Account, "password", ip, client)
+	return a.startWebSession(ctx, res.Account, "password", ip, client, "")
 }
 
 // startWebSession creates a normal web session for an account (fresh for the step-up window).
-func (a *App) startWebSession(ctx context.Context, acc *auth.Account, method, ip, client string) (*api.WebLoginResponse, error) {
+// idTokenHint is the raw OIDC ID token, kept for RP-initiated logout ("" for other sign-ins).
+func (a *App) startWebSession(ctx context.Context, acc *auth.Account, method, ip, client, idTokenHint string) (*api.WebLoginResponse, error) {
 	tok := randomToken()
-	_, err := a.DB.ExecContext(ctx, `INSERT INTO web_sessions (token_hash, user_id, expires_at, fresh_until, ip, client)
-		VALUES ($1, $2, now() + make_interval(secs => $3), now() + make_interval(secs => $4), $5, $6)`,
-		HashToken(tok), acc.ID, webSessionTTL.Seconds(), freshWindow.Seconds(), ip, client)
+	_, err := a.DB.ExecContext(ctx, `INSERT INTO web_sessions (token_hash, user_id, expires_at, fresh_until, ip, client, id_token_hint)
+		VALUES ($1, $2, now() + make_interval(secs => $3), now() + make_interval(secs => $4), $5, $6, $7)`,
+		HashToken(tok), acc.ID, webSessionTTL.Seconds(), freshWindow.Seconds(), ip, client, idTokenHint)
 	if err != nil {
 		return nil, err
 	}
@@ -261,14 +311,29 @@ func (a *App) WebReauth(ctx context.Context, act *Actor, pw string) error {
 	return err
 }
 
-// WebLogout ends one web session, or all of the user's web sessions.
-func (a *App) WebLogout(ctx context.Context, act *Actor, all bool) error {
+// WebLogout ends one web session, or all of the user's web sessions. For an OIDC session with idp_logout it
+// returns the IdP's end-session URL (RP-initiated logout), where the gateway sends the browser next.
+func (a *App) WebLogout(ctx context.Context, act *Actor, all bool) (string, error) {
 	var err error
+	hint := ""
 	if all {
 		_, err = a.DB.ExecContext(ctx, `DELETE FROM web_sessions WHERE user_id=$1`, act.UserID)
 	} else {
-		_, err = a.DB.ExecContext(ctx, `DELETE FROM web_sessions WHERE token_hash=$1`, act.WebToken)
+		err = a.DB.QueryRowContext(ctx, `DELETE FROM web_sessions WHERE token_hash=$1 RETURNING id_token_hint`, act.WebToken).Scan(&hint)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
 	}
-	a.loginEvent(ctx, "logout", act.ID.Username, "web", act.IP, map[string]any{"everywhere": all})
-	return err
+	data := map[string]any{"everywhere": all}
+	logoutURL := ""
+	if o := a.oidc(); o != nil && hint != "" && err == nil {
+		post := o.Config().PostLogoutRedirectURL
+		if post == "" && a.WebURL != "" {
+			post = strings.TrimRight(a.WebURL, "/") + "/login"
+		}
+		logoutURL = o.EndSessionURL(ctx, hint, post)
+		data["idp_logout"] = logoutURL != ""
+	}
+	a.loginEvent(ctx, "logout", act.ID.Username, "web", act.IP, data)
+	return logoutURL, err
 }

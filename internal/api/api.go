@@ -13,6 +13,9 @@ const (
 	HeaderClient   = "X-Airlock-Client" // SSH client version or browser name
 	// HeaderRequestToken carries a limited request-access session (web gateway); it only works on /v1/access/me.
 	HeaderRequestToken = "X-Airlock-Request-Token"
+	// HeaderSCIMToken carries the bearer token of a SCIM client from the web gateway to the Core, which checks it
+	// (the Authorization header between gateway and Core holds the gateway's own secret).
+	HeaderSCIMToken = "X-Airlock-SCIM-Token"
 )
 
 // Session states and ended reasons (Arch §5.1).
@@ -264,6 +267,8 @@ const (
 	AccessRejected = "rejected"
 	AccessExpired  = "expired"
 	AccessApproved = "approved"
+	// AccessClosed: access requests are switched off (auth.access_requests) and the person has none pending.
+	AccessClosed = "closed"
 )
 
 // AccessState is the request-access page's view of the signed-in person and their latest request.

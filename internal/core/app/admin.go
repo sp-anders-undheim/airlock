@@ -38,6 +38,10 @@ type AdminUser struct {
 	Keys         int        `json:"keys"`
 	HomeUsed     int64      `json:"home_used"`
 	HomeQuota    int64      `json:"home_quota"`
+	// Provisioning (B7/B8): who disabled the account, a SCIM soft delete, roles set by SCIM groups.
+	DisabledBy    string     `json:"disabled_by,omitempty"`
+	Deprovisioned *time.Time `json:"deprovisioned_at,omitempty"`
+	RolesFromSCIM bool       `json:"roles_from_scim,omitempty"`
 }
 
 // AdminUserInput creates or updates a user. Nil fields are left unchanged on update.
@@ -65,7 +69,8 @@ func (a *App) AdminListUsers(ctx context.Context) ([]AdminUser, error) {
 		u.created_at, u.last_login_at,
 		(SELECT count(*) FROM sessions s WHERE s.user_id=u.id AND s.state<>'ended'),
 		(SELECT count(*) FROM ssh_keys k WHERE k.user_id=u.id),
-		COALESCE((SELECT used_bytes FROM volumes v WHERE v.user_id=u.id), 0)
+		COALESCE((SELECT used_bytes FROM volumes v WHERE v.user_id=u.id), 0),
+		COALESCE(u.disabled_by, ''), u.deprovisioned_at, u.roles_from_scim
 		FROM users u ORDER BY u.username`)
 	if err != nil {
 		return nil, err
@@ -74,12 +79,13 @@ func (a *App) AdminListUsers(ctx context.Context) ([]AdminUser, error) {
 	out := []AdminUser{}
 	for rows.Next() {
 		var u AdminUser
-		var last sql.NullTime
+		var last, deprov sql.NullTime
 		if err := rows.Scan(&u.Username, &u.DisplayName, pq.Array(&u.Roles), &u.Disabled, &u.Provider, &u.Email, &u.ManagedBy, &u.HasPassword, &u.UID,
-			&u.CreatedAt, &last, &u.Active, &u.Keys, &u.HomeUsed); err != nil {
+			&u.CreatedAt, &last, &u.Active, &u.Keys, &u.HomeUsed, &u.DisabledBy, &deprov, &u.RolesFromSCIM); err != nil {
 			return nil, err
 		}
 		u.LastLoginAt = nullTime(last)
+		u.Deprovisioned = nullTime(deprov)
 		u.ProviderName = a.Auth.ProviderName(u.Provider)
 		u.HomeQuota = int64(snap.Quota("home_gib", u.Username, u.Roles) * (1 << 30))
 		out = append(out, u)
@@ -190,6 +196,16 @@ func (a *App) AdminUpdateUser(ctx context.Context, act *Actor, username string, 
 	if in.Password != nil && provider != auth.ProviderStatic {
 		return errf(http.StatusBadRequest, "external_password", "Password is managed in %s.", a.Auth.ProviderName(provider))
 	}
+	var fromSCIM bool
+	if err := a.DB.QueryRowContext(ctx, `SELECT roles_from_scim FROM users WHERE id=$1`, id).Scan(&fromSCIM); err != nil {
+		return err
+	}
+	if mb == "scim" && in.DisplayName != nil {
+		return errf(http.StatusConflict, "managed_by_scim", "Managed by SCIM: change the name in the identity provider.")
+	}
+	if fromSCIM && in.Roles != nil {
+		return errf(http.StatusConflict, "roles_from_scim", "Roles are set by SCIM groups: change the group membership in the identity provider.")
+	}
 	data := map[string]any{"username": username}
 	if in.Roles != nil {
 		if err := a.checkRoles(ctx, *in.Roles); err != nil {
@@ -213,7 +229,8 @@ func (a *App) AdminUpdateUser(ctx context.Context, act *Actor, username string, 
 		if username == act.ID.Username && *in.Disabled {
 			return errf(http.StatusBadRequest, "self_lockout", "you can't disable yourself")
 		}
-		if _, err := a.DB.ExecContext(ctx, `UPDATE users SET disabled=$2 WHERE id=$1`, id, *in.Disabled); err != nil {
+		if _, err := a.DB.ExecContext(ctx, `UPDATE users SET disabled=$2, disabled_by=CASE WHEN $2 THEN $3 ELSE NULL END,
+			deprovisioned_at=CASE WHEN $2 THEN deprovisioned_at ELSE NULL END WHERE id=$1`, id, *in.Disabled, DisabledByAdmin); err != nil {
 			return err
 		}
 		if *in.Disabled {
@@ -380,7 +397,15 @@ func (a *App) AdminSetSetting(ctx context.Context, act *Actor, key string, value
 	if strings.HasPrefix(key, "quota.") && strings.HasSuffix(key, ".home_gib") {
 		a.resizeHomes(ctx)
 	}
+	a.settingChanged(ctx, key)
 	return nil
+}
+
+// settingChanged applies side effects of a changed setting at once (the reconciler would catch up later).
+func (a *App) settingChanged(ctx context.Context, key string) {
+	if key == settings.KeySCIMGroupRoles {
+		a.recomputeAllGroupRoles(ctx)
+	}
 }
 
 // AdminClearSetting removes the UI value (the setting falls back to the default).
@@ -397,6 +422,7 @@ func (a *App) AdminClearSetting(ctx context.Context, act *Actor, key string) err
 		return err
 	}
 	a.Audit.Emit(ctx, act.audit("setting.changed", map[string]any{"key": key, "source": "ui", "change": "cleared"}))
+	a.settingChanged(ctx, key)
 	return nil
 }
 

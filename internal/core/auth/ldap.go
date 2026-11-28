@@ -190,7 +190,8 @@ func (l *LDAP) CheckPassword(ctx context.Context, login, password string) (*Exte
 		}
 		return nil, fail(ErrInvalid, ProviderLDAP, "bind_refused")
 	}
-	id := &ExternalIdentity{Provider: ProviderLDAP, Username: e.GetAttributeValue(l.cfg.Attributes.Username),
+	raw := e.GetAttributeValue(l.cfg.Attributes.Username)
+	id := &ExternalIdentity{Provider: ProviderLDAP, Username: l.cfg.UsernameMapping.Map(raw), RawUsername: raw, DN: e.DN,
 		DisplayName: e.GetAttributeValue(l.cfg.Attributes.DisplayName), Email: e.GetAttributeValue(l.cfg.Attributes.Email)}
 	if id.Username == "" {
 		return nil, fail(ErrInvalid, ProviderLDAP, "no_username_attribute")
