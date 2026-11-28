@@ -1,5 +1,51 @@
 # TEST REPORT — 05-auth-provisioning
 
+## Run T2 — 2026-11-28 23:55–00:05 — PASS (re-check of T1 F1–F3 and the reserved names)
+
+### Summary
+| Suite | Command | Passed | Failed | Flaky | Skipped | Duration |
+|-------|---------|--------|--------|-------|---------|----------|
+| Unit + vet | `make test` (×2, the 2nd after `296cbcb`) | 16 pkgs ok | 0 | 0 | 0 | ~1 min |
+| F1 repro (LDAP) | `test-logs/unicode_probe.py` | 1 | 0 | – | – | 5 s |
+| F2 probe (LDAP, web + SSH) | `test-logs/f2_probe.py` | 2 | 0 | – | – | 5 s |
+| E2E LDAP mode | `make up-ldap && make e2e` | 28 (27 + new Unicode check) | 0 | 0 | 0 | 62 s |
+| SCIM security probe 1 | `test-logs/scim_probe.py` | 68 | 0 | – | – | ~20 s |
+| SCIM security probe 2 | `test-logs/scim_probe2.py` | 18 | 0 | – | – | ~15 s |
+| E2E OIDC mode | `make up-oidc && make e2e` | 34 (2 SCIM checks extended) | 0 | 0 | 0 | 2 min 15 s |
+
+Environment: as T1. Code under test: `574a8de` (F1–F3 fixes) + `296cbcb` (reserved system names) + `803e007` (docs only). The LDAP stack was built from 23:55 and might not include `296cbcb`. That commit only touches `config.ValidUsername`, and none of the LDAP checks depend on it. The OIDC stack was rebuilt afterwards with HEAD `803e007` and is the one used for the reserved-name checks.
+
+### Results
+- **F1 fixed.**
+  - LDAP: the AD user `e2e.kİx…` (U+0130), signing in with its own password, gets *Your Active Directory username “e2e.kİx…” can't be used in Airlock. Ask an administrator.* on the web and the *can't be used here* banner over SSH. The existing `e2e.kix…` account is unaffected and still signs in.
+  - SCIM: `alİce` and `Kate` written with the Kelvin sign (U+212A) → 400 `invalidValue`. POSTing the `İ` twin of an existing OIDC account → 400, so the account is not adopted. `filter=userName eq "<İ twin>"` → 0 results, while the ASCII upper-case name still finds the account.
+- **F2 fixed.**
+  - Web: a 1002-character login is stored as 256 bytes + `…` in `user`.
+  - SSH password: a username of `yy` + 600 × `é` is stored as 130 characters (256 bytes + `…`) and is valid UTF-8 (rune-safe).
+- **F3 fixed.**
+  - PATCH with `active` set to `"notabool"`, `0`, `null` or `{"active":"no"}`, or removing `active` or `userName` → 400 `invalidValue`. The account is unchanged.
+  - PUT with `active: "maybe"` → 400 `invalidValue`.
+  - PUT without `active` still → 200, account stays active (unchanged behaviour).
+- **Reserved names (`296cbcb`):** SCIM `root`, `nobody` and `www-data` → 400 `invalidValue`.
+- Token leakage re-checked: the token is absent from the core and gateway logs (57 KB) and from the audit file (1.1 MB, 31 `scim.auth_failure` events).
+
+### Fixes applied by Tester
+- None (no product changes in T2).
+
+### Tests added
+- `29cd5f9`:
+  - `provisioning_checks.py::unicode_twin`: LDAP İ twin → bad-username text and SSH banner; the real account is unaffected.
+  - `scim_checks.py::static_names` extended: İ, Kelvin and system names → 400; no adoption of a Unicode twin; ASCII case-insensitive filter.
+  - `scim_checks.py::admin_locks` extended: the F3 cases for PATCH and PUT.
+
+### Not tested
+- UI screenshots (same reason as T1).
+- Kelvin and İ names through Keycloak SSO: Keycloak lower-cases with Java rules, so such a name can't be produced as `preferred_username`. That path is covered by the unit tests of `ASCIILower` and the shared `Map`.
+
+### Environment left behind
+- Stack in OIDC mode with all services healthy; provisioning settings at their defaults.
+- Airlock accounts: `admin`, `alice`, `anders`, `bob` (probe account `tstsec6248` deleted). Keycloak: seed users only. Samba: no `e2e*` users. SCIM groups: none. `/tmp/airlock-e2e-*`: none.
+
 ## Run T1 — 2026-11-28 22:55–23:55 — FAIL (1 major security finding, 2 minor; all suites green)
 
 Run T1 was started by a Tester session that got stuck on a tool-approval prompt and was cancelled; this session took it over (its uncommitted E2E scripts were committed as-is first, `22a1bde`) and finished it. No browser/Playwright, no package installs.
