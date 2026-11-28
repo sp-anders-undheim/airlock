@@ -301,8 +301,9 @@ func (s *Server) scimProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	extra := http.Header{}
-	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-		extra.Set(api.HeaderSCIMToken, strings.TrimSpace(tok))
+	// The auth scheme is case-insensitive (RFC 7235 §2.1); some SCIM clients send "bearer".
+	if h := r.Header.Get("Authorization"); len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") {
+		extra.Set(api.HeaderSCIMToken, strings.TrimSpace(h[7:]))
 	}
 	if ct := r.Header.Get("Content-Type"); ct != "" {
 		extra.Set("Content-Type", ct)
