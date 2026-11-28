@@ -55,11 +55,24 @@
       "client_secret_file": "/secrets/oidc_client_secret",
       "redirect_url": "http://localhost:8080/login/oidc/callback",
       "username_claim": "preferred_username",
-      "scopes": ["openid", "profile", "email"]
-    }
+      "scopes": ["openid", "profile", "email"],
+      // Entra ID usernames are UPNs (carol@corp.example); list the domains to strip:
+      // "username_mapping": { "strip_domains": ["corp.example"] },
+      // Sign out at the IdP too (RP-initiated logout); it sends the browser back to server.web_url + /login.
+      "idp_logout": true
+    },
+    // SCIM 2.0 provisioning: the IdP pushes accounts and groups to http://localhost:8080/scim/v2 with this
+    // bearer token (Keycloak has no SCIM client; the E2E plays the IdP).
+    "scim": { "token_file": "/secrets/scim_token" }
   },
 
   "settings": {
+    // Provisioning (stage B7). Left out so you can try it in the admin UI (Login & keys > Provisioning). Examples:
+    //   "auth.auto_provision": { "mode": "rules", "rules": [
+    //       { "claim": "groups", "values": ["airlock-admins"], "roles": ["admin", "user"] },
+    //       { "claim": "groups", "values": ["airlock-ops"], "roles": ["user"] } ] },
+    //   "auth.access_requests": false,
+    //   "scim.group_roles": [ { "group": "Airlock Admins", "roles": ["admin", "user"] } ],
     // Short demo values so you can watch the idle policy happen. Production default: idle-timeout 8h.
     "session.idle_policy": "idle-timeout",
     "session.idle_timeout": "5m",

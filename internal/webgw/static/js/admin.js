@@ -83,6 +83,14 @@
   }
 
   // ---------------------------------------------------------------- users & roles
+  // Status: active, disabled (and by whom, when an IdP or the directory did it), or deprovisioned by SCIM.
+  const userStatus = (u) => {
+    if (u.deprovisioned_at) return h('span', { class: 'badge err', title: 'Deleted in the identity provider (SCIM) on ' + A.time(u.deprovisioned_at) + '. Delete the account to remove its home.' }, 'deprovisioned');
+    if (!u.disabled) return h('span', { class: 'badge' }, 'active');
+    const by = { scim: 'by SCIM', directory: 'by directory sync' }[u.disabled_by];
+    return h('span', {}, h('span', { class: 'badge err' }, 'disabled'), by ? h('div', { class: 'dim', style: 'font-size:11px' }, by) : null);
+  };
+  const scimTag = () => h('span', { class: 'badge', title: 'Name, e-mail and active state come from the identity provider (SCIM).' }, 'SCIM');
   const provTag = (u) => h('span', { class: 'ptag' + (u.provider === 'static' ? '' : ' ext') }, u.provider_name || u.provider);
   const requestsBanner = () => (pending > 0 ? h('div', { class: 'abanner' }, A.icon('inbox'),
     h('span', {}, h('b', {}, pending + ' access request' + (pending === 1 ? '' : 's')), ' waiting'),
@@ -98,9 +106,9 @@
       const pwTitle = external ? 'Password is managed in ' + u.provider_name : ro ? 'Managed by config' : '';
       t.append(h('tr', {}, h('td', {}, h('b', {}, u.username), u.display_name ? h('div', { class: 'dim', style: 'font-size:12px' }, u.display_name) : null),
         h('td', {}, provTag(u)),
-        h('td', {}, u.roles.join(', ')), h('td', {}, u.disabled ? h('span', { class: 'badge err' }, 'disabled') : h('span', { class: 'badge' }, 'active')),
+        h('td', {}, u.roles.join(', '), u.roles_from_scim ? h('div', { class: 'dim', style: 'font-size:11px' }, 'set by SCIM groups') : null), h('td', {}, userStatus(u)),
         h('td', {}, String(u.active_sessions)), h('td', {}, String(u.keys)),
-        h('td', {}, A.gib(u.home_used) + ' / ' + A.quota(u.home_quota)), h('td', {}, u.last_login_at ? A.since(u.last_login_at) : 'never'), h('td', {}, managed(u.managed_by)),
+        h('td', {}, A.gib(u.home_used) + ' / ' + A.quota(u.home_quota)), h('td', {}, u.last_login_at ? A.since(u.last_login_at) : 'never'), h('td', {}, u.managed_by === 'scim' ? scimTag() : managed(u.managed_by)),
         h('td', { class: 'r', style: 'white-space:nowrap' }, h('button', { class: 'btn sm', disabled: ro, on: { click: () => editUser(u, roles) } }, 'Edit'), ' ',
           h('button', { class: 'btn sm', disabled: ro, on: { click: () => patchUser(u.username, { disabled: !u.disabled }) } }, u.disabled ? 'Enable' : 'Disable'), ' ',
           h('button', { class: 'btn sm', disabled: ro || external, title: pwTitle || null, on: { click: () => resetPw(u) } }, 'Reset password'), ' ',
@@ -220,11 +228,17 @@
   }
   const patchUser = (u, p) => A.api('PATCH', '/admin/users/' + u, p).then(render, fail);
   function editUser(u, roles) {
-    const dn = h('input', { type: 'text', value: u.display_name, style: 'width:100%' });
-    const boxes = roles.map((r) => h('label', { style: 'display:block' }, h('input', { type: 'checkbox', value: r.name, checked: u.roles.includes(r.name) }), ' ' + r.name, h('span', { class: 'dim' }, ' · ' + r.permissions.join(', '))));
-    A.modal({ title: 'Edit ' + u.username, body: h('div', {}, h('label', { class: 'field' }, 'Display name'), dn, h('label', { class: 'field' }, 'Roles'), boxes),
+    const scimName = u.managed_by === 'scim', scimRoles = !!u.roles_from_scim;
+    const dn = h('input', { type: 'text', value: u.display_name, style: 'width:100%', disabled: scimName });
+    const boxes = roles.map((r) => h('label', { style: 'display:block' }, h('input', { type: 'checkbox', value: r.name, checked: u.roles.includes(r.name), disabled: scimRoles }), ' ' + r.name, h('span', { class: 'dim' }, ' · ' + r.permissions.join(', '))));
+    const hint = (t) => h('div', { class: 'dim', style: 'font-size:12px;margin-top:4px' }, A.icon('lock'), ' ' + t);
+    A.modal({ title: 'Edit ' + u.username, body: h('div', {}, h('label', { class: 'field' }, 'Display name'), dn, scimName ? hint('Managed by SCIM: change it in the identity provider.') : null,
+      h('label', { class: 'field' }, 'Roles'), boxes, scimRoles ? hint('Set by SCIM groups: change the group membership in the identity provider.') : null),
       buttons: [{ label: 'Cancel', link: true }, { label: 'Save', primary: true, onClick: async (close) => {
-        try { await A.api('PATCH', '/admin/users/' + u.username, { display_name: dn.value, roles: boxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value) }); close(); render(); } catch (e) { fail(e); }
+        const p = {};
+        if (!scimName) p.display_name = dn.value;
+        if (!scimRoles) p.roles = boxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+        try { await A.api('PATCH', '/admin/users/' + u.username, p); close(); render(); } catch (e) { fail(e); }
         return true;
       } }] });
   }
@@ -303,7 +317,150 @@
         else status.replaceWith(h('span', {}, h('span', { class: 'err' }, '● ' + r.error), ' · checked ' + at));
       }, (x) => status.replaceWith(h('span', { class: 'err' }, A.errText(x))));
     }
+    if (e) {
+      const holder = h('div', {});
+      body.append(h('h3', { id: 'provisioning' }, 'Provisioning'), holder);
+      provisioning(holder).catch((x) => holder.append(h('p', { class: 'err' }, A.errText(x))));
+    }
     body.append(h('h3', {}, 'SSH keys'), h('div', { class: 'panel' }, settingRow('keys.max_per_user', 'Max SSH keys per user', 'Default 10. Existing keys above a lowered limit are kept.', 'int')));
+  }
+
+  // ---------------------------------------------------------------- provisioning (B7/B8)
+  // Who gets an account without an admin: auto-provisioning (off / all / ordered rules with roles), the access
+  // request switch, SCIM (status + group → roles) and the LDAP directory sync. Not mocked up (D3): existing style.
+  const RULE_TYPES = {
+    ldap_group: ['Group (nested)', 'CN=Airlock Users,OU=Groups,DC=corp,DC=example', 'ldap'],
+    ldap_filter: ['LDAP filter', '(employeeType=FTE)', 'ldap'],
+    ldap_ou: ['OU / subtree', 'OU=Staff,DC=corp,DC=example', 'ldap'],
+    claim: ['Token claim', 'groups', 'oidc'],
+    email_domain: ['E-mail domain', 'corp.example', ''],
+  };
+  const ruleType = (r) => Object.keys(RULE_TYPES).find((k) => r[k]) || '';
+  const ruleValue = (r) => { const t = ruleType(r); return t === 'claim' ? r.claim + ' ∋ ' + (r.values || []).join(', ') : r[t]; };
+
+  function roleBoxes(roles, selected, disabled) {
+    return h('div', { class: 'chips' }, roles.map((r) => h('label', { style: 'margin-right:10px' },
+      h('input', { type: 'checkbox', value: r.name, checked: selected.includes(r.name), disabled }), ' ' + r.name)));
+  }
+  const checkedRoles = (el) => Array.from(el.querySelectorAll('input:checked')).map((i) => i.value);
+  const lockOr = (s, text) => (s && s.locked ? lock() : h('span', { class: 'dim', style: 'font-size:12px' }, s && s.source === 'ui' ? 'set in the UI' : text || 'default'));
+
+  async function provisioning(holder) {
+    const [p, roles] = await Promise.all([A.api('GET', '/admin/provisioning'), A.api('GET', '/admin/roles')]);
+    const get = (k) => p.settings.find((s) => s.key === k) || { value: null };
+    const prov = p.external, pname = p.external_name;
+    const apS = get('auth.auto_provision'), ap = JSON.parse(JSON.stringify(apS.value || { mode: 'off', roles: ['user'], rules: [] }));
+    ap.rules = ap.rules || []; ap.roles = ap.roles || ['user'];
+    const locked = !!apS.locked;
+    const save = async (key, value) => { try { await A.api('PUT', '/admin/settings/' + encodeURIComponent(key), { value }); A.clear(holder); await provisioning(holder); } catch (x) { fail(x); } };
+
+    // New accounts
+    const mode = h('select', { disabled: locked }, [['off', 'Off: an admin approves every new person'], ['all', 'Everyone ' + pname + ' accepts'], ['rules', 'By rules (first match wins)']]
+      .map(([v, l]) => h('option', { value: v, selected: ap.mode === v }, l)));
+    const defRoles = roleBoxes(roles, ap.roles, locked);
+    const rulesBox = h('div', {});
+    const warn = h('div', { class: 'abanner', style: 'margin:8px 0' }, A.icon('alert'),
+      h('span', {}, 'Everyone ' + pname + ' accepts gets an account. ' + (prov === 'ldap' ? 'Narrow it with base_dn and user_filter in the config file.' : 'Narrow it with the app assignment at the identity provider.')));
+    const drawRules = () => {
+      A.clear(rulesBox);
+      const t = h('table', { class: 't' }, h('tr', {}, ['#', 'Rule', 'Matches', 'Roles', ''].map((x) => h('th', {}, x))));
+      ap.rules.forEach((r, i) => {
+        const t2 = ruleType(r), foreign = RULE_TYPES[t2] && RULE_TYPES[t2][2] && RULE_TYPES[t2][2] !== prov;
+        const mv = (d) => { const j = i + d; if (j < 0 || j >= ap.rules.length) return; [ap.rules[i], ap.rules[j]] = [ap.rules[j], ap.rules[i]]; drawRules(); };
+        t.append(h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, h('b', {}, r.name || (RULE_TYPES[t2] || [t2])[0]), foreign ? h('div', { class: 'err', style: 'font-size:11px' }, 'ignored: not a ' + pname + ' rule') : null),
+          h('td', {}, h('span', { class: 'dim' }, (RULE_TYPES[t2] || [t2])[0] + ' '), h('code', {}, ruleValue(r))), h('td', {}, (r.roles || []).join(', ')),
+          h('td', { class: 'r', style: 'white-space:nowrap' }, h('button', { class: 'btn sm', disabled: locked || i === 0, title: 'Up', on: { click: () => mv(-1) } }, '↑'), ' ',
+            h('button', { class: 'btn sm', disabled: locked || i === ap.rules.length - 1, title: 'Down', on: { click: () => mv(1) } }, '↓'), ' ',
+            h('button', { class: 'btn sm', disabled: locked, on: { click: () => editRule(i) } }, 'Edit'), ' ',
+            h('button', { class: 'btn sm', disabled: locked, on: { click: () => { ap.rules.splice(i, 1); drawRules(); } } }, A.icon('trash')))));
+      });
+      rulesBox.append(ap.rules.length ? t : h('p', { class: 'dim' }, 'No rules yet.'),
+        h('button', { class: 'btn sm', disabled: locked, on: { click: () => editRule(-1) } }, A.icon('plus'), ' Add rule'));
+    };
+    const editRule = (i) => {
+      const r = i >= 0 ? ap.rules[i] : { roles: ['user'] };
+      const types = Object.keys(RULE_TYPES).filter((k) => !RULE_TYPES[k][2] || RULE_TYPES[k][2] === prov);
+      const name = h('input', { type: 'text', value: r.name || '', style: 'width:100%', placeholder: 'e.g. Network admins' });
+      const type = h('select', {}, types.map((k) => h('option', { value: k, selected: ruleType(r) === k }, RULE_TYPES[k][0])));
+      const val = h('input', { type: 'text', style: 'width:100%' });
+      const vals = h('input', { type: 'text', style: 'width:100%', value: (r.values || []).join(', '), placeholder: 'comma-separated, any match (group IDs or names, role values…)' });
+      const valsRow = h('div', {}, h('label', { class: 'field' }, 'Allowed values'), vals);
+      const rb = roleBoxes(roles, r.roles || [], false);
+      const sync = () => { const t2 = type.value; val.placeholder = RULE_TYPES[t2][1]; val.value = r[t2] || (ruleType(r) ? '' : ''); valsRow.style.display = t2 === 'claim' ? '' : 'none'; };
+      type.addEventListener('change', sync); sync();
+      if (ruleType(r)) val.value = r[ruleType(r)];
+      A.modal({ title: i >= 0 ? 'Edit rule' : 'New rule', body: h('div', {}, h('label', { class: 'field' }, 'Name (optional)'), name, h('label', { class: 'field' }, 'Matches when'), type,
+        h('label', { class: 'field' }, 'Value'), val, valsRow, h('label', { class: 'field' }, 'Give these roles'), rb),
+      buttons: [{ label: 'Cancel', link: true }, { label: 'OK', primary: true, onClick: (close) => {
+        const nr = { roles: checkedRoles(rb) };
+        if (name.value.trim()) nr.name = name.value.trim();
+        nr[type.value] = val.value.trim();
+        if (type.value === 'claim') nr.values = vals.value.split(',').map((x) => x.trim()).filter(Boolean);
+        if (i >= 0) ap.rules[i] = nr; else ap.rules.push(nr);
+        close(); drawRules(); return true;
+      } }] });
+    };
+    const show = () => { rulesBox.style.display = mode.value === 'rules' ? '' : 'none'; defWrap.style.display = mode.value === 'all' ? '' : 'none'; warn.style.display = mode.value === 'all' ? '' : 'none'; };
+    const defWrap = h('div', {}, h('label', { class: 'field' }, 'Roles for new accounts'), defRoles);
+    mode.addEventListener('change', show);
+    drawRules();
+    const reqS = get('auth.access_requests');
+    const reqBox = h('input', { type: 'checkbox', checked: reqS.value !== false, disabled: !!reqS.locked });
+    holder.append(h('div', { class: 'panel', style: 'max-width:none' },
+      h('div', { class: 'setting' + (locked ? ' locked' : '') }, h('div', { class: 'sl' }, h('b', {}, 'Auto-provisioning'),
+        h('span', {}, 'People ' + pname + ' signs in, but who have no account yet. Rules are applied once, when the account is created.'), h('span', { class: 'mono', style: 'display:block;font-size:11px' }, 'auth.auto_provision')),
+      h('div', { class: 'sv' }, mode, lockOr(apS))),
+      warn, defWrap, rulesBox,
+      h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn primary', disabled: locked, on: { click: () => save('auth.auto_provision', { mode: mode.value, roles: checkedRoles(defRoles).length ? checkedRoles(defRoles) : ['user'], rules: ap.rules }) } }, 'Save auto-provisioning')),
+      h('div', { class: 'setting' + (reqS.locked ? ' locked' : ''), style: 'margin-top:14px' }, h('div', { class: 'sl' }, h('b', {}, 'Access requests'),
+        h('span', {}, 'People without an account (and not auto-provisioned) can ask for access. Off: they are told to ask an administrator.'), h('span', { class: 'mono', style: 'display:block;font-size:11px' }, 'auth.access_requests')),
+      h('div', { class: 'sv' }, h('label', {}, reqBox, ' Allow requests'), lockOr(reqS)),
+      h('div', {}, h('button', { class: 'btn sm primary', disabled: !!reqS.locked, on: { click: () => save('auth.access_requests', reqBox.checked) } }, 'Save')))));
+    show();
+
+    // SCIM
+    const sc = p.scim, scP = h('div', { class: 'panel', style: 'max-width:none' });
+    holder.append(h('h3', {}, 'SCIM provisioning'), scP);
+    if (!sc.enabled) scP.append(h('p', { class: 'dim' }, 'Not configured. Set auth.scim.token_file in the config file to let the identity provider push accounts and groups.'));
+    else {
+      const c = (t) => h('code', {}, t);
+      scP.append(h('div', { class: 'kv2' }, [['Endpoint', c(sc.endpoint)], ['Token file', c(sc.token_file)], ['Last request', sc.last_request ? A.since(sc.last_request) : 'none yet'],
+        ['Accounts', sc.users + ' managed · ' + sc.deprovisioned + ' deprovisioned'], ['Groups', String(sc.groups)]].map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)])));
+      const grS = get('scim.group_roles'), gl = !!grS.locked, map = JSON.parse(JSON.stringify(grS.value || []));
+      const mapBox = h('div', {});
+      const drawMap = () => {
+        A.clear(mapBox);
+        const t = h('table', { class: 't' }, h('tr', {}, ['SCIM group (name or externalId)', 'Roles', ''].map((x) => h('th', {}, x))));
+        map.forEach((m, i) => {
+          const g = h('input', { type: 'text', value: m.group, style: 'width:260px', disabled: gl });
+          g.addEventListener('input', () => { m.group = g.value; });
+          const rb = roleBoxes(roles, m.roles, gl);
+          rb.addEventListener('change', () => { m.roles = checkedRoles(rb); });
+          t.append(h('tr', {}, h('td', {}, g), h('td', {}, rb), h('td', { class: 'r' }, h('button', { class: 'btn sm', disabled: gl, on: { click: () => { map.splice(i, 1); drawMap(); } } }, A.icon('trash')))));
+        });
+        mapBox.append(map.length ? t : h('p', { class: 'dim' }, 'No mappings: roles of SCIM accounts are managed here in Airlock.'),
+          h('button', { class: 'btn sm', disabled: gl, on: { click: () => { map.push({ group: '', roles: ['user'] }); drawMap(); } } }, A.icon('plus'), ' Add mapping'), ' ',
+          h('button', { class: 'btn sm primary', disabled: gl, on: { click: () => save('scim.group_roles', map.filter((m) => m.group.trim())) } }, 'Save mapping'), ' ', lockOr(grS, ''));
+      };
+      drawMap();
+      scP.append(h('h4', {}, 'Group → roles'), h('p', { class: 'dim', style: 'font-size:12px' }, 'A SCIM account in a mapped group gets exactly the mapped roles (locked in Users & roles). Leaving all mapped groups gives the default roles back.'), mapBox);
+    }
+
+    // Directory sync
+    if (p.ldap_sync) {
+      const ds = h('div', { class: 'panel', style: 'max-width:none' });
+      holder.append(h('h3', {}, 'Directory sync'), ds);
+      ds.append(h('p', { class: 'dim', style: 'font-size:12px' }, 'Disables ' + pname + ' accounts whose directory entry is gone or disabled (this also ends their sessions and SSH key logins), and re-enables accounts it disabled when the entry is active again. A run that would disable more than max(5, 10 %) of the accounts is refused.'),
+        settingRow('auth.ldap_sync.interval', 'Interval', '"0" turns the sync off.', 'duration'));
+      const runs = p.ldap_sync.runs;
+      const t = h('table', { class: 't' }, h('tr', {}, ['Run', 'Result', 'Checked', 'Disabled', 'Re-enabled', ''].map((x) => h('th', {}, x))));
+      for (const r of runs) {
+        t.append(h('tr', {}, h('td', {}, A.since(r.started_at)), h('td', {}, h('span', { class: r.result === 'ok' ? 'ok' : 'err' }, '● ' + r.result)), h('td', {}, String(r.checked)),
+          h('td', {}, String(r.disabled)), h('td', {}, String(r.reenabled)), h('td', { class: 'dim', style: 'font-size:12px' }, r.detail || '')));
+      }
+      ds.append(runs.length ? t : h('p', { class: 'dim' }, 'No runs yet.'),
+        h('button', { class: 'btn sm', on: { click: async (ev) => { ev.target.disabled = true; try { await A.api('POST', '/admin/provisioning/ldap-sync'); } catch (x) { fail(x); } A.clear(holder); await provisioning(holder); } } }, 'Run now'));
+    }
   }
 
   // ---------------------------------------------------------------- image catalogue

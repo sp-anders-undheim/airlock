@@ -67,6 +67,10 @@
       case 'expired':
         form(st, st.previous_reason);
         break;
+      case 'closed':
+        // Access requests are switched off (auth.access_requests): nothing to submit.
+        card(false, head('ban', 'no', 'You don\'t have access to Airlock', 'Ask an administrator.'), h('div', { class: 'actions' }, signOutBtn(false)));
+        break;
       default:
         form(st, '');
     }

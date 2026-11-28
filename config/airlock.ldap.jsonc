@@ -55,11 +55,23 @@
       "user_filter": "(&(objectClass=user)(sAMAccountName={user}))",
       "upn_login": true,
       "attributes": { "username": "sAMAccountName", "display_name": "displayName", "email": "mail" },
-      "timeout": "5s"
+      "timeout": "5s",
+      // Strip these domains from directory usernames (e.g. when "username" is userPrincipalName):
+      // carol.jensen@corp.airlock.test -> carol.jensen. Airlock usernames can't contain "@".
+      "username_mapping": { "strip_domains": ["corp.airlock.test"] }
     }
+    // SCIM 2.0 provisioning (optional): the IdP pushes accounts of the external provider to /scim/v2.
+    // "scim": { "token_file": "/secrets/scim_token" }
   },
 
   "settings": {
+    // Provisioning (stage B7/B8). Left out here so you can try them in the admin UI (Login & keys > Provisioning);
+    // setting them in this file locks them. Examples:
+    //   "auth.auto_provision": { "mode": "rules", "rules": [
+    //       { "name": "DBAs", "ldap_group": "CN=airlock-dba,CN=Users,DC=corp,DC=airlock,DC=test", "roles": ["user", "image-custom"] },
+    //       { "ldap_group": "CN=airlock-users,CN=Users,DC=corp,DC=airlock,DC=test", "roles": ["user"] } ] },
+    //   "auth.access_requests": false,
+    //   "auth.ldap_sync.interval": "15m",   // "0" turns the directory sync off
     // Short demo values so you can watch the idle policy happen. Production default: idle-timeout 8h.
     "session.idle_policy": "idle-timeout",
     "session.idle_timeout": "5m",
