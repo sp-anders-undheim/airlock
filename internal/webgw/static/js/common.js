@@ -69,6 +69,11 @@
     shield: '<path d="M12 2.5 4 6v6c0 4.6 3.4 8.4 8 9.5 4.6-1.1 8-4.9 8-9.5V6z"/>',
     sliders: '<path d="M5 20v-6M5 10V4M12 20v-8M12 8V4M19 20v-4M19 12V4M3 14h4M10 8h4M17 16h4"/>',
     list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+    hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4a1.5 1.5 0 0 1 3 0v7M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 6.5-6 6.5-2.6 0-4.2-1.3-5.6-3.6L3.8 14a1.5 1.5 0 0 1 2.5-1.6L8 14.5"/>',
+    hourglass: '<path d="M6.5 3.5h11M6.5 20.5h11M7.5 3.5c0 4.5 4.5 5.5 4.5 8.5s-4.5 4-4.5 8.5M16.5 3.5c0 4.5-4.5 5.5-4.5 8.5s4.5 4 4.5 8.5"/>',
+    ban: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
+    inbox: '<path d="M3.5 13.5 6 5h12l2.5 8.5V19h-17z"/><path d="M3.5 13.5H9a3 3 0 0 0 6 0h5.5"/>',
+    checkc: '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>',
     hdd: '<rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M5.5 13 8 5h8l2.5 8M7 16.5h.01"/>',
     palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.5-.7 1.5-1.4 0-1.3-1.2-1.4-1.2-2.6 0-.9.7-1.5 1.6-1.5h2.3a4.3 4.3 0 0 0 4.3-4.3c0-4-3.8-7.2-8.5-7.2z"/><circle cx="8" cy="11" r="1" class="fill"/><circle cx="11" cy="7.5" r="1" class="fill"/><circle cx="15.5" cy="8.5" r="1" class="fill"/>',
   };
@@ -198,7 +203,7 @@
     const r = anchor.getBoundingClientRect();
     A.menu(r.right - 240, r.bottom + 4, [
       { head: true, node: h('div', { class: 'head' }, h('b', {}, me.user.display_name || me.user.username),
-        h('span', { class: 'dim' }, (me.user.roles || []).join(', ') + ' · ' + me.user.provider + ' login')) },
+        h('span', { class: 'dim' }, (me.user.roles || []).join(', ') + ' · ' + (me.user.provider_name || me.user.provider) + ' login')) },
       { label: 'All settings…', icon: 'gear', hint: 'theme, font, keys', run: () => (location.href = '/settings') },
       { label: 'Image catalogue', icon: 'box', run: () => (location.href = '/catalogue') },
       { label: 'Keyboard shortcuts', icon: 'terminal', run: A.shortcutsModal },
@@ -514,7 +519,8 @@
     try { await A.api('POST', '/sessions/' + s.number + '/remove'); await A.loadMe(); return true; } catch (e) { A.alert('Can\'t remove #' + s.number, A.errText(e)); return false; }
   };
 
-  // Fresh login modal (UX §2.8): the web asks for the password again before a key is added.
+  // Step-up before adding an SSH key (UX §2.8, auth APPROVED "stepup"): local and LDAP accounts confirm with their
+  // password (the Core checks LDAP users against the directory); valid for 5 minutes (Q44).
   A.reauth = function () {
     return new Promise((resolve) => {
       let done = false;
@@ -525,11 +531,10 @@
         catch (e) { err.textContent = A.errText(e); pw.select(); }
         return true;
       };
-      const m = A.modal({ title: 'Log in again to add a key', onClose: () => { if (!done) resolve(false); },
-        body: h('div', {}, h('p', {}, 'Adding a login key is sensitive, so please confirm it is really you.'),
-          h('label', { class: 'field' }, 'Password for ' + A.me.user.username), pw, err),
+      const m = A.modal({ title: [A.icon('lock'), ' Confirm it\'s you'], onClose: () => { if (!done) resolve(false); },
+        body: h('div', {}, h('p', { class: 'dim' }, 'Enter your password to add an SSH key.'), pw, err),
         enter: () => submit(m.close),
-        buttons: [{ label: 'Cancel', link: true }, { label: 'Continue', primary: true, onClick: (close) => submit(close) }] });
+        buttons: [{ label: 'Cancel', link: true }, { label: 'Confirm', primary: true, onClick: (close) => submit(close) }] });
     });
   };
 

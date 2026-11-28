@@ -80,9 +80,9 @@ func New(core *coreclient.Client, log *slog.Logger, hostKey ssh.Signer) *Gateway
 			err := core.Do(ctx, actorFor(c), "POST", "/v1/auth/password", api.AuthPasswordRequest{Username: c.User(), Password: string(pw)}, &id)
 			if err != nil {
 				time.Sleep(500 * time.Millisecond)
-				return nil, errors.New("invalid credentials")
+				return nil, loginError(err)
 			}
-			return &ssh.Permissions{Extensions: map[string]string{"method": "password"}}, nil
+			return &ssh.Permissions{Extensions: map[string]string{"method": "password", "user": id.Username}}, nil
 		},
 		PublicKeyCallback: func(c ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -92,12 +92,26 @@ func New(core *coreclient.Client, log *slog.Logger, hostKey ssh.Signer) *Gateway
 			if err := core.Do(ctx, actorFor(c), "POST", "/v1/auth/publickey", api.AuthKeyRequest{Username: c.User(), Key: line}, &id); err != nil {
 				return nil, errors.New("key not accepted")
 			}
-			return &ssh.Permissions{Extensions: map[string]string{"method": "publickey", "fingerprint": ssh.FingerprintSHA256(key)}}, nil
+			return &ssh.Permissions{Extensions: map[string]string{"method": "publickey", "fingerprint": ssh.FingerprintSHA256(key), "user": id.Username}}, nil
 		},
 	}
 	cfg.AddHostKey(hostKey)
 	g.cfg = cfg
 	return g
+}
+
+// loginError turns a failed password check into the SSH error. When the Core supplies a message (no access yet,
+// request pending or rejected, account disabled, directory unreachable, use a key; UX §2.1), it is sent as an auth
+// banner so the client prints it before "Permission denied". Wrong passwords and unknown users get nothing extra.
+func loginError(err error) error {
+	plain := errors.New("invalid credentials")
+	var ae *coreclient.APIError
+	if errors.As(err, &ae) {
+		if b, ok := ae.Body.Details["banner"].(string); ok && b != "" {
+			return &ssh.BannerError{Err: plain, Message: b}
+		}
+	}
+	return plain
 }
 
 // Serve accepts connections until ctx is done.
@@ -133,12 +147,16 @@ func (g *Gateway) handleConn(ctx context.Context, nc net.Conn) {
 	rid := logx.NewID("r-")
 	cctx := logx.WithRequestID(ctx, rid)
 	actor := actorFor(sc)
+	if u := sc.Permissions.Extensions["user"]; u != "" {
+		// The Core's canonical username (logins are case-insensitive; a UPN maps to the account name).
+		actor.User = u
+	}
 	method := sc.Permissions.Extensions["method"]
 	fp := sc.Permissions.Extensions["fingerprint"]
 	rctx, cancel := context.WithTimeout(cctx, 10*time.Second)
-	_ = g.Core.Do(rctx, actor, "POST", "/v1/auth/result", api.LoginEvent{Username: sc.User(), Method: method, Fingerprint: fp, Success: true}, nil)
+	_ = g.Core.Do(rctx, actor, "POST", "/v1/auth/result", api.LoginEvent{Username: actor.User, Method: method, Fingerprint: fp, Success: true}, nil)
 	cancel()
-	g.Log.Info("ssh login", "user", sc.User(), "method", method, "remote", actor.IP, "request_id", rid)
+	g.Log.Info("ssh login", "user", actor.User, "method", method, "remote", actor.IP, "request_id", rid)
 
 	// No port forwarding or other global requests.
 	go ssh.DiscardRequests(reqs)

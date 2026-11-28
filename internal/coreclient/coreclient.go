@@ -31,9 +31,11 @@ type Client struct {
 type Actor struct {
 	User     string
 	WebToken string
-	Channel  string
-	IP       string
-	Client   string
+	// RequestToken is a limited request-access session (web gateway, /request pages only).
+	RequestToken string
+	Channel      string
+	IP           string
+	Client       string
 }
 
 // APIError is a non-2xx answer from the Core.
@@ -87,6 +89,9 @@ func (c *Client) headers(ctx context.Context, a Actor, h http.Header) {
 	}
 	if a.WebToken != "" {
 		h.Set(api.HeaderWebToken, a.WebToken)
+	}
+	if a.RequestToken != "" {
+		h.Set(api.HeaderRequestToken, a.RequestToken)
 	}
 	if a.Channel != "" {
 		h.Set(api.HeaderChannel, a.Channel)

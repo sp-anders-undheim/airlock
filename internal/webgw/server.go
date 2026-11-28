@@ -30,6 +30,9 @@ var staticFS embed.FS
 // CookieName is the login cookie.
 const CookieName = "airlock_session"
 
+// RequestCookie holds a limited request-access session (B4): it only opens the /request page.
+const RequestCookie = "airlock_request"
+
 // Server is the web gateway.
 type Server struct {
 	Core         *coreclient.Client
@@ -56,6 +59,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { s.page(w, r, sub, "login.html") })
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
+	mux.HandleFunc("GET /request", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie(RequestCookie); err != nil {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		s.page(w, r, sub, "request.html")
+	})
+	mux.HandleFunc("GET /request/state", s.requestProxy)
+	mux.HandleFunc("POST /request/submit", s.requestProxy)
 	for path, f := range pages {
 		pattern := "GET " + path
 		if path == "/" {
@@ -140,8 +152,27 @@ func (s *Server) actor(r *http.Request) coreclient.Actor {
 }
 
 func (s *Server) setCookie(w http.ResponseWriter, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: value, Path: "/", HttpOnly: true, Secure: s.SecureCookie,
+	s.setNamedCookie(w, CookieName, value, maxAge)
+}
+
+func (s *Server) setNamedCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, Secure: s.SecureCookie,
 		SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
+}
+
+// loginMessage picks the one-line error for the login page (APPROVED texts come from the Core) and whether it
+// is a warning (amber: the provider is down) rather than an error.
+func loginMessage(err error) (string, bool) {
+	switch coreclient.Code(err) {
+	case "disabled", "provider_mismatch":
+		return err.Error(), false
+	case "provider_unavailable":
+		return err.Error(), true
+	}
+	if st := coreclient.Status(err); st == 0 || st >= 500 {
+		return "Airlock is not reachable right now. Try again in a moment.", true
+	}
+	return "Wrong username or password.", false
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -157,17 +188,34 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	err := s.Core.Do(r.Context(), coreclient.Actor{Channel: "web", IP: clientIP(r), Client: BrowserName(r.UserAgent())},
 		http.MethodPost, "/v1/web/login", req, &res)
 	if err != nil {
-		msg := "Wrong username or password."
-		if coreclient.Status(err) == 0 || coreclient.Status(err) >= 500 {
-			msg = "Airlock is not reachable right now. Try again in a moment."
-		}
+		msg, warn := loginMessage(err)
 		if isJSON {
-			writeJSON(w, http.StatusUnauthorized, api.Error{Error: msg, Code: "invalid_credentials"})
+			code := coreclient.Code(err)
+			if code == "" {
+				code = "invalid_credentials"
+			}
+			writeJSON(w, http.StatusUnauthorized, api.Error{Error: msg, Code: code})
 			return
 		}
-		http.Redirect(w, r, "/login?error="+url.QueryEscape(msg)+"&user="+url.QueryEscape(req.Username), http.StatusSeeOther)
+		q := url.Values{"error": {msg}, "user": {req.Username}}
+		if warn {
+			q.Set("level", "warn")
+		}
+		http.Redirect(w, r, "/login?"+q.Encode(), http.StatusSeeOther)
 		return
 	}
+	if res.Kind == api.LoginRequest {
+		// Authenticated by the external provider, but no Airlock account: the request-access page only.
+		s.setCookie(w, "", -1)
+		s.setNamedCookie(w, RequestCookie, res.Token, 1800)
+		if isJSON {
+			writeJSON(w, 200, map[string]any{"kind": res.Kind, "identity": res.Identity})
+			return
+		}
+		http.Redirect(w, r, "/request", http.StatusSeeOther)
+		return
+	}
+	s.setNamedCookie(w, RequestCookie, "", -1)
 	s.setCookie(w, res.Token, 12*3600)
 	if isJSON {
 		writeJSON(w, 200, res.Identity)
@@ -185,8 +233,43 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if a.WebToken != "" {
 		_ = s.Core.Do(r.Context(), a, http.MethodPost, "/v1/web/logout", map[string]bool{"all": r.URL.Query().Get("all") == "1"}, nil)
 	}
+	if c, err := r.Cookie(RequestCookie); err == nil {
+		_ = s.Core.Do(r.Context(), coreclient.Actor{RequestToken: c.Value, Channel: "web", IP: clientIP(r)}, http.MethodPost, "/v1/access/logout", nil, nil)
+	}
 	s.setCookie(w, "", -1)
+	s.setNamedCookie(w, RequestCookie, "", -1)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+// requestProxy serves the request-access page's two calls (state and submit) for a request session only.
+func (s *Server) requestProxy(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(RequestCookie)
+	if err != nil {
+		writeJSON(w, http.StatusUnauthorized, api.Error{Error: "not logged in", Code: "not_logged_in"})
+		return
+	}
+	if r.Method != http.MethodGet && r.Header.Get("X-Airlock-CSRF") != "1" {
+		writeJSON(w, http.StatusForbidden, api.Error{Error: "missing CSRF header", Code: "csrf"})
+		return
+	}
+	a := coreclient.Actor{RequestToken: c.Value, Channel: "web", IP: clientIP(r), Client: BrowserName(r.UserAgent())}
+	var body io.Reader
+	if r.Method == http.MethodPost {
+		body = io.LimitReader(r.Body, 16<<10)
+	}
+	resp, err := s.Core.Raw(r.Context(), a, r.Method, "/v1/access/me", body, nil)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, api.Error{Error: "Airlock core is not reachable", Code: "core_unreachable"})
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		s.setNamedCookie(w, RequestCookie, "", -1)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

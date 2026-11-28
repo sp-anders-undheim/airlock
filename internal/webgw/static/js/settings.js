@@ -64,7 +64,7 @@
     else if (current === 'account') {
       const u = A.me.user;
       body.append(h('h2', {}, 'Account'), h('div', { class: 'panel' }, h('div', { class: 'kv2' }, h('span', { class: 'dim' }, 'User'), h('span', {}, u.username + (u.display_name && u.display_name !== u.username ? ' (' + u.display_name + ')' : '')),
-        h('span', { class: 'dim' }, 'Login type'), h('span', {}, u.provider + ' (password' + (u.has_password ? '' : ' not set') + ', SSH keys)'),
+        h('span', { class: 'dim' }, 'Login type'), h('span', {}, (u.provider_name || u.provider) + (u.provider === 'oidc' ? ' (SSH keys)' : ' (password' + (u.has_password ? '' : ' not set') + ', SSH keys)')),
         h('span', { class: 'dim' }, 'Roles'), h('span', {}, (u.roles || []).join(', ')), h('span', { class: 'dim' }, 'SSH'), h('code', {}, A.me.ssh_hint))),
       h('div', { class: 'panel' }, h('button', { class: 'btn', on: { click: A.signOut } }, A.icon('logout'), ' Sign out'), ' ',
         h('button', { class: 'btn', on: { click: async () => { if (await A.confirm('Sign out everywhere?', ['This ends all your web logins in every browser. Sessions keep running, and SSH connections are not affected.'], 'Sign out everywhere')) { await A.api('POST', '/web/logout', { all: true }).catch(() => {}); location.href = '/login'; } } } }, 'Sign out everywhere')));

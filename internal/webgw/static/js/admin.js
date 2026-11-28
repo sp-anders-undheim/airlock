@@ -4,10 +4,12 @@
 (function () {
   const A = window.Airlock, h = A.h;
   const nav = A.$('#pnav'), body = A.$('#pbody');
-  const sections = [['users', 'Users & roles', 'users'], ['login', 'Login & keys', 'key'], ['images', 'Image catalogue', 'box'], ['quotas', 'Quotas', 'hdd'],
+  const sections = [['users', 'Users & roles', 'users'], ['requests', 'Access requests', 'inbox'], ['login', 'Login & keys', 'key'], ['images', 'Image catalogue', 'box'], ['quotas', 'Quotas', 'hdd'],
     ['stats', 'Statistics', 'chart'], ['policy', 'Session policy', 'clock'], ['motd', 'MOTD', 'megaphone'], ['audit', 'Audit log', 'list']];
-  let current = (location.hash || '#users').slice(1);
-  let info = null, settings = {};
+  const section = () => { const x = (location.hash || '#users').slice(1); return x.startsWith('users') ? 'users' : x; };
+  let current = section();
+  let info = null, settings = {}, pending = 0, reqTab = 'pending';
+  const ext = () => ((info && info.providers) || []).find((p) => p.name !== 'static');
   const lock = () => h('span', { class: 'badge lock', title: 'Defined in the config file. Change it there; the Core reloads it automatically.' }, A.icon('lock'), ' Managed by config');
   const managed = (mb) => (mb === 'config' ? lock() : h('span', { class: 'dim', style: 'font-size:12px' }, 'UI'));
   const fail = (e) => A.alert('That didn\'t work', A.errText(e));
@@ -52,15 +54,24 @@
 
   function renderNav() {
     A.clear(nav).append(h('div', { class: 'pt' }, 'Admin'));
-    for (const [id, label, icon] of sections) nav.append(h('a', { href: '#' + id, class: id === current ? 'active' : '' }, A.icon(icon), label));
+    for (const [id, label, icon] of sections) {
+      nav.append(h('a', { href: '#' + id, class: id === current ? 'active' : '' }, A.icon(icon), label,
+        id === 'requests' && pending > 0 ? h('span', { class: 'nbadge', title: pending + ' pending' }, String(pending)) : null));
+    }
     nav.append(h('div', { class: 'pt', style: 'margin-top:16px' }, 'Go to'), h('a', { href: '/' }, A.icon('home'), 'Home'), h('a', { href: '/workspace' }, A.icon('terminal'), 'Workspace'));
   }
 
+  async function loadCounts() {
+    try { pending = (await A.api('GET', '/admin/access-requests/counts')).pending || 0; } catch (e) { pending = 0; }
+  }
+
   async function render() {
+    await loadCounts();
     renderNav();
     A.clear(body);
     try {
       if (current === 'users') await users();
+      else if (current === 'requests') await requests();
       else if (current === 'login') login();
       else if (current === 'images') await images();
       else if (current === 'quotas') await quotas();
@@ -72,31 +83,30 @@
   }
 
   // ---------------------------------------------------------------- users & roles
+  const provTag = (u) => h('span', { class: 'ptag' + (u.provider === 'static' ? '' : ' ext') }, u.provider_name || u.provider);
+  const requestsBanner = () => (pending > 0 ? h('div', { class: 'abanner' }, A.icon('inbox'),
+    h('span', {}, h('b', {}, pending + ' access request' + (pending === 1 ? '' : 's')), ' waiting'),
+    h('button', { class: 'btn sm', on: { click: () => { location.hash = '#requests'; } } }, 'Review')) : null);
+
   async function users() {
     const [list, roles] = await Promise.all([A.api('GET', '/admin/users'), A.api('GET', '/admin/roles')]);
-    body.append(h('h2', {}, 'Users & roles'), h('p', { class: 'lead' }, 'Static users (v1). Admins can\'t see or revoke users\' SSH keys: to cut off access, disable the user (that blocks every login method). Users from the config file are locked.'));
-    const t = h('table', { class: 't' }, h('tr', {}, ['User', 'Roles', 'Status', 'Sessions', 'Keys', 'Home', 'Last login', 'Managed', ''].map((x) => h('th', {}, x))));
+    body.append(requestsBanner(), h('h2', {}, 'Users & roles'));
+    const t = h('table', { class: 't' }, h('tr', {}, ['User', 'Provider', 'Roles', 'Status', 'Sessions', 'Keys', 'Home', 'Last login', 'Managed', ''].map((x) => h('th', {}, x))));
     for (const u of list) {
       const ro = u.managed_by === 'config';
+      const external = u.provider !== 'static';
+      const pwTitle = external ? 'Password is managed in ' + u.provider_name : ro ? 'Managed by config' : '';
       t.append(h('tr', {}, h('td', {}, h('b', {}, u.username), u.display_name ? h('div', { class: 'dim', style: 'font-size:12px' }, u.display_name) : null),
+        h('td', {}, provTag(u)),
         h('td', {}, u.roles.join(', ')), h('td', {}, u.disabled ? h('span', { class: 'badge err' }, 'disabled') : h('span', { class: 'badge' }, 'active')),
         h('td', {}, String(u.active_sessions)), h('td', {}, String(u.keys)),
         h('td', {}, A.gib(u.home_used) + ' / ' + A.quota(u.home_quota)), h('td', {}, u.last_login_at ? A.since(u.last_login_at) : 'never'), h('td', {}, managed(u.managed_by)),
-        h('td', { class: 'r' }, h('button', { class: 'btn sm', disabled: ro, on: { click: () => editUser(u, roles) } }, 'Edit'), ' ',
+        h('td', { class: 'r', style: 'white-space:nowrap' }, h('button', { class: 'btn sm', disabled: ro, on: { click: () => editUser(u, roles) } }, 'Edit'), ' ',
           h('button', { class: 'btn sm', disabled: ro, on: { click: () => patchUser(u.username, { disabled: !u.disabled }) } }, u.disabled ? 'Enable' : 'Disable'), ' ',
-          h('button', { class: 'btn sm', disabled: ro, on: { click: () => resetPw(u) } }, 'Reset password'), ' ',
+          h('button', { class: 'btn sm', disabled: ro || external, title: pwTitle || null, on: { click: () => resetPw(u) } }, 'Reset password'), ' ',
           h('button', { class: 'btn sm', disabled: ro, title: 'Delete the user, end their sessions and delete their home volume', on: { click: () => delUser(u) } }, A.icon('trash')))));
     }
-    body.append(h('div', { class: 'panel' }, t));
-    // create user
-    const un = h('input', { type: 'text', placeholder: 'username' }), dn = h('input', { type: 'text', placeholder: 'Display name' }), pw = h('input', { type: 'password', placeholder: 'min 8 characters' });
-    const rbox = h('span', {}, roles.map((r) => h('label', { style: 'margin-right:10px' }, h('input', { type: 'checkbox', value: r.name, checked: r.name === 'user' }), ' ' + r.name)));
-    body.append(h('h3', {}, 'Create user'), h('div', { class: 'panel' }, h('div', { class: 'formrow' }, h('div', {}, h('label', { class: 'field' }, 'Username'), un), h('div', {}, h('label', { class: 'field' }, 'Display name'), dn),
-      h('div', {}, h('label', { class: 'field' }, 'Password'), pw), h('div', {}, h('label', { class: 'field' }, 'Roles'), rbox),
-      h('button', { class: 'btn primary', on: { click: async () => {
-        const rs = [...rbox.querySelectorAll('input:checked')].map((x) => x.value);
-        try { await A.api('POST', '/admin/users', { username: un.value.trim(), display_name: dn.value, password: pw.value, roles: rs }); render(); } catch (e) { fail(e); }
-      } } }, 'Create'))));
+    body.append(h('div', { class: 'panel', style: 'max-width:none' }, t), addUserForm(roles));
     // roles
     const rt = h('table', { class: 't' }, h('tr', {}, ['Role', 'Permissions', 'Users', 'Managed', ''].map((x) => h('th', {}, x))));
     for (const r of roles) {
@@ -107,6 +117,106 @@
           h('button', { class: 'btn sm', disabled: ro || r.users > 0, title: r.users > 0 ? 'Still assigned to users' : '', on: { click: async () => { if (await A.confirm('Delete role ' + r.name + '?', [], 'Delete', { danger: true })) A.api('DELETE', '/admin/roles/' + r.name).then(render, fail); } } }, A.icon('trash')))));
     }
     body.append(h('h3', {}, 'Roles and permissions'), h('div', { class: 'panel' }, rt, h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn', on: { click: () => editRole({ name: '', description: '', permissions: ['session:use'] }) } }, A.icon('plus'), ' New role'))));
+    if (location.hash === '#users-add') { const f = A.$('#addUser'); if (f) { f.scrollIntoView(); f.querySelector('input').focus(); } }
+  }
+
+  // Add user: a local account (with password) or an external user in advance (no password, UX §5).
+  function addUserForm(roles) {
+    const e = ext();
+    const sel = e ? h('select', {}, h('option', { value: e.name }, e.display_name), h('option', { value: 'static' }, 'Local account')) : null;
+    const un = h('input', { type: 'text', placeholder: 'username', autocomplete: 'off' });
+    const dn = h('input', { type: 'text' });
+    const pw = h('input', { type: 'password', placeholder: 'min 8 characters', autocomplete: 'new-password' });
+    const pwBox = h('div', {}, h('label', { class: 'field' }, 'Password'), pw);
+    const hint = h('div', { class: 'dim', style: 'font-size:12px;margin-top:8px' });
+    const rbox = h('span', {}, roles.map((r) => h('label', { style: 'margin-right:10px' }, h('input', { type: 'checkbox', value: r.name, checked: r.name === 'user' }), ' ' + r.name)));
+    const sync = () => {
+      const external = sel && sel.value !== 'static';
+      pwBox.style.display = external ? 'none' : '';
+      dn.placeholder = external ? 'from ' + e.display_name : 'Display name';
+      hint.textContent = external ? 'Must match the ' + e.display_name + ' username.' : '';
+    };
+    if (sel) sel.addEventListener('change', sync);
+    sync();
+    const create = async () => {
+      const provider = sel ? sel.value : 'static';
+      const rs = [...rbox.querySelectorAll('input:checked')].map((x) => x.value);
+      const req = { username: un.value.trim(), display_name: dn.value, roles: rs, provider };
+      if (provider === 'static') req.password = pw.value;
+      try { await A.api('POST', '/admin/users', req); location.hash = '#users'; render(); } catch (x) { fail(x); }
+    };
+    return [h('h3', {}, 'Add user'), h('div', { class: 'panel', id: 'addUser' }, h('div', { class: 'formrow' },
+      sel ? h('div', {}, h('label', { class: 'field' }, 'Signs in with'), sel) : null,
+      h('div', {}, h('label', { class: 'field' }, 'Username'), un), h('div', {}, h('label', { class: 'field' }, 'Display name (optional)'), dn),
+      pwBox, h('div', {}, h('label', { class: 'field' }, 'Roles'), rbox),
+      h('button', { class: 'btn primary', on: { click: create } }, 'Create')), hint)];
+  }
+
+  // ---------------------------------------------------------------- access requests (B4, Q37)
+  // "2 days ago" / "in 28 days" (long form, as in the approved mockup).
+  function rel(t) {
+    const s = (new Date(t).getTime() - Date.now()) / 1000, a = Math.abs(s);
+    const [n, u] = a < 90 ? [0, ''] : a < 5400 ? [Math.round(a / 60), 'minute'] : a < 129600 ? [Math.round(a / 3600), 'hour'] : [Math.round(a / 86400), 'day'];
+    if (!u) return 'just now';
+    const txt = n + ' ' + u + (n === 1 ? '' : 's');
+    return s < 0 ? txt + ' ago' : 'in ' + txt;
+  }
+  const person = (r) => h('td', { class: 'person' }, h('b', {}, r.display_name || r.username), h('span', { class: 'mono' }, r.username), r.email ? h('span', { class: 'em' }, r.email) : null);
+  const firstName = (r) => (r.display_name || r.username).split(/\s+/)[0];
+
+  async function requests() {
+    const l = await A.api('GET', '/admin/access-requests?status=' + reqTab);
+    pending = l.counts.pending || 0;
+    renderNav();
+    body.append(h('h2', {}, 'Access requests'), h('div', { class: 'atabs' }, [['pending', 'Pending'], ['rejected', 'Rejected'], ['expired', 'Expired'], ['approved', 'Approved']].map(([k, label]) =>
+      h('a', { href: '#requests', class: reqTab === k ? 'active' : '', on: { click: (e) => { e.preventDefault(); reqTab = k; render(); } } }, label + ' (' + (l.counts[k] || 0) + ')'))));
+    if (!l.requests.length) {
+      if (reqTab === 'pending') {
+        body.append(h('div', { class: 'panel empty' }, A.icon('checkc'), h('b', {}, 'No pending requests'),
+          h('button', { class: 'btn', on: { click: () => { location.hash = '#users-add'; current = 'users'; render(); } } }, A.icon('plus'), ' Add user')));
+      } else body.append(h('div', { class: 'panel dim' }, 'Nothing here.'));
+      return;
+    }
+    const pendingTab = reqTab === 'pending';
+    const cols = pendingTab ? ['Person', 'Reason', 'Requested', 'Expires', ''] : ['Person', 'Reason', 'Requested', reqTab === 'expired' ? 'Expired' : 'Decided', 'By', reqTab === 'approved' ? 'Roles' : 'Note'];
+    const t = h('table', { class: 't' }, h('tr', {}, cols.map((x) => h('th', {}, x))));
+    for (const r of l.requests) {
+      const reason = r.reason ? h('td', { style: 'max-width:380px;white-space:pre-wrap' }, r.reason) : h('td', { class: 'dim' }, 'no reason given');
+      if (pendingTab) {
+        const soon = (new Date(r.expires_at).getTime() - Date.now()) / 86400000 <= 7;
+        t.append(h('tr', {}, person(r), reason, h('td', {}, rel(r.created_at)), h('td', { class: soon ? 'warn' : '' }, rel(r.expires_at)),
+          h('td', { class: 'r', style: 'white-space:nowrap' }, h('button', { class: 'btn sm', on: { click: () => rejectReq(r) } }, 'Reject…'), ' ',
+            h('button', { class: 'btn sm primary', on: { click: () => approveReq(r) } }, 'Approve…'))));
+      } else {
+        t.append(h('tr', {}, person(r), reason, h('td', {}, rel(r.created_at)), h('td', {}, r.decided_at ? rel(r.decided_at) : '—'),
+          h('td', {}, r.decided_by || (reqTab === 'expired' ? 'system' : '—')),
+          h('td', { style: 'max-width:300px;white-space:pre-wrap' }, reqTab === 'approved' ? (r.roles || []).join(', ') : r.note || '—')));
+      }
+    }
+    body.append(h('div', { class: 'panel', style: 'max-width:none' }, t));
+  }
+
+  async function approveReq(r) {
+    const roles = await A.api('GET', '/admin/roles');
+    const boxes = roles.map((x) => h('label', { style: 'margin-right:14px' }, h('input', { type: 'checkbox', value: x.name, checked: x.name === 'user' }), ' ' + x.name));
+    A.modal({ title: 'Approve ' + (r.display_name || r.username), body: h('div', {},
+      h('div', { class: 'idbox' }, h('span', { class: 'k' }, 'Username'), h('span', { class: 'mono' }, r.username), h('span', { class: 'k' }, 'Email'), h('span', {}, r.email || '—'),
+        h('span', { class: 'k' }, 'Provider'), h('span', {}, r.provider_name)),
+      h('label', { class: 'field' }, 'Roles'), h('div', {}, boxes)),
+    buttons: [{ label: 'Cancel', link: true }, { label: 'Approve', primary: true, onClick: async (close) => {
+      const rs = boxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+      try { await A.api('POST', '/admin/access-requests/' + r.id + '/approve', { roles: rs }); close(); render(); } catch (e) { fail(e); }
+      return true;
+    } }] });
+  }
+
+  function rejectReq(r) {
+    const note = h('textarea', { rows: 3, maxlength: 500, style: 'width:100%' });
+    A.modal({ title: 'Reject ' + (r.display_name || r.username) + '\'s request?', body: h('div', {}, h('label', { class: 'field' }, 'Note to ' + firstName(r) + ' (optional)'), note),
+      buttons: [{ label: 'Cancel', link: true }, { label: 'Reject', danger: true, onClick: async (close) => {
+        try { await A.api('POST', '/admin/access-requests/' + r.id + '/reject', { note: note.value }); close(); render(); } catch (e) { fail(e); }
+        return true;
+      } }] });
   }
   const patchUser = (u, p) => A.api('PATCH', '/admin/users/' + u, p).then(render, fail);
   function editUser(u, roles) {
@@ -139,10 +249,40 @@
   }
 
   // ---------------------------------------------------------------- login & keys
+  // Read-only sign-in providers (UX §5): providers are config-file only; secrets are shown as file paths, never values.
   function login() {
-    body.append(h('h2', {}, 'Login & keys'), h('p', { class: 'lead' }, 'Users manage their own SSH login keys (New and Delete) in the SSH menu and in All settings… › SSH keys. There is no switch to turn self-service keys off.'),
-      h('div', { class: 'panel' }, settingRow('keys.max_per_user', 'Max SSH keys per user', 'Default 10. Existing keys above a lowered limit are kept.', 'int')),
-      h('div', { class: 'panel' }, h('b', {}, 'Auth providers'), h('p', { class: 'dim', style: 'margin:4px 0 0' }, 'v1: static (users in the config file or created here). LDAP, OIDC and SAML come later.')));
+    const provs = (info && info.providers) || [];
+    const e = ext();
+    const pt = h('table', { class: 't' }, h('tr', {}, ['Provider', 'Used for', 'Users', ''].map((x) => h('th', {}, x))));
+    for (const p of provs) {
+      pt.append(h('tr', {}, h('td', {}, h('b', {}, p.display_name)), h('td', {}, p.used_for), h('td', {}, String(p.users)), h('td', { class: 'r' }, lock())));
+    }
+    body.append(h('h2', {}, 'Login & keys'), h('p', { class: 'lead' }, 'Set in the config file.'),
+      h('h3', {}, 'Sign-in providers'), h('div', { class: 'panel' }, pt));
+    if (e && e.ldap) {
+      const l = e.ldap, c = (t) => h('code', {}, t), sep = () => h('span', { class: 'dim' }, ' · ');
+      const tlsMode = l.urls.some((u) => u.startsWith('ldaps://')) ? 'LDAPS' : l.start_tls ? 'StartTLS' : 'none (insecure, dev only)';
+      const status = h('span', { class: 'dim' }, 'checking…');
+      const kv = [
+        ['Type', [c('ldap'), l.active_directory !== false ? ' (Active Directory)' : '']],
+        ['Server', l.urls.map((u, i) => [i ? ', ' : '', c(u)])],
+        ['TLS', [tlsMode, l.ca_file ? [sep(), 'CA bundle ', c(l.ca_file)] : null]],
+        ['Service account', [c(l.bind_dn), sep(), 'password file ', c(l.bind_password_file)]],
+        ['User search', ['base ', c(l.base_dn), sep(), 'filter ', c(l.user_filter), l.upn_login ? [sep(), 'UPN ', c(l.upn_filter)] : null]],
+        ['Attributes', ['username ', c(l.attributes.username), sep(), 'name ', c(l.attributes.display_name), sep(), 'email ', c(l.attributes.email)]],
+        ['SSH', e.ssh],
+        ['Status', status],
+      ];
+      body.append(h('h3', {}, e.display_name + ' settings'), h('div', { class: 'panel' }, h('div', { class: 'kv2' }, kv.map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)]))));
+      A.api('GET', '/admin/providers/check').then((r) => {
+        A.clear(status);
+        if (!r) return;
+        const at = A.time(r.checked_at);
+        if (r.ok) status.replaceWith(h('span', {}, h('span', { class: 'ok' }, '● reachable'), ' · bind + search ' + r.ms + ' ms · checked ' + at));
+        else status.replaceWith(h('span', {}, h('span', { class: 'err' }, '● ' + r.error), ' · checked ' + at));
+      }, (x) => status.replaceWith(h('span', { class: 'err' }, A.errText(x))));
+    }
+    body.append(h('h3', {}, 'SSH keys'), h('div', { class: 'panel' }, settingRow('keys.max_per_user', 'Max SSH keys per user', 'Default 10. Existing keys above a lowered limit are kept.', 'int')));
   }
 
   // ---------------------------------------------------------------- image catalogue
@@ -272,7 +412,7 @@
     body.append(h('div', { class: 'panel', style: 'max-width:none' }, t));
   }
 
-  window.addEventListener('hashchange', () => { current = (location.hash || '#users').slice(1); render(); });
+  window.addEventListener('hashchange', () => { current = section(); render(); });
   let booted = false;
   A.onMe(async () => {
     if (booted) return;
