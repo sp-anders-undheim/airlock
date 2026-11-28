@@ -235,6 +235,9 @@ def run(t):
 
     # ------------------------------------------------------------------ IdP down
     def idp_down():
+        # Stopping Keycloak (start-dev, embedded H2) right after the logins above sometimes loses its users on the
+        # next start (seen on fresh volumes); give it a moment to settle first. See TEST-REPORT 04 (F2).
+        time.sleep(5)
         r = t.sh("docker compose --profile auth-sim stop keycloak", timeout=120)
         assert r.returncode == 0, r.stderr
         try:
