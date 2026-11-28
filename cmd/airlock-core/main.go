@@ -1,0 +1,215 @@
+// Command airlock-core is the Core: internal API, reconciler, auth, runtime and storage drivers. It is the only
+// component with credentials for the state store and the runtime API.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"airlock/internal/core/app"
+	"airlock/internal/core/audit"
+	"airlock/internal/core/auth"
+	"airlock/internal/core/config"
+	"airlock/internal/core/runtime"
+	"airlock/internal/core/runtime/docker"
+	"airlock/internal/core/runtime/kubernetes"
+	"airlock/internal/core/server"
+	"airlock/internal/core/storage"
+	"airlock/internal/core/store"
+	"airlock/internal/logx"
+)
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	switch cmd {
+	case "serve":
+		if err := serve(); err != nil {
+			fmt.Fprintln(os.Stderr, "airlock-core:", err)
+			os.Exit(1)
+		}
+	case "healthcheck":
+		os.Exit(healthcheck("http://127.0.0.1" + env("AIRLOCK_LISTEN", ":7000") + "/healthz"))
+	case "gen-secrets":
+		dir := "/secrets"
+		if len(os.Args) > 2 {
+			dir = os.Args[2]
+		}
+		if err := genSecrets(dir); err != nil {
+			fmt.Fprintln(os.Stderr, "gen-secrets:", err)
+			os.Exit(1)
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "usage: airlock-core [serve|healthcheck|gen-secrets DIR]")
+		os.Exit(2)
+	}
+}
+
+func healthcheck(url string) int {
+	c := &http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get(url)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return 1
+	}
+	return 0
+}
+
+// genSecrets creates the demo secrets on first run (never overwrites). For the local PoC only.
+func genSecrets(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	_ = os.Chmod(dir, 0o755)
+	files := map[string]int{"core_api_secret": 40, "postgres_password": 32, "admin_password": 14, "alice_password": 14, "bob_password": 14}
+	for name, n := range files {
+		p := filepath.Join(dir, name)
+		if _, err := os.Stat(p); err == nil {
+			continue
+		}
+		if err := os.WriteFile(p, []byte(randomString(n)+"\n"), 0o644); err != nil {
+			return err
+		}
+		fmt.Println("created", p)
+	}
+	return nil
+}
+
+func randomString(n int) string {
+	const alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b)
+}
+
+func serve() error {
+	log := logx.New("core")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfgPath := env("AIRLOCK_CONFIG", "/etc/airlock/airlock.jsonc")
+	cfg, sum, err := config.Load(cfgPath)
+	if err != nil {
+		return fmt.Errorf("config %s: %w", cfgPath, err)
+	}
+	secretB, err := os.ReadFile(env("AIRLOCK_CORE_SECRET_FILE", "/secrets/core_api_secret"))
+	if err != nil {
+		return fmt.Errorf("core secret: %w", err)
+	}
+	secret := strings.TrimSpace(string(secretB))
+	if len(secret) < 16 {
+		return errors.New("core secret too short")
+	}
+	dbCfg, err := store.ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, dbCfg, log)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	auditFile := env("AIRLOCK_AUDIT_FILE", cfg.Server.AuditFile)
+	sink, err := audit.New(db, auditFile, log.With("stream", "audit"))
+	if err != nil {
+		return fmt.Errorf("audit: %w", err)
+	}
+
+	var rt runtime.Driver
+	var st storage.Driver
+	var dockerDrv *docker.Driver
+	switch cfg.Runtime.Driver {
+	case "docker":
+		d := cfg.Runtime.Docker
+		dockerDrv = docker.NewDriver(orDefault(d.Socket, "/var/run/dind/docker.sock"), orDefault(d.Network, "airlock-sessions"),
+			orDefault(d.InitPath, "/airlock-init"), d.PIDsLimit)
+		rt = dockerDrv
+		st = &storage.DockerVolumes{RT: dockerDrv}
+	case "kubernetes":
+		rt, st = kubernetes.Driver{}, storage.Kubernetes{}
+		log.Warn("the kubernetes runtime driver is a stub in v1; sessions will not start")
+	default:
+		return fmt.Errorf("unknown runtime driver %q", cfg.Runtime.Driver)
+	}
+
+	a := &app.App{DB: db, RT: rt, Storage: st, Pool: cfg.Storage.Pools[0].Name, Auth: &auth.Static{DB: db}, Audit: sink, Log: log,
+		ServerName: orDefault(cfg.Server.Name, "airlock"), SSHHint: cfg.Server.SSHHint}
+	if err := a.ApplyConfig(ctx, cfg); err != nil {
+		return fmt.Errorf("apply config: %w", err)
+	}
+	a.StartupRecovery(ctx)
+
+	if dockerDrv != nil {
+		go func() {
+			for i := 0; ; i++ {
+				if err := dockerDrv.EnsureNetwork(ctx); err == nil {
+					log.Info("session network ready", "network", dockerDrv.Network)
+					return
+				} else if i%10 == 0 {
+					log.Warn("waiting for the docker daemon", "error", err.Error())
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(2 * time.Second):
+				}
+			}
+		}()
+	}
+	go a.RunReconciler(ctx)
+	go config.Watch(ctx, cfgPath, 3*time.Second, sum, log, func(f *config.File) {
+		if err := a.ApplyConfig(context.Background(), f); err != nil {
+			log.Error("apply config", "error", err.Error())
+		}
+	})
+
+	srv := &http.Server{
+		Addr:              env("AIRLOCK_LISTEN", ":7000"),
+		Handler:           (&server.Server{App: a, Secret: secret, Log: log}).Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListenAndServe() }()
+	log.Info("airlock-core listening", "addr", srv.Addr, "runtime", rt.Name(), "storage", st.Name(), "version", app.Version)
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		return err
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return srv.Shutdown(sctx)
+}
+
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}

@@ -1,0 +1,738 @@
+// Package server exposes the Core's internal API to the gateways (JSON over HTTP, WebSocket for terminals),
+// authenticated with a shared secret read from a file.
+package server
+
+import (
+	"bufio"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"airlock/internal/api"
+	"airlock/internal/core/app"
+	"airlock/internal/core/settings"
+	"airlock/internal/logx"
+	"airlock/internal/ws"
+)
+
+// Server is the Core API.
+type Server struct {
+	App    *app.App
+	Secret string
+	Log    *slog.Logger
+}
+
+type ctxActor struct{}
+
+func actorFrom(r *http.Request) *app.Actor { return r.Context().Value(ctxActor{}).(*app.Actor) }
+
+// Handler builds the routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if err := s.App.DB.PingContext(ctx); err != nil {
+			http.Error(w, "db down", http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, "ok\n")
+	})
+
+	// gateway-level endpoints (shared secret, no acting user)
+	mux.Handle("POST /v1/auth/password", s.gw(s.authPassword))
+	mux.Handle("POST /v1/auth/publickey", s.gw(s.authPublicKey))
+	mux.Handle("POST /v1/auth/result", s.gw(s.authResult))
+	mux.Handle("POST /v1/web/login", s.gw(s.webLogin))
+
+	// user endpoints
+	u := func(pattern string, h func(http.ResponseWriter, *http.Request)) { mux.Handle(pattern, s.user(h, "")) }
+	u("GET /v1/me", s.me)
+	u("GET /v1/sessions", s.listSessions)
+	u("POST /v1/sessions", s.createSession)
+	u("GET /v1/sessions/{n}", s.getSession)
+	u("POST /v1/sessions/{n}/stop", s.sessionAction)
+	u("POST /v1/sessions/{n}/restart", s.sessionAction)
+	u("POST /v1/sessions/{n}/recreate", s.sessionAction)
+	u("POST /v1/sessions/{n}/remove", s.sessionAction)
+	u("DELETE /v1/sessions/{n}", s.sessionAction)
+	u("POST /v1/sessions/{n}/rename", s.sessionAction)
+	u("POST /v1/sessions/{n}/seen", s.sessionAction)
+	u("GET /v1/sessions/{n}/attach", s.attach)
+	u("POST /v1/notices/seen", s.noticesSeen)
+	u("GET /v1/catalogue", s.catalogue)
+	u("PUT /v1/favourites/{image}", s.favourite)
+	u("DELETE /v1/favourites/{image}", s.favourite)
+	u("GET /v1/prefs", s.getPrefs)
+	u("PUT /v1/prefs", s.putPrefs)
+	u("GET /v1/keys", s.listKeys)
+	u("POST /v1/keys", s.addKey)
+	u("DELETE /v1/keys/{id}", s.deleteKey)
+	u("POST /v1/web/reauth", s.webReauth)
+	u("POST /v1/web/logout", s.webLogout)
+
+	// admin endpoints
+	ad := func(pattern, perm string, h func(http.ResponseWriter, *http.Request)) { mux.Handle(pattern, s.user(h, perm)) }
+	ad("GET /v1/admin/info", "admin:", s.adminInfo)
+	ad("GET /v1/admin/users", "admin:users", s.adminUsers)
+	ad("POST /v1/admin/users", "admin:users", s.adminCreateUser)
+	ad("PATCH /v1/admin/users/{u}", "admin:users", s.adminUpdateUser)
+	ad("DELETE /v1/admin/users/{u}", "admin:users", s.adminDeleteUser)
+	ad("GET /v1/admin/roles", "admin:", s.adminRoles)
+	ad("PUT /v1/admin/roles/{name}", "admin:users", s.adminSaveRole)
+	ad("DELETE /v1/admin/roles/{name}", "admin:users", s.adminDeleteRole)
+	ad("GET /v1/admin/settings", "admin:", s.adminSettings)
+	ad("PUT /v1/admin/settings/{key}", "admin:", s.adminSetSetting)
+	ad("DELETE /v1/admin/settings/{key}", "admin:", s.adminSetSetting)
+	ad("GET /v1/admin/images", "admin:images", s.adminImages)
+	ad("POST /v1/admin/images", "admin:images", s.adminSaveImage)
+	ad("PUT /v1/admin/images/{name}", "admin:images", s.adminSaveImage)
+	ad("DELETE /v1/admin/images/{name}", "admin:images", s.adminDeleteImage)
+	ad("PUT /v1/admin/images/{name}/tags/{tag}", "admin:images", s.adminSaveTag)
+	ad("DELETE /v1/admin/images/{name}/tags/{tag}", "admin:images", s.adminDeleteTag)
+	ad("POST /v1/admin/images/check", "admin:images", s.adminCheckImages)
+	ad("GET /v1/admin/stats", "admin:stats", s.adminStats)
+	ad("GET /v1/admin/audit", "admin:stats", s.adminAudit)
+	ad("POST /v1/admin/sessions/{u}/{n}/stop", "admin:users", s.adminStopSession)
+	return logx.Middleware(s.logRequests(mux))
+}
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(sw, r)
+		if r.URL.Path == "/healthz" {
+			return
+		}
+		lvl := slog.LevelDebug
+		if sw.status >= 500 {
+			lvl = slog.LevelError
+		} else if r.Method != http.MethodGet && !strings.HasPrefix(r.URL.Path, "/v1/auth/") {
+			lvl = slog.LevelInfo
+		}
+		logx.L(r.Context()).Log(r.Context(), lvl, "request", "method", r.Method, "path", r.URL.Path, "status", sw.status,
+			"ms", time.Since(start).Milliseconds(), "user", r.Header.Get(api.HeaderUser), "channel", r.Header.Get(api.HeaderChannel))
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(c int) { w.status = c; w.ResponseWriter.WriteHeader(c) }
+
+// Hijack lets WebSocket upgrades pass through the logging wrapper.
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.status = http.StatusSwitchingProtocols
+	return http.NewResponseController(w.ResponseWriter).Hijack()
+}
+
+func (s *Server) authorized(r *http.Request) bool {
+	h := r.Header.Get("Authorization")
+	tok, ok := strings.CutPrefix(h, "Bearer ")
+	return ok && subtle.ConstantTimeCompare([]byte(tok), []byte(s.Secret)) == 1
+}
+
+func (s *Server) gw(h func(http.ResponseWriter, *http.Request)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.authorized(r) {
+			writeErr(w, &app.Error{Status: http.StatusUnauthorized, Code: "bad_secret", Msg: "unauthorized"})
+			return
+		}
+		h(w, r)
+	})
+}
+
+func (s *Server) user(h func(http.ResponseWriter, *http.Request), perm string) http.Handler {
+	return s.gw(func(w http.ResponseWriter, r *http.Request) {
+		var act *app.Actor
+		var err error
+		if tok := r.Header.Get(api.HeaderWebToken); tok != "" {
+			act, err = s.App.ResolveWebToken(r.Context(), tok)
+		} else if u := r.Header.Get(api.HeaderUser); u != "" {
+			act, err = s.App.ResolveUser(r.Context(), u)
+		} else {
+			err = &app.Error{Status: http.StatusUnauthorized, Code: "no_actor", Msg: "no acting user"}
+		}
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		act.Channel = r.Header.Get(api.HeaderChannel)
+		act.IP = r.Header.Get(api.HeaderClientIP)
+		act.Client = r.Header.Get(api.HeaderClient)
+		if act.WebToken != "" {
+			act.Channel = "web"
+		}
+		if perm != "" && !hasPerm(act.ID, perm) {
+			writeErr(w, &app.Error{Status: http.StatusForbidden, Code: "forbidden", Msg: "you don't have permission for this"})
+			return
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), ctxActor{}, act)))
+	})
+}
+
+// hasPerm checks a permission; a trailing ":" means "any permission with this prefix".
+func hasPerm(id *api.Identity, perm string) bool {
+	if strings.HasSuffix(perm, ":") {
+		for _, p := range id.Permissions {
+			if strings.HasPrefix(p, perm) {
+				return true
+			}
+		}
+		return false
+	}
+	return id.Has(perm)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	e := app.AsError(err)
+	if e.Status >= 500 {
+		slog.Default().Error("internal error", "error", err.Error())
+	}
+	writeJSON(w, e.Status, api.Error{Error: e.Msg, Code: e.Code, Details: e.Details})
+}
+
+func readJSON(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		return &app.Error{Status: http.StatusBadRequest, Code: "bad_json", Msg: "bad request body"}
+	}
+	return nil
+}
+
+func num(r *http.Request) (int, error) {
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil || n < 1 {
+		return 0, &app.Error{Status: http.StatusBadRequest, Code: "bad_number", Msg: "bad session number"}
+	}
+	return n, nil
+}
+
+// --- auth
+
+func (s *Server) authPassword(w http.ResponseWriter, r *http.Request) {
+	var req api.AuthPasswordRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	id, err := s.App.AuthPassword(r.Context(), req.Username, req.Password, r.Header.Get(api.HeaderChannel), r.Header.Get(api.HeaderClientIP))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, id)
+}
+
+func (s *Server) authPublicKey(w http.ResponseWriter, r *http.Request) {
+	var req api.AuthKeyRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	id, err := s.App.AuthPublicKey(r.Context(), req.Username, req.Key)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, id)
+}
+
+func (s *Server) authResult(w http.ResponseWriter, r *http.Request) {
+	var ev api.LoginEvent
+	if err := readJSON(r, &ev); err != nil {
+		writeErr(w, err)
+		return
+	}
+	s.App.LoginResult(r.Context(), ev, r.Header.Get(api.HeaderChannel), r.Header.Get(api.HeaderClientIP), r.Header.Get(api.HeaderClient))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) webLogin(w http.ResponseWriter, r *http.Request) {
+	var req api.AuthPasswordRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	res, err := s.App.WebLogin(r.Context(), strings.TrimSpace(req.Username), req.Password, r.Header.Get(api.HeaderClientIP), r.Header.Get(api.HeaderClient))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, res)
+}
+
+func (s *Server) webReauth(w http.ResponseWriter, r *http.Request) {
+	var req api.AuthPasswordRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	act := actorFrom(r)
+	if act.WebToken == "" {
+		writeErr(w, &app.Error{Status: 400, Code: "not_web", Msg: "only for web sessions"})
+		return
+	}
+	if err := s.App.WebReauth(r.Context(), act, req.Password); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) webLogout(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		All bool `json:"all"`
+	}
+	_ = readJSON(r, &req)
+	if err := s.App.WebLogout(r.Context(), actorFrom(r), req.All); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- user
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	o, err := s.App.Overview(r.Context(), actorFrom(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, o)
+}
+
+func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
+	l, err := s.App.ListSessions(r.Context(), actorFrom(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
+	var req api.CreateSessionRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	sess, err := s.App.CreateSession(r.Context(), actorFrom(r), req)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, sess)
+}
+
+func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
+	n, err := num(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	sess, err := s.App.GetSession(r.Context(), actorFrom(r), n)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, sess)
+}
+
+func (s *Server) sessionAction(w http.ResponseWriter, r *http.Request) {
+	n, err := num(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	act := actorFrom(r)
+	action := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	if r.Method == http.MethodDelete {
+		action = "remove"
+	}
+	switch action {
+	case "stop":
+		err = s.App.StopSession(r.Context(), act, n)
+	case "remove":
+		err = s.App.RemoveSession(r.Context(), act, n)
+	case "seen":
+		err = s.App.NoticeSeen(r.Context(), act, n)
+	case "rename":
+		var req api.RenameRequest
+		if err = readJSON(r, &req); err == nil {
+			err = s.App.RenameSession(r.Context(), act, n, req.Name)
+		}
+	case "restart", "recreate":
+		var req api.ActionRequest
+		if err = readJSON(r, &req); err == nil {
+			var sess *api.Session
+			sess, err = s.App.Relaunch(r.Context(), act, n, req.UseNewer, action == "restart")
+			if err == nil {
+				writeJSON(w, 200, sess)
+				return
+			}
+		}
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
+	n, err := num(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	act := actorFrom(r)
+	row, err := s.App.PrepareAttach(r.Context(), act, n)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
+	rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
+	if cols <= 0 {
+		cols = 80
+	}
+	if rows <= 0 {
+		rows = 24
+	}
+	conn, err := ws.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	s.App.RunAttach(context.WithoutCancel(r.Context()), act, row, cols, rows, conn)
+}
+
+func (s *Server) noticesSeen(w http.ResponseWriter, r *http.Request) {
+	if err := s.App.NoticeSeen(r.Context(), actorFrom(r), 0); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) catalogue(w http.ResponseWriter, r *http.Request) {
+	c, err := s.App.Catalogue(r.Context(), actorFrom(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if c == nil {
+		c = []api.CatalogueImage{}
+	}
+	writeJSON(w, 200, c)
+}
+
+func (s *Server) favourite(w http.ResponseWriter, r *http.Request) {
+	if err := s.App.SetFavourite(r.Context(), actorFrom(r), r.PathValue("image"), r.Method == http.MethodPut); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) getPrefs(w http.ResponseWriter, r *http.Request) {
+	p, err := s.App.Prefs(r.Context(), actorFrom(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, p)
+}
+
+func (s *Server) putPrefs(w http.ResponseWriter, r *http.Request) {
+	var in api.Prefs
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	p, err := s.App.UpdatePrefs(r.Context(), actorFrom(r), in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, p)
+}
+
+func (s *Server) listKeys(w http.ResponseWriter, r *http.Request) {
+	k, err := s.App.ListKeys(r.Context(), actorFrom(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, k)
+}
+
+func (s *Server) addKey(w http.ResponseWriter, r *http.Request) {
+	var req api.AddKeyRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	k, err := s.App.AddKey(r.Context(), actorFrom(r), req)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, k)
+}
+
+func (s *Server) deleteKey(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeErr(w, &app.Error{Status: 400, Code: "bad_id", Msg: "bad key id"})
+		return
+	}
+	if err := s.App.DeleteKey(r.Context(), actorFrom(r), id); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- admin
+
+func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
+	cfg := s.App.Config()
+	info := map[string]any{"permissions": app.AllPermissions, "runtime": s.App.RT.Name(), "pool": s.App.Pool,
+		"storage": s.App.Storage.Name(), "hard_quota": s.App.Storage.HardQuota(), "version": app.Version,
+		"settings": settings.Defs(), "quota_fields": settings.QuotaFields}
+	if cfg != nil {
+		info["registry_allow"] = cfg.Registry.Allow
+	}
+	writeJSON(w, 200, info)
+}
+
+func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {
+	l, err := s.App.AdminListUsers(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) {
+	var in app.AdminUserInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := s.App.AdminCreateUser(r.Context(), actorFrom(r), in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+}
+
+func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
+	var in app.AdminUserInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := s.App.AdminUpdateUser(r.Context(), actorFrom(r), r.PathValue("u"), in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
+	if err := s.App.AdminDeleteUser(r.Context(), actorFrom(r), r.PathValue("u")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminRoles(w http.ResponseWriter, r *http.Request) {
+	l, err := s.App.AdminListRoles(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func (s *Server) adminSaveRole(w http.ResponseWriter, r *http.Request) {
+	var in app.AdminRole
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	in.Name = r.PathValue("name")
+	if err := s.App.AdminSaveRole(r.Context(), actorFrom(r), in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminDeleteRole(w http.ResponseWriter, r *http.Request) {
+	if err := s.App.AdminDeleteRole(r.Context(), actorFrom(r), r.PathValue("name")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
+	l, err := s.App.AdminSettings(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+// settingPerm maps a setting key to the permission needed to change it.
+func settingPerm(key string) string {
+	switch {
+	case strings.HasPrefix(key, "quota."):
+		return "admin:quotas"
+	case strings.HasPrefix(key, "keys."):
+		return "admin:users"
+	}
+	return "admin:settings"
+}
+
+func (s *Server) adminSetSetting(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	act := actorFrom(r)
+	if !act.ID.Has(settingPerm(key)) {
+		writeErr(w, &app.Error{Status: 403, Code: "forbidden", Msg: "you don't have permission for this setting"})
+		return
+	}
+	var err error
+	if r.Method == http.MethodDelete {
+		err = s.App.AdminClearSetting(r.Context(), act, key)
+	} else {
+		var body struct {
+			Value json.RawMessage `json:"value"`
+		}
+		if err = readJSON(r, &body); err == nil {
+			err = s.App.AdminSetSetting(r.Context(), act, key, body.Value)
+		}
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminImages(w http.ResponseWriter, r *http.Request) {
+	l, err := s.App.AdminListImages(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func (s *Server) adminSaveImage(w http.ResponseWriter, r *http.Request) {
+	var in app.AdminImage
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	create := r.Method == http.MethodPost
+	if !create {
+		in.Name = r.PathValue("name")
+	}
+	if err := s.App.AdminSaveImage(r.Context(), actorFrom(r), in, create); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminDeleteImage(w http.ResponseWriter, r *http.Request) {
+	if err := s.App.AdminDeleteImage(r.Context(), actorFrom(r), r.PathValue("name")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminSaveTag(w http.ResponseWriter, r *http.Request) {
+	var in app.AdminTag
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	in.Tag = r.PathValue("tag")
+	if err := s.App.AdminSaveTag(r.Context(), actorFrom(r), r.PathValue("name"), in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminDeleteTag(w http.ResponseWriter, r *http.Request) {
+	if err := s.App.AdminDeleteTag(r.Context(), actorFrom(r), r.PathValue("name"), r.PathValue("tag")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminCheckImages(w http.ResponseWriter, r *http.Request) {
+	go s.App.CheckImagesNow(context.WithoutCancel(r.Context()))
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
+	st, err := s.App.AdminStats(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, st)
+}
+
+func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	l, err := s.App.AdminAudit(r.Context(), limit, r.URL.Query().Get("type"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func (s *Server) adminStopSession(w http.ResponseWriter, r *http.Request) {
+	n, err := num(r)
+	if err == nil {
+		err = s.App.AdminStopSession(r.Context(), actorFrom(r), r.PathValue("u"), n)
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

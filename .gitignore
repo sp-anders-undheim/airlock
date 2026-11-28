@@ -5,3 +5,8 @@ work/*/test-logs/
 __pycache__/
 *.pyc
 .venv/
+
+# Airlock PoC: generated demo secrets and build output
+.secrets/
+/bin/
+/dist/
