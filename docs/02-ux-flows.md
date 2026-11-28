@@ -1,6 +1,6 @@
 # Airlock — UX Flows
 
-> Status: **Draft v0.7**. v0.7 (roadmap stage B) adds LDAP/OIDC sign-in, access requests and the provider-aware admin pages (§2.1, §2.8, §3.1, §5), following the approved web design [mockups/web/auth/APPROVED.md](../mockups/web/auth/APPROVED.md). v0.6 added SSH key management (§2.8, Q27). Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
+> Status: **Draft v0.8**. v0.8 (work item 03): SSH messages without a configured web URL, usernames with dots and case-insensitive logins (§2.1), the request page's *approved* state (§3.1). v0.7 (roadmap stage B) adds LDAP/OIDC sign-in, access requests and the provider-aware admin pages (§2.1, §2.8, §3.1, §5), following the approved web design [mockups/web/auth/APPROVED.md](../mockups/web/auth/APPROVED.md). v0.6 added SSH key management (§2.8, Q27). Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
 
 SSH and web are **two views of the same backend**. Everything a user can do in the SSH menu, they can also do in the web UI. The web UI adds comfort features on top.
 
@@ -108,7 +108,9 @@ Users manage their own login keys in Options › SSH keys or in the web UI (§2.
 | Directory unreachable | `Airlock: can't reach Active Directory. Try again later.` |
 | OIDC mode, password tried | `Airlock: use an SSH key. Add one at <web URL>` |
 
-"Active Directory" is the provider's configured display name; `<web URL>` is the configured public web address.
+"Active Directory" is the provider's configured display name; `<web URL>` is the configured public web address (`server.web_url`). Without it, the texts end before the URL part (`Airlock: you don't have access yet.`, `Airlock: use an SSH key.`). Key logins never get a message (a key probe proves nothing about the person).
+
+Usernames are lower-case and may contain dots (directory names like `carol.jensen`); logins are case-insensitive, and a directory user may also log in with their UPN (`carol.jensen@corp.example.com`), which maps to the same account.
 
 ### 2.2 Intro screen and "Your sessions" (full-screen TUI)
 
@@ -307,6 +309,8 @@ Next login while open ─▶ ⏳ Waiting for an admin · Requested 26 Nov.
 Rejected              ─▶ 🚫 Your request was rejected · You can request again from 6 Dec. (+ the admin's note)
 Expired (30 days)     ─▶ the form again, with "Your previous request expired."
 ```
+
+If an admin approves the request while the page is open, reloading it shows ✅ *You have access* · *Sign in again to start.* · **Sign in** (not mocked up; same style).
 
 The page can only show and submit the person's own request, and sign out. One open request per person; a new request is possible 7 days after a rejection. Approval creates the account, and the next login works normally.
 

@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.7** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.8** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -58,7 +58,8 @@ flowchart LR
   P -->|reject + note| X[🚫 retry in 7 days]
   P -->|30 days| E[Expired → ask again]
 ```
-- **SSH says it in one line too**, e.g. `Airlock: you don't have access yet. Request it at …`. Wrong passwords just get the classic *Permission denied*.
+- **SSH says it in one line too**, e.g. `Airlock: you don't have access yet. Request it at …` (no `web_url` configured → the sentence just stops after *yet.*). Wrong passwords just get the classic *Permission denied*.
+- Usernames may have dots (`carol.jensen`) and logins don't care about case (`Carol.Jensen` works). If an admin approves while the request page is still open, a reload says *You have access · Sign in again*.
 
 ## SSH keys (both UIs, Q27 ✅)
 Your **login** keys for Airlock, in SSH *Options › SSH keys* and web *All settings… › SSH keys*. It's also how SSO users get SSH access (Q2a).

@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.6** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.7** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -20,8 +20,24 @@ flowchart LR
 - **Session containers run no SSH server**, only the SSH *client*.
 - Restarting a gateway doesn't kill sessions. You just reconnect.
 
+## Who checks your password? (stage B)
+```mermaid
+flowchart TD
+  L[login + password] --> A{account exists?}
+  A -->|yes, local| S[argon2 hash]
+  A -->|yes, LDAP| D[directory: search, then bind]
+  A -->|no| X{external provider configured?}
+  X -->|no| N[Wrong username or password]
+  X -->|LDAP| D2[directory] -->|ok, still no account| R[Request access page]
+  D2 -->|name belongs to a local account| M[refused + auth.provider_mismatch]
+```
+- **Local + at most one external provider** (LDAP *or* OIDC). Each account has exactly one provider; the local `admin` is never checked against the directory, so nobody in AD can "become" it.
+- **LDAP:** service account searches, then we bind as you. LDAPS or StartTLS only (plain LDAP only with an `insecure` flag, for dev). Disabled AD accounts get the boring generic error; the real reason goes to the audit log.
+- Bind passwords and CA bundles are **file references read only by the Core**. The gateways can't even link the LDAP library (a test checks).
+- People the directory knows but Airlock doesn't get a tiny **request session** that can do exactly one thing: ask an admin nicely.
+
 ## SSH keys
-- Users' login keys live in **PostgreSQL**, tied to the Airlock user, whatever the auth provider. That's how SSO users get SSH (Q2a).
+- Users' login keys live in **PostgreSQL**, tied to the Airlock user, whatever the auth provider (local, LDAP, OIDC). That's how SSO users get SSH (Q2a). Key logins never ask the directory.
 - The **Core validates** every key with `x/crypto/ssh` plus an explicit type allow-list (it would happily parse DSA otherwise). The UI check is only for convenience.
 - Web adds need a **fresh login**. Successful logins update *last used* and put the fingerprint in the audit log.
 - Config-defined break-glass users can still carry bootstrap keys in the config file. Self-service keys never go there.
@@ -54,6 +70,7 @@ flowchart LR
 ## Tech stack
 - **Go**, standard library first. FIPS 140-3 built in, static binaries, AI writes it well.
 - Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** (`x/sys/cpu` tags along inside `x/crypto`; we don't call it.) No Docker SDK, no `client-go`, our own WebSocket, our own TUI. Everything is vendored.
+- Stage B adds **`go-ldap/ldap/v3`** (Q35, approved) and its three hangers-on: `asn1-ber`, `go-ntlmssp`, `google/uuid`. Core only.
 - **Web:** vanilla HTML/CSS/JS, no build step, plus xterm.js 6.0.0 and its fit addon. Your `node_modules` folder stays a myth.
 - **Four images, one repo, one version tag:** `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway` and `airlock-init`, on `scratch` or distroless static.
 - **Supply chain:** `govulncheck` in CI, an SBOM per image, signed images.
@@ -70,6 +87,7 @@ flowchart TD
   L -->|removed from file| R[Shadowed UI value returns<br/>or built-in default]
 ```
 - The config file is **JSON with comments** and hot-reloads. Environment variables are for bootstrap only.
+- Except the `auth` and `server` sections: they point at secret files, so they're read at start-up. Change them, restart the Core.
 
 ## Things you need to decide / look at
 - What happens to *objects* removed from the config file (Q7a)?

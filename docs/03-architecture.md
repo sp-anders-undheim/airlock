@@ -1,6 +1,6 @@
 # Airlock — Architecture (conceptual)
 
-> Status: **Draft v0.6**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39).
+> Status: **Draft v0.7**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39). v0.7 (work item 03): the provider set and the LDAP provider as built (§3), key logins for every provider (§3.1), auth audit events (§8), the bootstrap-only `auth`/`server` sections (§9) and the LDAP client modules (§10.2).
 
 ## 1. Component overview
 
@@ -44,18 +44,26 @@
 ## 3. Authentication & authorization modules
 
 ```
-AuthProvider
-  ├─ capabilities: { password, publickey, web_redirect, groups }
-  ├─ authenticate_password(user, pw)        → Identity | fail
-  ├─ authenticate_publickey(user, key)      → Identity | fail
-  ├─ begin_web_login() / complete_web_login → Identity | fail   (OIDC/SAML)
-  └─ lookup(user)                           → Identity (+ groups)
+Provider set (Q39) = static (always on) + at most ONE external provider (ldap | oidc)
+  ├─ Store            accounts (users table), identity lookup, SSH key logins for every provider (§3.1)
+  ├─ static           argon2id password hashes
+  ├─ External         Name(), DisplayName(), Capabilities{password, publickey, web_redirect, groups}
+  │    ├─ PasswordChecker.CheckPassword(login, pw) → ExternalIdentity | failure     (LDAP)
+  │    └─ begin_web_login() / complete_web_login → ExternalIdentity | failure     (OIDC, work item 04)
+  └─ Set.Password(login, pw) → account | failure(provider, reason)
 ```
 
-- **v1:** a `static` provider. Users are defined in config or the admin UI, with a password hash and/or SSH public keys.
-- **Later:** `ldap`, `oidc` and `saml` (PingFederate). A deployment runs the `static` provider (break-glass admin, local users) plus **at most one external provider** (`ldap` or `oidc`); each account belongs to exactly one provider and usernames are globally unique (Q39, [roadmap stage B](roadmap/B-auth-providers.md)).
+- **Provider set (Q39):** a deployment runs the `static` provider (local accounts, including the break-glass admin) plus **at most one external provider** (`ldap` or `oidc`). A config with both is a start-up error. Each account belongs to exactly one provider (`users.provider`); usernames are globally unique; there is no linking.
+- **Routing of a password login** (`Set.Password`, used for SSH passwords, web logins and the web step-up):
+  - The login is trimmed and lower-cased (usernames are lower-case; directories are case-insensitive). Usernames may contain dots (`carol.jensen`).
+  - **Existing account →** checked against **its own provider only**. A local account is never checked against the directory. An account whose provider is not configured any more can't log in with a password.
+  - **Unknown username →** checked against the external provider. The provider's canonical username (e.g. `sAMAccountName`, also for a UPN login) decides: no account → *no account* (access request, B4); an account of **another** provider → rejected and audited `auth.provider_mismatch`; an account of the same provider → logged in.
+  - Failures carry the provider and a **reason** for the audit log (`wrong_password`, `unknown_user`, `directory_account_disabled`, `account_disabled`, `unreachable`, …). Callers only see the approved one-line texts (UX §2.1, §3.1); wrong password and unknown user are indistinguishable.
+- **LDAP provider (B2):** search, then bind. A service account binds (password read from a **file**, on every login) and searches `base_dn` with an escaped filter (AD default `(&(objectClass=user)(sAMAccountName={user}))`; logins with `@` use the UPN filter when `upn_login` is on). Exactly one entry must match. With `active_directory` (default) a set `userAccountControl` bit 2 (disabled) rejects the login before the user bind. Then the Core binds as the found DN with the password; an empty password is refused before any bind. Display name and e-mail are mapped from configurable attributes and refreshed on each login; UIDs always come from `user_uid_seq` (Q38). Transport is **LDAPS or StartTLS** (TLS ≥ 1.2, optional CA bundle file); plain `ldap://` needs an explicit `insecure: true` (dev only). Several URLs are tried in order; every dial and operation is bounded by `timeout` (default 5 s). A reachability check (connect, service bind, read the search base) feeds the admin view.
+- **Access requests (B4, Q37):** a successful external authentication without an account gets a limited **request session** (own table and cookie, 30 minutes) that can only read and submit the person's own request and sign out. Requests: one pending request per (provider, username), expiry after 30 days (reconciler), a new request 7 days after a rejection. Approval creates the account with the request's provider and the chosen roles.
+- **Credentials stay in the Core** (§1): bind passwords, CA bundles and (later) client secrets are file references read only by the Core; the gateways can't link the LDAP client (`internal/depcheck`).
 - **Authorization** is **managed inside Airlock** (admin UI), with roles mapped to permissions. Mapping IdP groups to roles can come later.
-- The "SSH + SSO" problem (no password to check when using OIDC/SAML) is pinned in the open questions (Q2). The v1 answer is option (a): **SSH keys registered by the user** (§3.1). A device-code flow and short-lived SSH certificates stay candidates for later.
+- The "SSH + SSO" problem (no password to check when using OIDC/SAML) is pinned in the open questions (Q2). The v1 answer is option (a): **SSH keys registered by the user** (§3.1). LDAP accounts can also log in over SSH with their directory password (Q2d). A device-code flow and short-lived SSH certificates stay candidates for later.
 
 Example permissions: `session:use`, `image:custom`, `shared-dir:create`, `admin:users`, `admin:images`, `admin:quotas`, `admin:stats`.
 
@@ -70,7 +78,7 @@ UX: [02-ux-flows.md §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web). De
 - **Limit:** max keys per user, default **10**, an admin setting (Arch §9).
 - **No edit API:** create and delete only. The title is set at creation.
 - **Fresh login for web adds:** the web API for adding a key requires a **recent authentication** (a short-lived step-up marker on the web session, set by logging in again in a modal). SSH-originated adds skip it, because the SSH login is fresh. Deleting does not require it.
-- **SSH login:** the SSH gateway passes the offered public key to the Core, which looks it up for that user, among both stored keys and config-defined bootstrap keys. On success the Core updates `last_used_at` and `last_used_ip`, and the login audit event records the key fingerprint.
+- **SSH login:** the SSH gateway passes the offered public key to the Core, which looks it up for that user, among both stored keys and config-defined bootstrap keys. This works for accounts of **every** provider (static, LDAP, OIDC) and never contacts the external provider. On success the Core updates `last_used_at` and `last_used_ip`, and the login audit event records the key fingerprint.
 - **Admin access:** no admin API to list or revoke a user's keys. Disabling the user blocks all logins, key-based included. Deleting a user deletes their keys.
 - **Not in v1:** key expiry or maximum key age (Q34), and automatic import of keys from LDAP (`sshPublicKey`) or the IdP.
 
@@ -254,7 +262,8 @@ Backups of home and shared volumes will be needed. They should go to an **extern
 
 v1 events, all structured and forwarded to the SIEM:
 
-- Login success and failure (user, source IP, channel, auth provider, and the key fingerprint for public key logins)
+- Login success and failure (user, source IP, channel, auth provider, the failure **reason**, and the key fingerprint for public key logins); `login.no_account` (external login without an account), `auth.provider_mismatch` (Q39), step-up `login.reauth` / `login.reauth_failure`
+- Access requests: `access.requested`, `access.approved`, `access.rejected`, `access.expired`, and `user.created` (source `admin`, `access_request` or `config`)
 - SSH key added and deleted (user, channel, source IP, key type, fingerprint, title)
 - Session create, attach, detach, takeover, stop, restart, recreate, end (with reason) and remove (user, image@tag, session id)
 - **Outbound connections** (user, session, destination IP:port, time). These come from the container network layer (for example conntrack or flow logs on the session network), so users can't bypass them.
@@ -285,6 +294,8 @@ Settings come from three places, which keeps Airlock GitOps-friendly:
 Open: what happens to *objects* (not settings) that are removed from the config file? Should they be deleted, or kept and become UI-managed? (Q7a)
 
 Secrets in the config file, such as an LDAP bind password, should be **references** to secret files or Kubernetes Secrets, not inline values.
+
+**Bootstrap-only sections:** `runtime`, `storage`, `registry` credentials, `server` (name, `web_url` = the public web address used in SSH login messages) and `auth` (the external provider, Q39) are read at start-up. A hot reload that changes `auth` or `server` is logged and ignored until the Core restarts, because `auth` references secret files (bind password, CA bundle) that only the Core reads. Providers are config-file only and shown read-only in the admin UI.
 
 The config file is **JSON with comments**: `//` line comments and `/* */` block comments are allowed and stripped by Airlock's own small pre-parser (string-aware) before `encoding/json` parses it. No YAML (it would need a third-party parser, §10.2). Trailing commas are not allowed.
 
@@ -324,7 +335,8 @@ Rejected alternatives:
 | Config file comments | Own string-aware comment stripper in front of `encoding/json` | v1 |
 | TUI (SSH menu) | **Own code**, writing ANSI escape sequences directly (no curses or TUI framework) | v1 |
 | SFTP | `github.com/pkg/sftp` is the candidate | Later (Q32) |
-| LDAP | `github.com/go-ldap/ldap` is the candidate | Later |
+| LDAP (Core only) | `github.com/go-ldap/ldap/v3` v3.4.15 (Q35): search, bind, StartTLS, LDAPS, filter escaping. Writing our own BER/LDAP client was rejected. Maintained by the go-ldap community (MIT) | v2 (stage B) |
+| LDAP transitive | `github.com/go-asn1-ber/asn1-ber` v1.5.8 (BER encoding, go-ldap maintainers), `github.com/Azure/go-ntlmssp` v0.1.1 (NTLM bind support compiled into go-ldap, unused by Airlock, Microsoft), `github.com/google/uuid` v1.6.0 (go-ldap helpers, Google). The gateways must not link any of them (`internal/depcheck`) | v2 (indirect) |
 | OIDC | Own code on top of `net/http` and `crypto` (discovery, JWKS, JWT checks) | Later |
 | SAML | Undecided (XML signature handling is a security risk; evaluate a library vs. an external broker) | Later |
 | Web frontend | **Vanilla HTML/CSS/JS, no build step, no framework.** Only **xterm.js** (and its fit addon) vendored as static files and served through `embed`. Pinned in the PoC: `@xterm/xterm` 6.0.0 and `@xterm/addon-fit` 0.11.0 (MIT, maintained by the xterm.js team; sha256 in the work item handover) | v1 |
