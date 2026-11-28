@@ -261,7 +261,7 @@ Vendored web files (from `https://cdn.jsdelivr.net/npm/...`, unmodified, license
   auth (above), F3 statistics query (aggregate in a CTE; query errors are now logged), F4 wrong password in the web
   re-auth modal returns 403 (and the UI only treats 401 `not_logged_in` as logged out), F5 SSH times show the zone and
   honour `TZ`, F6 menu click-away listener removed on Esc, F7 "just now ago"/"justnow" wording, F8 a web tab for a
-  session removed elsewhere shows a "was removed" card.
+  session removed elsewhere shows a "was removed" card. Run 2 passed; its cosmetic F9 ("published just now ago") is fixed too.
 - None of substance otherwise. Added a DNS search domain option (`runtime.docker.dns_search`) and a `demo-target` service (optional
   in the brief) to make onward SSH testable. The API secret moved to its own named volume so the gateways never see the
   DB or user password files.

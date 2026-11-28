@@ -112,6 +112,14 @@ func (u *UI) sessionSub(s *api.Session) (string, bool) {
 	return strings.Join(parts, " · "), false
 }
 
+// agoPhrase renders "2d 3h ago", or "just now" (never "just now ago").
+func agoPhrase(d time.Duration) string {
+	if d < time.Minute {
+		return "just now"
+	}
+	return ago(d) + " ago"
+}
+
 func agoSuffix(t *time.Time) string {
 	if t != nil && time.Since(*t) >= time.Minute {
 		return " ago"
@@ -539,7 +547,7 @@ func (u *UI) relaunch(s *api.Session, useNewer *bool, restart bool) {
 			pub := ""
 			if t, ok := d["newer_created"].(string); ok {
 				if tt, err := time.Parse(time.RFC3339Nano, t); err == nil {
-					pub = " (published " + ago(time.Since(tt)) + " ago)"
+					pub = " (published " + agoPhrase(time.Since(tt)) + ")"
 				}
 			}
 			cur := fmt.Sprintf("  Current: %-6s %s  (this session)", strOr(d["current_version"], "?"), shortDigest(d["current_digest"]))
@@ -758,10 +766,10 @@ func (u *UI) drawPicker(s *tui.Screen) {
 			case t.Version != "" && t.Tag != t.Version:
 				info = "= " + t.Version
 				if t.PublishedAt != nil {
-					info += ", published " + ago(time.Since(*t.PublishedAt)) + " ago"
+					info += ", published " + agoPhrase(time.Since(*t.PublishedAt))
 				}
 			case t.PublishedAt != nil:
-				info = "published " + ago(time.Since(*t.PublishedAt)) + " ago"
+				info = "published " + agoPhrase(time.Since(*t.PublishedAt))
 			}
 			line := mark + tui.Pad(t.Tag, 9) + info
 			s.Put(rx+2, y, tui.Pad(line, rw-4), st)

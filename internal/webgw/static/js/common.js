@@ -483,7 +483,7 @@
         const choice = await new Promise((resolve) => {
           let done = false;
           A.modal({ title: verb + ' #' + s.number + ' ' + s.ref, warn: true, onClose: () => { if (!done) resolve(null); },
-            body: h('div', {}, h('p', {}, 'A newer ', h('code', {}, s.ref), ' is available' + (d.newer_created ? ' (published ' + A.ago(d.newer_created) + ' ago)' : '') + '.'),
+            body: h('div', {}, h('p', {}, 'A newer ', h('code', {}, s.ref), ' is available' + (d.newer_created ? ' (published ' + A.since(d.newer_created) + ')' : '') + '.'),
               h('div', { class: 'cmp' }, h('span', { class: 'dim' }, 'Current'), h('span', {}, d.current_version || '?'), h('span', {}, A.short(d.current_digest) + '  (this session)'),
                 h('span', { class: 'dim' }, 'Newer'), h('span', {}, d.newer_version || '?'), h('span', {}, A.short(d.newer_digest))),
               h('p', { class: 'dim' }, verb + ' recreates the container: your home is kept, everything else is reset.')),

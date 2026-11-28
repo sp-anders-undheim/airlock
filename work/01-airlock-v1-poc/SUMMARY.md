@@ -42,6 +42,8 @@ stateDiagram-v2
   - home survives Stop + Recreate, `/tmp` doesn't
   - a gateway restart keeps sessions; a DinD restart ends them with reason *outage*
 
+- The Tester's first run caught 3 real bugs (and that 3 of my E2E checks could never fail 🙈), including **sessions being able to push images to the registry**. Fixed: the registry now needs credentials only the Core has. Run 2: all green.
+
 ## Honest bits (PoC limits)
 - **DinD is privileged** and dev-only. Kubernetes drivers are stubs that say "not implemented".
 - **Home quotas are soft**: measured every 20 s, new sessions blocked when full, writes not blocked. bob has 0.5 GiB so you can watch it fail quickly.
