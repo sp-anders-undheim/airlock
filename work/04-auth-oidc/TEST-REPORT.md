@@ -1,5 +1,38 @@
 # TEST REPORT — 04-auth-oidc
 
+## Run T2 — 2026-11-28 22:01–22:10 — PASS (focused re-check of F1–F3)
+
+### Summary
+| Suite | Command | Passed | Failed | Flaky | Skipped | Duration |
+|-------|---------|--------|--------|-------|---------|----------|
+| F1 open redirect, Chromium | `test-logs/t2_redirect_probe.py` (Playwright 1.65, chrome-headless-shell 1255) | 42 (21 payloads × 2 paths) | 0 | 0 | 0 | ~2 min |
+| E2E OIDC mode | `make e2e` | 19 | 0 | 0 | 0 | ~75 s |
+| F2 Keycloak restart | 3 SSO sign-ins, then immediately `stop`/`start keycloak`, ×2 | 2 | 0 | 0 | 0 | ~1 min |
+
+Environment: same host as T1; commit `97d0ae4` (stack rebuilt by the Implementer, `make up-oidc`); Keycloak `StopTimeout` = 30 s. The default and LDAP suites were not re-run (out of scope).
+
+### Results
+- **F1 fixed.** Payloads (as encoded in `return=`): `/%5Cevil.example`, `%09`, `%0A`, `%0D`, `//`, `https://`, `///`, `\\`, `/%252F%252F` (double-encoded), literal `/%2F%2F`, U+3000, U+00A0, U+2028, U+200B (zero-width), space, `/.\`, `javascript:`, `/;url=//evil.example` (meta refresh), `/'//evil.example`, plus the legitimate `/settings#sshkeys-new`.
+  - Failed step-up path (no session): 0 off-site requests; rejected values go to `/settings#sshkeys`, which redirects to `/login`. The message is now *Sign in first.* (F3 fixed, also asserted by the new E2E check).
+  - Successful step-up path (signed-in OIDC user, re-authentication at Keycloak, `fresh` true afterwards): 0 off-site requests; rejected values land on `/settings#sshkeys`.
+  - Values that pass `localpath.Valid` stay same-origin paths: `/%2F%2Fevil.example` (double-encoded input), `/%E2%80%8B/evil.example` (zero-width space, percent-encoded by the browser), `/;url=/evil.example`, `/'/evil.example`. Harmless (404 or SPA fallback on this origin).
+  - `/settings#sshkeys-new` still works (the settings page opens *New key* and rewrites the hash to `#sshkeys`, as designed).
+- **E2E:** 19/19, "auth mode: static + oidc", including the new check *the step-up return path can't be turned into an open redirect*.
+- **F2:** seeded users (`admin`, `nora.noacct`, `olivia.oidc`) survived both restarts, each started within ~0.1 s of three sign-ins. Caveat: `docker compose stop keycloak` finished in ~0.7 s with exit code 143 (graceful SIGTERM), as in T1. The new `stop_grace_period: 30s` was therefore not exercised, and T1's losses happened without a SIGKILL. Two clean rounds are weak evidence against T1's 2/3 rate. The 5 s pause in `oidc_checks.py::idp_down` (`2878079`) is still in place. If it recurs, a re-seed after start or a Postgres DB for Keycloak (T1 F2 suggestions) remains the robust fix.
+- **F4:** accepted as cosmetic by the Implementer (app-wide modal style). Not re-checked.
+
+### Fixes applied by Tester
+- None.
+
+### Tests added
+- None committed. Probe: `test-logs/t2_redirect_probe.py` (git-ignored).
+
+### Not tested
+- Default and LDAP suites (unchanged scope, green in T1). Unit tests (`internal/localpath` tests) were not re-run by the Tester.
+
+### Environment left behind
+- Stack in OIDC mode, all services healthy. Keycloak users: seed only. Throwaway `tst.redir*` (Keycloak + Airlock) deleted. The 6 `nora.noacct` sign-ins created unsubmitted request sessions only. `/tmp/pwvenv` removed.
+
 ## Run T1 — 2026-11-28 20:49–21:55 — FAIL (1 major security finding; all suites green after a test-side fix)
 
 ### Summary
