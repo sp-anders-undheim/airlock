@@ -4,6 +4,7 @@
 package webgw
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
@@ -312,7 +313,15 @@ func (s *Server) scimProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	var body io.Reader
 	if r.Method != http.MethodGet && r.Method != http.MethodDelete {
-		body = http.MaxBytesReader(w, r.Body, 1<<20)
+		// Read it here: a MaxBytesReader tripping inside the Core request would surface as a 502.
+		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			w.Header().Set("Content-Type", "application/scim+json")
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			_, _ = io.WriteString(w, `{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"413","detail":"the body is larger than 1 MiB"}`)
+			return
+		}
+		body = bytes.NewReader(b)
 	}
 	a := coreclient.Actor{Channel: "scim", IP: clientIP(r), Client: r.UserAgent()}
 	resp, err := s.Core.Raw(r.Context(), a, r.Method, path, body, extra)
