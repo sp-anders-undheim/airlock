@@ -80,7 +80,9 @@ func (s *Server) Handler() http.Handler {
 	u("POST /v1/web/logout", s.webLogout)
 
 	// admin endpoints
-	ad := func(pattern, perm string, h func(http.ResponseWriter, *http.Request)) { mux.Handle(pattern, s.user(h, perm)) }
+	ad := func(pattern, perm string, h func(http.ResponseWriter, *http.Request)) {
+		mux.Handle(pattern, s.user(h, perm))
+	}
 	ad("GET /v1/admin/info", "admin:", s.adminInfo)
 	ad("GET /v1/admin/users", "admin:users", s.adminUsers)
 	ad("POST /v1/admin/users", "admin:users", s.adminCreateUser)

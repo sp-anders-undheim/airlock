@@ -53,14 +53,14 @@ func TestDiffConfig(t *testing.T) {
 
 func TestValidate(t *testing.T) {
 	ok := map[string]string{
-		"session.idle_policy":          `"keep-running"`,
-		"session.idle_timeout":         `"5m"`,
-		"session.retention":            `"7d"`,
-		"keys.max_per_user":            `12`,
-		"quota.default.cpus":           `1.5`,
-		"quota.user.alice.home_gib":    `20`,
+		"session.idle_policy":           `"keep-running"`,
+		"session.idle_timeout":          `"5m"`,
+		"session.retention":             `"7d"`,
+		"keys.max_per_user":             `12`,
+		"quota.default.cpus":            `1.5`,
+		"quota.user.alice.home_gib":     `20`,
 		"quota.role.admin.max_sessions": `null`,
-		"motd":                         `"Maintenance Sat"`,
+		"motd":                          `"Maintenance Sat"`,
 	}
 	for k, v := range ok {
 		if _, err := Validate(k, raw(v)); err != nil {
@@ -68,13 +68,13 @@ func TestValidate(t *testing.T) {
 		}
 	}
 	bad := map[string]string{
-		"session.idle_policy":       `"never"`,
-		"session.idle_timeout":      `"soon"`,
-		"keys.max_per_user":         `1.5`,
-		"quota.default.cpus":        `-1`,
+		"session.idle_policy":        `"never"`,
+		"session.idle_timeout":       `"soon"`,
+		"keys.max_per_user":          `1.5`,
+		"quota.default.cpus":         `-1`,
 		"quota.default.max_sessions": `null`,
-		"nope":                      `1`,
-		"quota.user.Al!ce.home_gib": `1`,
+		"nope":                       `1`,
+		"quota.user.Al!ce.home_gib":  `1`,
 	}
 	for k, v := range bad {
 		if _, err := Validate(k, raw(v)); err == nil {

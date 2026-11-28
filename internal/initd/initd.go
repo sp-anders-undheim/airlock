@@ -81,17 +81,17 @@ func (c *client) close() { c.once.Do(func() { close(c.out); c.conn.Close() }) }
 
 // Mux owns the shell and its PTY.
 type Mux struct {
-	mu      sync.Mutex
-	master  *os.File
-	shell   *os.Process
-	cur     *client
-	ring    []byte
-	cols    int
-	rows    int
-	env     []string
-	home    string
-	rcDir   string
-	exitCh  chan int
+	mu     sync.Mutex
+	master *os.File
+	shell  *os.Process
+	cur    *client
+	ring   []byte
+	cols   int
+	rows   int
+	env    []string
+	home   string
+	rcDir  string
+	exitCh chan int
 }
 
 func (m *Mux) appendRing(p []byte) {

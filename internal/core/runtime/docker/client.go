@@ -247,18 +247,18 @@ func (c *Client) DistributionDigest(ctx context.Context, ref string) (string, er
 
 // ContainerConfig is the create body (subset).
 type ContainerConfig struct {
-	Hostname     string            `json:"Hostname,omitempty"`
-	User         string            `json:"User,omitempty"`
-	Env          []string          `json:"Env,omitempty"`
-	Cmd          []string          `json:"Cmd,omitempty"`
-	Entrypoint   []string          `json:"Entrypoint"`
-	Image        string            `json:"Image"`
-	WorkingDir   string            `json:"WorkingDir,omitempty"`
-	Labels       map[string]string `json:"Labels,omitempty"`
-	Tty          bool              `json:"Tty"`
-	OpenStdin    bool              `json:"OpenStdin"`
-	StopSignal   string            `json:"StopSignal,omitempty"`
-	HostConfig   HostConfig        `json:"HostConfig"`
+	Hostname         string            `json:"Hostname,omitempty"`
+	User             string            `json:"User,omitempty"`
+	Env              []string          `json:"Env,omitempty"`
+	Cmd              []string          `json:"Cmd,omitempty"`
+	Entrypoint       []string          `json:"Entrypoint"`
+	Image            string            `json:"Image"`
+	WorkingDir       string            `json:"WorkingDir,omitempty"`
+	Labels           map[string]string `json:"Labels,omitempty"`
+	Tty              bool              `json:"Tty"`
+	OpenStdin        bool              `json:"OpenStdin"`
+	StopSignal       string            `json:"StopSignal,omitempty"`
+	HostConfig       HostConfig        `json:"HostConfig"`
 	NetworkingConfig *NetworkingConfig `json:"NetworkingConfig,omitempty"`
 }
 

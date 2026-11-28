@@ -26,7 +26,9 @@ func coreErrDetails(err error) map[string]any {
 	return map[string]any{}
 }
 
-func fakeErr(code string) error { return &coreclient.APIError{Status: 409, Body: api.Error{Code: code, Error: code}} }
+func fakeErr(code string) error {
+	return &coreclient.APIError{Status: 409, Body: api.Error{Code: code, Error: code}}
+}
 
 // ---------------------------------------------------------------- options
 

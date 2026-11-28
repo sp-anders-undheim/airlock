@@ -25,28 +25,28 @@ import (
 )
 
 type sessRow struct {
-	ID, UserID                                int64
-	Username                                  string
-	UID                                       int
-	DisplayName                               string
-	Roles                                     []string
-	Number                                    int
-	Name, Image, Tag, Repository, Digest      string
-	Version, State                            string
-	Generation                                int
-	ContainerID                               string
-	CPUs                                      float64
-	MemoryMiB                                 int
-	CreatedAt                                 time.Time
-	StartedAt, EndedAt                        sql.NullTime
-	EndedReason, EndedDetail                  string
-	NoticePending, Attached                   bool
-	AttachID, AttachChannel, AttachClient     string
-	AttachIP                                  string
-	AttachedAt, DetachedAt, LastUsedAt        sql.NullTime
-	Steps                                     []byte
+	ID, UserID                                 int64
+	Username                                   string
+	UID                                        int
+	DisplayName                                string
+	Roles                                      []string
+	Number                                     int
+	Name, Image, Tag, Repository, Digest       string
+	Version, State                             string
+	Generation                                 int
+	ContainerID                                string
+	CPUs                                       float64
+	MemoryMiB                                  int
+	CreatedAt                                  time.Time
+	StartedAt, EndedAt                         sql.NullTime
+	EndedReason, EndedDetail                   string
+	NoticePending, Attached                    bool
+	AttachID, AttachChannel, AttachClient      string
+	AttachIP                                   string
+	AttachedAt, DetachedAt, LastUsedAt         sql.NullTime
+	Steps                                      []byte
 	Error, ErrorRef, NewerDigest, NewerVersion string
-	NewerCreated                              sql.NullTime
+	NewerCreated                               sql.NullTime
 }
 
 const sessionCols = `s.id, s.user_id, u.username, u.uid, u.display_name, u.roles, s.number, s.name, s.image, s.tag, s.repository,
@@ -454,8 +454,8 @@ func (a *App) launch(ctx context.Context, id int64, gen int, pin string) {
 	spec := runtime.Spec{
 		Name: cname, Image: image, Hostname: hostname(r.Image, r.Number), Username: r.Username, DisplayName: r.DisplayName,
 		UID: r.UID, GID: r.UID, HomeDir: homeDir,
-		Mounts:      []runtime.Mount{a.Storage.MountSpec(vol, homeDir)},
-		CPUs:        r.CPUs, MemoryBytes: int64(r.MemoryMiB) << 20,
+		Mounts: []runtime.Mount{a.Storage.MountSpec(vol, homeDir)},
+		CPUs:   r.CPUs, MemoryBytes: int64(r.MemoryMiB) << 20,
 		Env: []string{"HOME=" + homeDir, "USER=" + r.Username, "LOGNAME=" + r.Username, "TERM=xterm-256color", "LANG=C.UTF-8",
 			"AIRLOCK_USER=" + r.Username, "AIRLOCK_IMAGE=" + r.Image + ":" + r.Tag, "AIRLOCK_SESSION=" + strconv.Itoa(r.Number),
 			"AIRLOCK_SESSION_NAME=" + r.Name, "AIRLOCK_VERSION=" + info.Version},

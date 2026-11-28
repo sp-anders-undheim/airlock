@@ -20,8 +20,8 @@ const (
 
 // Spec is a resolved style: xterm-256 colour indices (-1 = terminal default) and attributes.
 type Spec struct {
-	FG, BG                             int
-	Bold, Dim, Reverse, Underline      bool
+	FG, BG                        int
+	Bold, Dim, Reverse, Underline bool
 }
 
 type cell struct {

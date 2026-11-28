@@ -31,9 +31,9 @@ func TestTransitions(t *testing.T) {
 		from string
 		ev   Event
 	}{
-		{api.StateRunning, EvRemove},   // Remove only on ended sessions
-		{api.StateEnded, EvStop},       // Stop only on running ones
-		{api.StateEnded, EvRestart},    // ended sessions are recreated, not restarted
+		{api.StateRunning, EvRemove}, // Remove only on ended sessions
+		{api.StateEnded, EvStop},     // Stop only on running ones
+		{api.StateEnded, EvRestart},  // ended sessions are recreated, not restarted
 		{api.StateRunning, EvRecreate},
 		{api.StateStarting, EvRemove},
 	}

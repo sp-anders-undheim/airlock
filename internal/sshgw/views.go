@@ -81,10 +81,23 @@ func (u *UI) introItems() []introItem {
 	return items
 }
 
+// idleWarn reports whether the idle warning should show: at most 30 min left, or 80 % of a shorter timeout
+// (the same rule as the web toasts).
+func (u *UI) idleWarn(s *api.Session) bool {
+	if s.IdleEndsAt == nil || s.Attached || s.State != api.StateRunning || u.ov == nil {
+		return false
+	}
+	limit := time.Duration(float64(u.ov.Policy.IdleTimeoutSec)*0.8) * time.Second
+	if limit > 30*time.Minute {
+		limit = 30 * time.Minute
+	}
+	return time.Until(*s.IdleEndsAt) <= limit
+}
+
 func (u *UI) sessionSub(s *api.Session) (string, bool) {
-	if s.IdleEndsAt != nil && !s.Attached && s.State == api.StateRunning {
+	if u.idleWarn(s) {
 		left := time.Until(*s.IdleEndsAt)
-		if left < 30*time.Minute {
+		{
 			return fmt.Sprintf("! stops in %s unless you attach", agoShort(left)), true
 		}
 	}
@@ -131,8 +144,11 @@ func (u *UI) drawIntro(s *tui.Screen) {
 	}
 	s.PutCenter(0, u.w, 5, greet, "b")
 	for _, a := range u.active() {
-		if a.IdleEndsAt != nil && !a.Attached && time.Until(*a.IdleEndsAt) < 30*time.Minute {
+		if u.idleWarn(&a) {
 			idle := since(a.DetachedAt)
+			if idle == "just now" {
+				idle = "under a minute"
+			}
 			s.PutCenter(0, u.w, 6, fmt.Sprintf("! #%d %s stops in %s: no terminal attached for %s.", a.Number, a.Ref,
 				agoShort(time.Until(*a.IdleEndsAt)), idle), "warn")
 			break
@@ -283,7 +299,7 @@ func (u *UI) drawSessions(s *tui.Screen) {
 			if ss.NewerDigest != "" {
 				extra = "newer image"
 			}
-			if ss.IdleEndsAt != nil && time.Until(*ss.IdleEndsAt) < 30*time.Minute {
+			if u.idleWarn(&ss) {
 				extra = "! " + agoShort(time.Until(*ss.IdleEndsAt)) + " left"
 			}
 		case api.StateStarting:
@@ -303,7 +319,7 @@ func (u *UI) drawSessions(s *tui.Screen) {
 		}
 		x = s.Put(x, y, dot+" ", stateStyle)
 		x = s.Put(x, y, tui.Pad(state, 8)+tui.Pad(term, 11), st)
-		x = s.Put(x, y, tui.Pad(uptime, 8), st)
+		x = s.Put(x, y, tui.Pad(uptime, 9), st)
 		if extra != "" {
 			es := "acc"
 			if strings.HasPrefix(extra, "!") {

@@ -149,7 +149,9 @@ func (u *UI) write(s string) { _, _ = io.WriteString(u.ch, s) }
 func (u *UI) enterTUI() { u.write("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[H\x1b[2J") }
 func (u *UI) leaveTUI() { u.write("\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l") }
 
-func (u *UI) cctx() (context.Context, context.CancelFunc) { return context.WithTimeout(u.ctx, 30*time.Second) }
+func (u *UI) cctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(u.ctx, 30*time.Second)
+}
 
 func (u *UI) call(method, path string, body, out any) error {
 	ctx, cancel := u.cctx()

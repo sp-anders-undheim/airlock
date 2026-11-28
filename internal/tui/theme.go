@@ -5,11 +5,11 @@ import "strings"
 // Theme holds xterm-256 colour indices (bg -1 = the terminal's own background). Values follow the approved
 // round-02 variant-d1 design (THEMES in the prototype).
 type Theme struct {
-	Name, Label, Desc                          string
-	BG, Panel, FG, Dim, Accent, Accent2         int
-	Sel, SelFG, Bar, BarFG, OK, Warn, Err       int
-	Logo1, Logo2                               int
-	Mono                                       bool
+	Name, Label, Desc                     string
+	BG, Panel, FG, Dim, Accent, Accent2   int
+	Sel, SelFG, Bar, BarFG, OK, Warn, Err int
+	Logo1, Logo2                          int
+	Mono                                  bool
 }
 
 // Themes in display order.

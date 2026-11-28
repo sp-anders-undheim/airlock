@@ -13,8 +13,8 @@ type Driver struct{}
 
 var _ runtime.Driver = Driver{}
 
-func (Driver) Name() string                   { return "kubernetes" }
-func (Driver) Ping(context.Context) error     { return runtime.ErrNotImplemented }
+func (Driver) Name() string                        { return "kubernetes" }
+func (Driver) Ping(context.Context) error          { return runtime.ErrNotImplemented }
 func (Driver) Start(context.Context, string) error { return runtime.ErrNotImplemented }
 func (Driver) Stop(context.Context, string) error  { return runtime.ErrNotImplemented }
 func (Driver) Pull(context.Context, string, string, func(int64, int64)) (runtime.ImageInfo, error) {
@@ -26,7 +26,9 @@ func (Driver) RemoteDigest(context.Context, string, string) (string, error) {
 func (Driver) Create(context.Context, runtime.Spec) (string, error) {
 	return "", runtime.ErrNotImplemented
 }
-func (Driver) List(context.Context) ([]runtime.Container, error) { return nil, runtime.ErrNotImplemented }
+func (Driver) List(context.Context) ([]runtime.Container, error) {
+	return nil, runtime.ErrNotImplemented
+}
 func (Driver) Inspect(context.Context, string) (*runtime.Container, error) {
 	return nil, runtime.ErrNotImplemented
 }

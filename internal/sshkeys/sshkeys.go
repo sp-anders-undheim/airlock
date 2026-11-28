@@ -36,12 +36,12 @@ func fail(msg string) error { return &Error{Msg: msg} }
 const PrivateKeyMsg = "This looks like a private key. Never paste it anywhere. Paste the .pub file."
 
 var allowed = map[string]string{
-	ssh.KeyAlgoED25519:   "ED25519",
-	ssh.KeyAlgoECDSA256:  "ECDSA",
-	ssh.KeyAlgoECDSA384:  "ECDSA",
-	ssh.KeyAlgoECDSA521:  "ECDSA",
-	ssh.KeyAlgoRSA:       "RSA",
-	ssh.KeyAlgoSKED25519: "ED25519-SK",
+	ssh.KeyAlgoED25519:    "ED25519",
+	ssh.KeyAlgoECDSA256:   "ECDSA",
+	ssh.KeyAlgoECDSA384:   "ECDSA",
+	ssh.KeyAlgoECDSA521:   "ECDSA",
+	ssh.KeyAlgoRSA:        "RSA",
+	ssh.KeyAlgoSKED25519:  "ED25519-SK",
 	ssh.KeyAlgoSKECDSA256: "ECDSA-SK",
 }
 

@@ -81,11 +81,11 @@ func (d *DockerVolumes) MountSpec(name, target string) runtime.Mount {
 // Kubernetes is the stub for the production storage driver (RWX PVCs in a StorageClass).
 type Kubernetes struct{}
 
-func (Kubernetes) Name() string                                   { return "kubernetes" }
-func (Kubernetes) HardQuota() bool                                { return true }
-func (Kubernetes) Ensure(context.Context, Volume) error           { return ErrNotImplemented }
-func (Kubernetes) Resize(context.Context, string, int64) error    { return ErrNotImplemented }
-func (Kubernetes) Delete(context.Context, string) error           { return ErrNotImplemented }
+func (Kubernetes) Name() string                                    { return "kubernetes" }
+func (Kubernetes) HardQuota() bool                                 { return true }
+func (Kubernetes) Ensure(context.Context, Volume) error            { return ErrNotImplemented }
+func (Kubernetes) Resize(context.Context, string, int64) error     { return ErrNotImplemented }
+func (Kubernetes) Delete(context.Context, string) error            { return ErrNotImplemented }
 func (Kubernetes) Usage(context.Context) (map[string]int64, error) { return nil, ErrNotImplemented }
 func (Kubernetes) MountSpec(name, target string) runtime.Mount {
 	return runtime.Mount{Type: "volume", Source: name, Target: target}

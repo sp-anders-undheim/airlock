@@ -126,6 +126,55 @@ class Session:
             pass
 
 
+def render(raw, cols=100, rows=30):
+    """Minimal VT100 screen emulator (enough for the Airlock TUI): returns the final screen as text."""
+    scr = [[" "] * cols for _ in range(rows)]
+    alt = [[" "] * cols for _ in range(rows)]
+    main_scr = scr
+    x = y = 0
+    s = raw.decode("utf-8", "replace")
+    i = 0
+    while i < len(s):
+        c = s[i]
+        if c == "\x1b":
+            if i + 1 < len(s) and s[i + 1] == "[":
+                j = i + 2
+                while j < len(s) and not ("@" <= s[j] <= "~"):
+                    j += 1
+                params, final = s[i + 2:j], s[j] if j < len(s) else ""
+                nums = [int(p) if p.isdigit() else 0 for p in params.lstrip("?").split(";")] if params else []
+                if final in "Hf":
+                    y = (nums[0] if nums and nums[0] else 1) - 1
+                    x = (nums[1] if len(nums) > 1 and nums[1] else 1) - 1
+                elif final == "J" and (nums[:1] == [2] or nums[:1] == [3]):
+                    scr[:] = [[" "] * cols for _ in range(rows)]
+                elif final == "K":
+                    for k in range(x if not nums or nums[0] == 0 else 0, cols):
+                        scr[min(y, rows - 1)][k] = " "
+                elif final in "hl" and params.startswith("?1049"):
+                    scr = alt if final == "h" else main_scr
+                    if final == "h":
+                        scr[:] = [[" "] * cols for _ in range(rows)]
+                i = j + 1
+                continue
+            i += 2 if i + 1 < len(s) and s[i + 1] in "78()" else 1
+            continue
+        if c == "\r":
+            x = 0
+        elif c == "\n":
+            y += 1
+            if y >= rows:
+                scr.pop(0)
+                scr.append([" "] * cols)
+                y = rows - 1
+        elif c >= " ":
+            if 0 <= y < rows and 0 <= x < cols:
+                scr[y][x] = c
+            x += 1
+        i += 1
+    return "\n".join("".join(r).rstrip() for r in scr)
+
+
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()

@@ -51,10 +51,10 @@ func TestRFCMaskedHelloExample(t *testing.T) {
 
 func TestBadFrames(t *testing.T) {
 	cases := map[string][]byte{
-		"rsv":           {0xC1, 0x00},
-		"long control":  append([]byte{0x89, 126, 0, 126}, make([]byte, 126)...),
+		"rsv":             {0xC1, 0x00},
+		"long control":    append([]byte{0x89, 126, 0, 126}, make([]byte, 126)...),
 		"fragmented ping": {0x09, 0x00},
-		"bad opcode":    {0x83, 0x00},
+		"bad opcode":      {0x83, 0x00},
 	}
 	for name, wire := range cases {
 		if _, err := ReadFrame(bytes.NewReader(wire), 1000); !errors.Is(err, ErrProtocol) {
