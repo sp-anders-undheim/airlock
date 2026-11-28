@@ -1,6 +1,6 @@
 # Airlock — Architecture (conceptual)
 
-> Status: **Draft v0.4**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1).
+> Status: **Draft v0.5**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3).
 
 ## 1. Component overview
 
@@ -315,7 +315,8 @@ Rejected alternatives:
 | Need | Decision | Status |
 |------|----------|--------|
 | SSH server (SSH gateway) | `golang.org/x/crypto/ssh` (maintained by the Go team) | v1 |
-| Password hashing | `golang.org/x/crypto` (argon2id or bcrypt) | v1 |
+| Password hashing | `golang.org/x/crypto` (argon2id or bcrypt) | v1 (argon2id) |
+| CPU feature detection | `golang.org/x/sys` (only the `cpu` package), pulled in **transitively** by `x/crypto` (argon2, blake2b, chacha20). Not imported by Airlock code; `airlock-init` uses the standard `syscall` package for its PTY | v1 (indirect) |
 | PostgreSQL (Core only) | `github.com/lib/pq` (`database/sql` driver, no transitive dependencies) | v1 |
 | Docker API (Core only) | **No SDK.** Own REST client over the Unix or TCP socket, including hijacked attach streams | v1 |
 | Kubernetes API (Core only) | **No `client-go`.** Own REST client for the few resources we need (Pod, PVC, Secret, Node, watch), in-cluster service account auth, exec and attach over WebSocket (`v5.channel.k8s.io`) | v1 |
@@ -326,7 +327,7 @@ Rejected alternatives:
 | LDAP | `github.com/go-ldap/ldap` is the candidate | Later |
 | OIDC | Own code on top of `net/http` and `crypto` (discovery, JWKS, JWT checks) | Later |
 | SAML | Undecided (XML signature handling is a security risk; evaluate a library vs. an external broker) | Later |
-| Web frontend | **Vanilla HTML/CSS/JS, no build step, no framework.** Only **xterm.js** (and its fit addon) vendored as static files and served through `embed` | v1 |
+| Web frontend | **Vanilla HTML/CSS/JS, no build step, no framework.** Only **xterm.js** (and its fit addon) vendored as static files and served through `embed`. Pinned in the PoC: `@xterm/xterm` 6.0.0 and `@xterm/addon-fit` 0.11.0 (MIT, maintained by the xterm.js team; sha256 in the work item handover) | v1 |
 
 ### 10.3 Packaging: one repo, separate images
 
@@ -348,7 +349,7 @@ Why separate images instead of one image with subcommands (both were considered)
 - **Failure isolation:** each component crashes and restarts on its own (G10), and gateways scale independently.
 
 The trade-offs we accept:
-- **An authenticated internal API** between the gateways and the Core (mTLS or a shared secret, decided during implementation).
+- **An authenticated internal API** between the gateways and the Core. The v1 PoC uses a **shared secret read from a file** (`Authorization: Bearer`), the PoC default pending a decision; mTLS remains the candidate for production.
 - **N-1 compatibility:** the Core API must accept requests from gateways one release behind, because a rolling upgrade on Kubernetes briefly runs mixed versions.
 - **Request IDs** that are carried across components, so logs can be correlated.
 

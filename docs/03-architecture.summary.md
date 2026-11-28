@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.4** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.5** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -53,8 +53,8 @@ flowchart LR
 
 ## Tech stack
 - **Go**, standard library first. FIPS 140-3 built in, static binaries, AI writes it well.
-- Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** No Docker SDK, no `client-go`, our own WebSocket, our own TUI. Everything is vendored.
-- **Web:** vanilla HTML/CSS/JS, no build step, plus xterm.js. Your `node_modules` folder stays a myth.
+- Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** (`x/sys/cpu` tags along inside `x/crypto`; we don't call it.) No Docker SDK, no `client-go`, our own WebSocket, our own TUI. Everything is vendored.
+- **Web:** vanilla HTML/CSS/JS, no build step, plus xterm.js 6.0.0 and its fit addon. Your `node_modules` folder stays a myth.
 - **Four images, one repo, one version tag:** `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway` and `airlock-init`, on `scratch` or distroless static.
 - **Supply chain:** `govulncheck` in CI, an SBOM per image, signed images.
 
@@ -74,4 +74,4 @@ flowchart TD
 ## Things you need to decide / look at
 - What happens to *objects* removed from the config file (Q7a)?
 - How long ended sessions stay in the list (Q8).
-- Gateway ↔ core authentication (mTLS or a shared secret) gets decided during implementation.
+- Gateway ↔ core authentication: the PoC uses a **shared secret from a file**. Keep it, or mTLS for production?
