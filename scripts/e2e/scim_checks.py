@@ -202,7 +202,19 @@ def run(t, c):
         code, err, _ = s.req("PATCH", f"/Users/{state['uid']}", {"schemas": [PATCH_OP], "Operations": [
             {"op": "replace", "path": "userName", "value": "someone.else"}]})
         assert code == 400, (code, err)
-    t.check("SCIM: admins can't rename a SCIM account (409); SCIM can; id/meta/userName are immutable (400)", admin_locks)
+        # TEST-REPORT 05 T1 F3: invalid 'active' values and removing required attributes are refused, nothing changes
+        for op in ({"op": "replace", "path": "active", "value": "notabool"}, {"op": "replace", "path": "active", "value": 0},
+                   {"op": "replace", "path": "active", "value": None}, {"op": "replace", "value": {"active": "no"}},
+                   {"op": "remove", "path": "active"}, {"op": "remove", "path": "userName"}):
+            code, err, _ = s.req("PATCH", f"/Users/{state['uid']}", {"schemas": [PATCH_OP], "Operations": [op]})
+            assert code == 400 and err.get("scimType") in ("invalidValue", "mutability"), (op, code, err)
+        u = c.user(name)
+        assert not u["disabled"] and u["username"] == name, u
+        body = user_body(name)
+        body["active"] = "maybe"
+        code, err, _ = s.req("PUT", f"/Users/{state['uid']}", body)
+        assert code == 400 and err.get("scimType") == "invalidValue", (code, err)
+    t.check("SCIM: admins can't rename a SCIM account (409); SCIM can; id/meta/userName immutable, invalid active refused (400)", admin_locks)
 
     def delete():
         uid, name = state["uid"], state["user"]
@@ -230,7 +242,18 @@ def run(t, c):
         all_names = {r["userName"] for r in s.ok("GET", "/Users?count=1000")[0]["Resources"]}
         assert not all_names & {"admin", "alice", "bob"}, all_names
         assert c.user("alice")["managed_by"] == "config"
-    t.check("SCIM: static accounts are invisible and can't be claimed (409 uniqueness)", static_names)
+        # TEST-REPORT 05 T1 F1: no Unicode case folding ('İ', Kelvin sign) onto existing names; system names reserved
+        for name in ("al\u0130ce", "\u212Aate", "root", "nobody", "www-data"):
+            code, err, _ = s.req("POST", "/Users", user_body(name))
+            assert code == 400 and err.get("scimType") == "invalidValue", (name, code, err)
+        tw = f"e2e.kix{secrets.token_hex(3)}"
+        c.accounts.append(tw)
+        c.admin().api("POST", "/admin/users", {"username": tw, "roles": ["user"], "provider": "oidc"})
+        code, err, _ = s.req("POST", "/Users", user_body(tw.replace("i", "\u0130", 1)))
+        assert code == 400 and c.user(tw)["managed_by"] != "scim", (code, err, c.user(tw))
+        assert s.find_user(tw.replace("i", "\u0130", 1))["totalResults"] == 0
+        assert s.find_user(tw.upper())["totalResults"] == 1, "ASCII case-insensitive userName filter"
+    t.check("SCIM: static accounts are invisible and can't be claimed (409); Unicode-folded and system names are refused (400)", static_names)
 
     def adoption():
         adm = c.admin()

@@ -273,6 +273,24 @@ def run_ldap(t, c):
         assert b.error == ldap_checks.ERR_WRONG, b.url
     t.check("PROV/LDAP: a directory user with an unusable username gets a clear text and banner (only with the right password)", bad_username)
 
+    def unicode_twin():
+        # TEST-REPORT 05 T1 F1: 'İ' (U+0130) must not be case-folded onto 'i' and reach another person's account.
+        c.reset_settings()
+        h = secrets.token_hex(3)
+        victim, twin = f"e2e.kix{h}", f"e2e.k\u0130x{h}"
+        for n in (victim, twin):
+            samba(f"user create '{n}' '{adpw}' --use-username-as-cn")
+            created_ad.append(n)
+        c.accounts.append(victim)
+        c.admin().api("POST", "/admin/users", {"username": victim, "roles": ["user"], "provider": "ldap"})
+        b = Browser(web, twin, adpw)
+        assert not b.cookie("airlock_session") and b.error == \
+            f"Your Active Directory username “{twin}” can't be used in Airlock. Ask an administrator.", (b.url, b.error)
+        code, err = ldap_checks_banner(c, twin, pwfile)
+        assert code == 255 and "can't be used here" in err, (code, err)
+        assert Browser(web, victim, adpw).call("GET", "/api/me")[1]["user"]["username"] == victim
+    t.check("PROV/LDAP: a directory name differing only by a Unicode case fold (İ) can't reach another account", unicode_twin)
+
     def directory_sync():
         c.reset_settings()
         rules(mode="all")
