@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.4** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.5** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -9,12 +9,16 @@ stateDiagram-v2
   Starting --> Attached: attach (SSH/web)
   Attached --> Detached: disconnect / Ctrl-g q
   Detached --> Attached: resume (takes over any other attachment)
-  Detached --> Stopped: idle policy / user stop
-  Stopped --> Starting: restart (recreate)
-  Stopped --> [*]: remove (scratch gone, home safe)
+  Attached --> Ended: stop / outage
+  Detached --> Ended: idle policy / stop / admin / outage
+  Ended --> Starting: recreate (by you, never automatic)
+  Ended --> [*]: remove (or auto-cleanup, Q8)
 ```
 - **One terminal per session.** Open it from the web while it's open in SSH and the web wins. SSH gets a polite *"taken over"* note.
-- **Restart** recreates the container. If `latest` has moved, you're asked: *new shiny* or *same as before*?
+- **Home is the only thing that survives.** No scratch, no "stopped but resumable". When a session ends, everything outside `~` is gone. Yes, even that thing you `pip install`ed into `/tmp`.
+- **Ended** sessions don't count toward your 3. When you come back you get *"#1 ended: outage at 03:12. [Recreate] [Remove] [Later]"*.
+- **Restart** (running) and **Recreate** (ended) both ask *new shiny* or *same as before?* if `latest` has moved.
+- **Remove** only works on ended sessions.
 - **When detached:** admins choose `stop-on-disconnect`, `idle-timeout` or `keep-running`. v1 counts "idle" as no terminal attached for X time.
 
 ## SSH
@@ -37,7 +41,7 @@ flowchart LR
 - **Themes:** Default, Solarized, Nord, Gruvbox, Dracula, Monochrome × Rich/Muted accents. `Enter` applies, `R` reverts, no live preview.
 - `Esc` and `q` both mean "back". On the intro, `q` quits.
 - **Shortcuts for power users:** `ssh -t alice@airlock resume 2`, `… new ansible:2.15`, `… ls`
-- **SFTP/SCP** goes to your home directory, no session needed.
+- **No SFTP/SCP in v1.** SFTP to your home is pinned for later (Q32). Move files from inside the session.
 
 ## Web
 The web design is approved too: user-main round 03 ([APPROVED.md](../mockups/web/user-main/APPROVED.md)). 🏆 Two screens, one terminal-obsessed audience.
@@ -72,6 +76,7 @@ flowchart LR
 ## Things you need to decide / look at
 - Try `Ctrl-g q` with a few real users before it's set in stone. Q6a is decided, but needs testing.
 - Is the SSH theme the same setting as the web theme (Q22)?
-- How long stopped sessions hang around (Q8).
+- How long ended sessions hang around (Q8).
+- The approved mockups still say "stopped" and "Start", and show 5 GiB homes. The docs win: read it as `ended`, *Recreate* and 10 GiB. The ended-session notice hasn't been mocked up.
 - Nine fresh web questions, Q23–Q31: palette shortcut, `Ctrl-g` in the browser, landing page, closing a tab silently, SSH keys in the web, max groups, what *Keep alive* means, font size in the avatar menu, toast reminders. See [04-open-questions.md](04-open-questions.md).
 - The mockup's Restart tooltip says *SSH: `Ctrl-g r`*, which doesn't exist. Drop the hint, or add the key on purpose.

@@ -1,41 +1,60 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.2** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.3** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
 flowchart LR
-  ssh([SSH client]) --> sg[SSH Gateway<br/>menu + SFTP]
-  web([Browser]) --> wg[Web Gateway<br/>UI + terminals]
-  sg & wg --> core[Core / API]
+  ssh([SSH client]) --> sg[airlock-ssh-gateway<br/>menu TUI]
+  web([Browser]) --> wg[airlock-web-gateway<br/>UI + terminals]
+  sg & wg -->|internal API| core[airlock-core]
   core --> auth[Auth modules<br/>static → LDAP/OIDC/SAML]
   core --> rt[Runtime driver<br/>DinD or Kubernetes]
-  core --> st[Storage driver<br/>pool: home/scratch/shared]
-  core --> db[(State store)]
+  core --> st[Storage driver<br/>one pool: home volumes]
+  core --> db[(PostgreSQL)]
   core --> audit[Audit → SIEM]
-  rt --> sess[Session containers] --> targets[Target systems]
+  rt --> sess[Session containers<br/>airlock-init as PID 1] --> targets[Target systems]
 ```
 - **Gateways** only log you in and pipe your terminal into a container. No host shell for you, sorry.
-- **Session containers run no SSH server.** They only have the SSH *client* for reaching targets.
-- **Gateways and core keep no session state in memory**, so restarting or upgrading them doesn't kill sessions. You just reconnect.
+- **Only the core** holds the keys to the database and the runtime. A hacked gateway gets a host key and a sad face.
+- **Session containers run no SSH server**, only the SSH *client*.
+- Restarting a gateway doesn't kill sessions. You just reconnect.
 
 ## Runtimes
-- **DinD** for development and the PoC: one Docker Compose stack, easy. If DinD restarts, all sessions go poof.
-- **Kubernetes** for production: one pod per session, and the gateways can scale.
+- **DinD = dev/PoC only.** One Docker Compose stack, easy, and not for production.
+- **Kubernetes = every production deployment**, including single-host (single-node k3s). Any flavour; we test on RKE2/k3s.
 
-## Security defaults
-- Non-root user, **all capabilities dropped**, `no-new-privileges`, CPU/RAM/PID limits.
-- `ping` and `traceroute` work anyway (kernel magic, no capabilities needed). `tcpdump` doesn't, and that's on purpose for v1.
-
-## Image contract (the rules for images)
-- Has bash and coreutils, runs as any UID, doesn't care about its own entrypoint.
-- SSH client yes, SSH server **no**.
-- No setcap or setuid binaries (they break in locked-down containers).
-- Comes from an approved registry, with immutable tags. `latest` is moved by a pipeline, not by Airlock.
+## Sessions don't come back from the dead
+- An outage (host or node down, DinD restart) **ends** sessions. Everything outside `~` is gone.
+- **No auto-recreate.** When you reconnect you get *"#1 ended: outage at 03:12. [Recreate] [Remove]"*. Idle timeouts work the same way.
+- States: `starting → running → ended`. Stop = ended. Remove only works on ended sessions.
 
 ## Storage
-- **Storage pools**, provided by the stack (for example an NFS service). v1 has exactly **one**, but every volume remembers its pool for later.
-- **No S3 for live home directories.** git and SSH keys would cry. S3 might suit backups later.
+```mermaid
+flowchart LR
+  pool[Pool 'main'<br/>= one connection] --> drv{Driver}
+  drv -->|kubernetes| sc[StorageClass → CSI<br/>Longhorn by default]
+  drv -->|docker, dev only| dv[Docker named volumes<br/>soft quota]
+  sc --> v[(home-alice 10 GiB)]
+  dv --> v
+```
+- **Backend** = the thing storing bytes. **Driver** = our code for one kind of backend. **Pool** = one configured connection (like a DB connection string). **Volume** = one home.
+- v1: **one pool**. Airlock creates, resizes and deletes *volumes*, never pools.
+- **CSI is the "S3 API" of Kubernetes storage.** Swap Longhorn for Ceph or Dell PowerScale by changing the StorageClass, no code changes.
+- A compatible StorageClass needs: dynamic provisioning, RWX, **enforced** sizes, online expansion. Plain NFS provisioners fail the "enforced" part.
+- **Home is the only persistent storage. Scratch is gone.** Home is now 10 GiB by default.
+- Longhorn can't run in Docker Compose (it needs Kubernetes), so dev gets soft quotas. Honour system, but with a meter.
+
+## Tech stack
+- **Go**, standard library first. FIPS 140-3 built in, static binaries, AI writes it well.
+- Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** No Docker SDK, no `client-go`, our own WebSocket, our own TUI. Everything is vendored.
+- **Web:** vanilla HTML/CSS/JS, no build step, plus xterm.js. Your `node_modules` folder stays a myth.
+- **Four images, one repo, one version tag:** `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway` and `airlock-init`, on `scratch` or distroless static.
+- **Supply chain:** `govulncheck` in CI, an SBOM per image, signed images.
+
+## Security defaults
+- Non-root user, **all capabilities dropped**, `no-new-privileges`, CPU/RAM/PID limits, read-only root filesystem where possible.
+- `ping` and `traceroute` work anyway. `tcpdump` doesn't, and that's on purpose for v1.
 
 ## Config: who wins?
 ```mermaid
@@ -44,8 +63,9 @@ flowchart TD
   F -->|no| U[Editable in admin UI]
   L -->|removed from file| R[Shadowed UI value returns<br/>or built-in default]
 ```
-- Environment variables are for bootstrap only (restart needed). The config file **hot-reloads**.
+- The config file is **JSON with comments** and hot-reloads. Environment variables are for bootstrap only.
 
 ## Things you need to decide / look at
 - What happens to *objects* removed from the config file (Q7a)?
-- Which storage service provides the pool (Q18)? This is the next real blocker.
+- How long ended sessions stay in the list (Q8).
+- Gateway ↔ core authentication (mTLS or a shared secret) gets decided during implementation.

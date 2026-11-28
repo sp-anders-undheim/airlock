@@ -1,6 +1,6 @@
 # Airlock — UX Flows
 
-> Status: **Draft v0.4**. Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03).
+> Status: **Draft v0.5**. Mock-ups are illustrative, not final. The SSH screens in §2 follow the approved CLI design (round 02, variant D1). The web home screen and terminal workspace in §3 follow the approved web design (user-main, round 03). v0.5 changed the lifecycle: there is no scratch and no "stopped" state any more. Sessions **end**, and ended sessions can be **recreated** (§1). Where the approved mockups show "stopped", "Start" or scratch, this document wins.
 
 SSH and web are **two views of the same backend**. Everything a user can do in the SSH menu, they can also do in the web UI. The web UI adds comfort features on top.
 
@@ -16,34 +16,37 @@ SSH and web are **two views of the same backend**. Everything a user can do in t
                                                ▼        │ any existing attachment)
                                          [running / detached]
                                                │
-                     idle timeout / user stop  │  (policy configurable, see §1.1)
+     user stop / idle policy / admin / outage  │  (idle policy configurable, see §1.1)
                                                ▼
-                                          [stopped] ──restart──▶ [starting]
-                                               │
-                                        remove │ (or auto-cleanup after N days)
-                                               ▼
-                                           [removed]  → scratch deleted, home untouched
+                                           [ended]  container removed, home untouched
+                                             │  │
+                          recreate (by user) │  │ remove (by user, or auto-cleanup after N days, Q8)
+                                             ▼  ▼
+                                    [starting]  [gone from the list]
 ```
 
 Rules:
 
-- Max **3 sessions per user** by default. Admins can change this per user or role.
+- Max **3 sessions per user** by default (`starting` and `running` count; `ended` doesn't). Admins can change this per user or role.
 - **One terminal per session.** A new attachment from SSH or the web takes over the old one, which is shown a message like *"Session taken over from web at 14:02"*. This lets users start a session in the browser and continue it over SSH, or the other way round.
-- **Home** (`/home/<user>`) is mounted in every session. **Scratch** (`/scratch`, 10 GiB default) belongs to one session.
-- **Restart** *recreates* the container: the old container is removed and a new one is started from the same image. Airlock only pulls images, it never builds them. Home is kept and scratch is wiped. This is the "I broke something" button.
-  - If the session uses a moving tag (for example `latest`) and a newer image has been published since the session started, the user is asked:
+- **Home** (`/home/<user>`, 10 GiB default) is mounted in every session and is the **only** thing that persists. Everything else, including `/tmp`, installed packages and running processes, is lost when the session ends. There is no scratch volume.
+- **Stop** ends the session: the container is stopped and removed. The session stays in the list as `ended`.
+- A session also **ends** when the idle policy stops it (§1.1), when an admin stops it, or when the container is lost in an **outage** (host or node failure, runtime restart). Airlock **never recreates sessions automatically**.
+- **Recreate** (on an ended session) starts a new container from the same image, keeping the session number and name. Airlock only pulls images, it never builds them.
+- **Restart** (on a running session) is stop + recreate in one step. This is the "I broke something" button.
+  - For both: if the session uses a moving tag (for example `latest`) and a newer image has been published since the session started, the user is asked:
     *"A newer `ansible:latest` is available (published 2 days ago). [Use newer] [Keep current version]"*. "Keep current" reuses the exact image version (digest) the session was started with.
-- **Remove** deletes the container and its scratch.
+- **Remove** is only available on **ended** sessions and removes them from the list.
 
 ### 1.1 Disconnect and idle policy
 
-What happens to a detached session is a **policy that admins set** (global default, with per-role overrides later), so different behaviours can be tested during the PoC:
+What happens to a detached session is a **policy that admins set** (global default, with per-role overrides later), so different behaviours can be tested during the PoC. "End" always means: stop and remove the container, keep the record so the user can recreate it.
 
 | Policy | Behaviour |
 |--------|-----------|
-| `stop-on-disconnect` | Stop the session as soon as the last attachment disconnects. |
-| `idle-timeout` | Keep running while detached and stop after *X* (e.g. 8h) with **no terminal attached**. |
-| `keep-running` | Never stop automatically. Only the stopped-session retention cleanup applies. |
+| `stop-on-disconnect` | End the session as soon as the last attachment disconnects. |
+| `idle-timeout` | Keep running while detached and end it after *X* (e.g. 8h) with **no terminal attached**. |
+| `keep-running` | Never end automatically. Only the ended-session retention cleanup applies. |
 
 v1 measures idle only as **"no terminal attached for X time"**. These extra conditions can be added later as configurable parameters:
 
@@ -52,6 +55,28 @@ v1 measures idle only as **"no terminal attached for X time"**. These extra cond
 - a hard maximum session age (for example 24h)
 
 Long-running jobs such as an Ansible run keep running while detached, as long as the policy allows it.
+
+### 1.2 Ended session notice
+
+When a user reconnects (SSH intro, web home screen or workspace) and a session has ended **since they last saw it**, they are told once, with the reason. A user-initiated Stop doesn't trigger the notice.
+
+```
+┌ ! #1 ansible:latest (deploy) ended ──────────────────────────────┐
+│ Reason: outage at 03:12 (the host restarted).                    │
+│ Everything outside your home directory was reset.                │
+│                                   [Recreate]  [Remove]  [Later]  │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+The reasons in plain words:
+- *idle for 8h (idle-timeout)*
+- *you disconnected (stop-on-disconnect)*
+- *stopped by an admin*
+- *outage (host, node or runtime restart)*
+- *the container exited* (for example out of memory)
+- *you stopped it* (shown only in the lists)
+
+Ended sessions also show their reason in the session lists (§2.2, §3.2). In the SSH TUI the notice is a centred dialog over the intro screen. On the web it's an inline card on the home screen, or a toast in the workspace. The exact design follows the approved dialog and toast styles and hasn't been mocked up.
 
 ---
 
@@ -88,7 +113,7 @@ An interactive login always opens the **intro screen** (it is never skipped):
 │           Quit                                     q         │
 │                                                              │
 │       Message of the day: Maintenance Sat 06:00–08:00        │
-│  Home 1.2 / 5 GiB ██░░░░░░░░                Detach: Ctrl-g q │
+│  Home 1.2 / 10 GiB ██░░░░░░░░               Detach: Ctrl-g q │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -102,15 +127,16 @@ An interactive login always opens the **intro screen** (it is never skipped):
 │  Your sessions (2/3)                       policy: idle-timeout 8h │
 │    #   IMAGE              NAME      STATE     TERMINAL   UPTIME    │
 │  ▶ #1  ansible:latest     deploy    ● running detached   2h 14m  newer image
-│    #2  db-clients:2.3     -         ○ stopped -          1d        │
+│    #2  db-clients:2.3     -         ○ ended   -          idle 8h   │
 │  ───────────────────────────────────────────────────────────────── │
-│   [N] New session     [Enter] Attach / resume   [I] Image catalogue│
-│   [R] Restart         [S] Stop                  [D] Remove         │
+│   [N] New session     [Enter] Attach / recreate [I] Image catalogue│
+│   [R] Restart/Recreate [S] Stop                 [D] Remove         │
 │   [F] Favourites      [O] Options               [H] Help           │
 │   [Esc] Back to intro                                              │
 ```
 
 - List-style views use **split panes** (list on the left, details on the right): the new-session image and tag picker, the image catalogue, Options and Help.
+- **Ended sessions** show `○ ended` and the reason in the last column instead of the uptime. `Enter` or `R` on an ended session offers **Recreate** (with the newer-image question when relevant). `D` (Remove) works only on ended sessions, and `S` (Stop) only on running ones.
 - **Navigation keys:** arrows and `j`/`k`, Enter, letter hotkeys.
   - `Esc` and `q` both go back one level.
   - On the intro, `q` quits and `Esc` does nothing.
@@ -153,9 +179,8 @@ These skip the menu. The exact syntax is TBD.
 
 ### 2.6 File transfer
 
-- **SFTP/SCP to Airlock** lands in the user's **home volume**. No running session is needed.
-- *Proposal:* expose the scratch of running sessions as `/sessions/<id>/scratch` over SFTP, so large files can be moved without filling up home.
-- Pulling from Git or internal artifact repositories happens from inside the session as usual.
+- **No SFTP/SCP in v1.** SFTP to the user's home (and later shared directories) through the SSH gateway is pinned for a later iteration (Q32).
+- Files are moved from inside the session as usual: `scp`/`rsync`/`sftp` from the session to targets, Git, internal artifact repositories. Web upload and download are web backlog items (§3.4).
 
 ### 2.7 Options (SSH)
 
@@ -165,7 +190,7 @@ Split panes with the categories on the left:
 |----------|----------|
 | Appearance | **Theme:** Default, Solarized, Nord, Gruvbox, Dracula, Monochrome. **Accents:** Rich (coloured frame, bars, selection) or Muted (colour only on keys and states). Moving the cursor does **not** preview; `Enter` applies and saves the highlighted value; `R` reverts to what was active when Options was opened. Default: Default + Rich. |
 | Detach key | The prefix (§2.4), with blocked keys listed and explained. |
-| Limits & policy | Read only: session limit, idle policy, home quota, scratch size. |
+| Limits & policy | Read only: session limit, idle policy, home quota. |
 | About | Server, user and source address. |
 
 - Colour degrades gracefully: 256 colours → 8/16 colours → `NO_COLOR`/Monochrome (bold, dim and reverse only). Meaning never depends on colour alone.
@@ -179,7 +204,7 @@ The web UI has two user screens: the **home screen** (§3.2) and the **terminal 
 
 **Shared chrome (both screens):**
 
-- **Header (40 px):** logo · centred **search bar** (`Sessions, images, commands…`, opens the command palette) · **home storage meter** (`🏠 Home 1.2 / 5 GiB`, red and bold at ≥ 90 %) · **avatar**. Nothing else; the workspace header shows no session context. On the home screen the logo is followed by *Home*.
+- **Header (40 px):** logo · centred **search bar** (`Sessions, images, commands…`, opens the command palette) · **home storage meter** (`🏠 Home 1.2 / 10 GiB`, red and bold at ≥ 90 %) · **avatar**. Nothing else; the workspace header shows no session context. On the home screen the logo is followed by *Home*.
 - **Command palette:** drops from the top centre. Opened by the search bar or **`Ctrl+Shift+Space`** (alternative offered in settings: `Ctrl+Shift+L`; see Q23). Only the Shift combination is intercepted, so `Ctrl+Space` still reaches the shell. `↑↓` select, `Enter` run, `Esc` close. Sections: *Sessions* (open or start), *Focused tab · #n* (workspace only: Detach, Restart…, Stop…, Split right/down with…, Move tab to other group, Focus other group) and *Airlock* (New session…, Home or Image catalogue, All settings…, Toggle sidebar, Help & SSH access).
 - **Avatar menu:** account and navigation only: name, role and login type; *All settings…* (theme, font, keys); Image catalogue; Keyboard shortcuts; Help & SSH access; Sign out (sessions keep running).
 - **All settings…:** one page for Appearance (theme, with the same names as SSH §2.7), Terminal (font size, copy on select, paste behaviour), Keys (palette shortcut; the SSH detach prefix, §2.4) and Account (login type, sign out everywhere). **Not designed yet**; it gets its own mockup round. Theme scope is Q22.
@@ -195,24 +220,24 @@ Users sign in on a login page that is backed by the configured auth provider (a 
 One centred column, the web twin of the SSH intro screen (§2.2):
 
 ```
-┌ Airlock  Home ──── [🔍 Sessions, images, commands… Ctrl+Shift+Space] ── 🏠 1.2/5 GiB ── (A) ┐
+┌ Airlock  Home ──── [🔍 Sessions, images, commands… Ctrl+Shift+Space] ── 🏠 1.2/10 GiB ─ (A) ┐
 │                                                                                             │
 │              Welcome back, alice                                                            │
-│              2 of 3 sessions · home 1.2 / 5 GiB                                             │
+│              2 of 3 sessions · home 1.2 / 10 GiB                                            │
 │                                                                                             │
 │              ┌ ▶ Resume #1 ansible:latest (deploy) ────────────────────── R ┐              │
 │              ┌ ＋ New session…  ★ ansible:latest · ★ k8s-tools:latest ──── N ┐              │
 │                                                                                             │
 │              Your sessions (2/3)                                                            │
 │              ● #1 ansible:latest   deploy        3d 2h        Open ▸                        │
-│              ○ #2 db-clients:2.3                 stopped 1d   Start ▸                       │
+│              ○ #2 db-clients:2.3                 ended · idle 8h   Recreate ▸               │
 │                                                                                             │
-│              Home ▬▬▬▬▬───────── 1.2 / 5 GiB                                                │
+│              Home ▬▬▬▬▬───────── 1.2 / 10 GiB                                               │
 │              Same sessions over SSH: ssh alice@airlock.example.com                         │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Resume #n** reopens the last used session in the workspace (`R`). **New session…** opens the workspace with the New session picker (`N`). Session rows open a running session or start a stopped one.
+- **Resume #n** reopens the last used session in the workspace (`R`). **New session…** opens the workspace with the New session picker (`N`). Session rows open a running session or **recreate** an ended one; an ended row also offers *Remove* (§1).
 - **Idle warning:** inline on the Resume card, e.g. *stops in 25 min: no terminal attached for 7h 35m (idle-timeout 8h)* (§1.1).
 - **Quota and session limit:** an inline red banner when home is ≥ 90 % full; *New session* is disabled with *Session limit reached (3/3)* when the limit is hit. (Home is not a terminal, so inline banners are fine here; the workspace uses toasts.)
 - **Empty:** *Welcome, alice*, one line explaining session and home, and *New session…* as the main card. No session list.
@@ -220,7 +245,7 @@ One centred column, the web twin of the SSH intro screen (§2.2):
 ### 3.3 Terminal workspace
 
 ```
-┌ Airlock ────────── [🔍 Sessions, images, commands…] ─────────── 🏠 1.2/5 GiB ── (A) ┐
+┌ Airlock ────────── [🔍 Sessions, images, commands…] ────────── 🏠 1.2/10 GiB ── (A) ┐
 │ Sessions        ⇤ │ ● #1 ansible:latest deploy ↑ ✕ │ ● #3 k8s-tools:latest ✕ │ ＋  ⋯ ◫ │
 │ ● #1 ansible:latest│ alice@ansible:latest #1 ~ $                                       │
 │ ○ #2 db-clients:2.3│                                                                    │
@@ -237,7 +262,7 @@ One centred column, the web twin of the SSH intro screen (§2.2):
 
 - **Sidebar:** the *Sessions* list (state dot, `#n image:tag`, name, ↑ when a newer image exists), ＋ New session (`N`), the **session actions** block, then ⌂ Home · Image catalogue · Help & SSH access. A collapse button turns it into a 48 px icon rail. No favourites in the sidebar; favourites appear only at the top of the New session picker.
 - **Session actions:** a caption (`● #1 ansible:latest deploy`, or *#3 k8s-tools:latest · right group* with two groups) and icon buttons **Detach · Restart… · Stop… │ Split right · Split down**, with tooltips (label, explanation, SSH equivalent such as `Ctrl-g q`; only keys that exist in §2.4, so no `Ctrl-g r` hint for Restart — the mockup shows one by mistake). Restart shows **↑** when a newer image exists. They act on the **focused group's active tab** and are **shown only when that tab is a running, attached session**. With two groups open, the split buttons are disabled. In the collapsed rail the buttons stack vertically.
-- **Tabs:** **one tab = one attachment to one session** (§1). The tab is the session header: state dot, `#n image:tag`, name, ↑ (newer image), ⇄ SSH (taken over), pull % (starting). ✕ detaches; the session keeps running. Hovering a tab shows a card with state, image and version, update, scratch and limits. Right-click: Detach · Restart… · Stop… · Split right · Split down · Move to other group · Rename…. There is **no** terminal header bar and **no** footer status bar; the terminal fills the full height below the tab strip.
+- **Tabs:** **one tab = one attachment to one session** (§1). The tab is the session header: state dot, `#n image:tag`, name, ↑ (newer image), ⇄ SSH (taken over), pull % (starting). ✕ detaches; the session keeps running. Hovering a tab shows a card with state, image and version, update and limits. Right-click: Detach · Restart… · Stop… · Split right · Split down · Move to other group · Rename…. There is **no** terminal header bar and **no** footer status bar; the terminal fills the full height below the tab strip.
 - **Editor groups (split, VS Code style):** each group has its own tab strip, its own ＋ (new session in this group) and group actions (⋯, ✕ close group). Side by side → two tab strips at the top; stacked → the lower group's strip sits in the middle. The focused group is highlighted; the unfocused one is dimmed and shows its actions on hover only. A 5 px sash resizes. **Max 2 groups in v1** (Q28).
   - Because a session has only one attachment, *Split right/down* **moves** the tab into a new group (VS Code would duplicate it). If it was the only tab in its group, the new group opens with a session picker.
   - Closing a group detaches its tabs (sessions keep running). Closing the last tab of a group closes the group.
@@ -256,7 +281,7 @@ Still planned for the workspace:
 - **Clipboard integration** for copy and paste between the browser and the terminal (copy on select and paste behaviour in All settings…).
 - **Theme and font settings**, saved per user (in All settings…; a quick font size control in the avatar menu is Q30).
 - **SSH public key management** in the web UI, if Q2 goes that way (Q27).
-- **In-browser editor** (VS Code-like) for editing files in home and scratch. This is the largest web feature, so it may come after the PoC.
+- **In-browser editor** (VS Code-like) for editing files in home. This is the largest web feature, so it may come after the PoC.
 
 ### 3.4 Later iterations
 
@@ -281,9 +306,9 @@ Still planned for the workspace:
 |------|---------------------|
 | **Users & roles** | Create, disable and delete users. Assign roles and permissions (`admin`, `image:custom`, `shared-dir:create`, …). Reset credentials (v1 static users). |
 | **Image catalogue** | Add an image or tag, set a description and logo, approve, deprecate with an end-of-life date, and restrict images to roles (optional). |
-| **Quotas** | Defaults and per-user or per-role overrides for home size, scratch size, CPU and RAM per session (default 1 CPU / 2 GiB) and max sessions. |
+| **Quotas** | Defaults and per-user or per-role overrides for home size (default 10 GiB), CPU and RAM per session (default 1 CPU / 2 GiB) and max sessions. |
 | **Statistics** | Active sessions, usage per image, storage usage, logins over time. |
-| **Session policy** | Disconnect/idle policy and timeout (§1.1), stopped-session retention. |
+| **Session policy** | Disconnect/idle policy and timeout (§1.1), ended-session retention (Q8). |
 
 Later: a live session overview with kill support, a storage expansion request queue, shared directory management, broadcast messages and MOTD, and maintenance mode.
 

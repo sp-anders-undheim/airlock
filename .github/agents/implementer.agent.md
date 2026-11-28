@@ -22,11 +22,10 @@ Follow [AGENTS.md](../../AGENTS.md), the **`work-item`** skill and the **`dual-d
 
 ## Technology decisions
 
-No language or framework has been chosen yet. The first work item that needs one must:
+The stack is decided in [docs/03-architecture.md §10](../../docs/03-architecture.md#10-technology-dependencies--packaging): **Go**, standard library first, vendored dependencies, vanilla HTML/CSS/JS with xterm.js on the web, PostgreSQL, and separate images per component (`airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway`, `airlock-init`).
 
-- present 2–3 options with pros and cons to the human,
-- wait for a decision, and
-- record it in `docs/03-architecture.md` (and its `.summary.md`) plus the `HANDOVER.md` "Decisions made" section.
+- **Adding any third-party module** (Go or JavaScript) needs a justification: what it does, why the standard library isn't enough, who maintains it. Ask the human first. Then add it to the dependency table in §10.2 and to the `HANDOVER.md` "Decisions made" section.
+- The gateways must never import the state store driver or the runtime clients.
 
 Never introduce a new technology silently.
 
@@ -35,7 +34,7 @@ Never introduce a new technology silently.
 - Users never get a shell on the host. Session containers run **no SSH server**.
 - Session containers are unprivileged: non-root UID, all capabilities dropped, `no-new-privileges`.
 - Airlock **never builds images**. It only pulls them and starts containers.
-- Auth providers, runtime drivers and storage drivers sit behind **interfaces**. Both runtimes (DinD and Kubernetes) are first-class.
+- Auth providers, runtime drivers and storage drivers sit behind **interfaces**. Both runtimes are first-class in the code, but DinD is for dev and the PoC only (production = Kubernetes, incl. single-node k3s).
 - Gateways and core keep no session state in memory. Sessions must survive gateway restarts.
 - Config precedence follows `docs/03-architecture.md` §9.
 - Every volume records its storage pool, even though v1 has only one.

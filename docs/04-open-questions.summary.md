@@ -1,23 +1,29 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.4** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.5** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
 - **Q6 / Q6a:** detach = **`Ctrl-g` then `q`** (a prefix, changeable per user). Nordic keyboards, rejoice: no AltGr gymnastics.
-- **Q7:** the config file wins. UI values are kept as "shadowed" and come back when the config key is removed.
+- **Q7:** the config file wins. UI values are kept as "shadowed" and come back when the config key is removed. The file is **JSON with comments**.
 - **Q12:** ping and traceroute work without extra capabilities. No tcpdump in v1.
 - **Q13:** no serial. **Q14:** no HA on a single host. On Kubernetes, sessions survive gateway restarts.
-- Restart = recreate, with a "newer image?" prompt. No SSH server in sessions. DinD for development. One storage pool.
+- **Q18:** storage = **any compatible CSI StorageClass**, with **Longhorn** by default. Dev on DinD gets soft quotas.
+- **Storage words:** backend / driver / pool (= one connection, one in v1) / volume.
+- **Home is the only persistent thing.** Scratch is dead, long live 10 GiB homes.
+- **Sessions:** `starting → running → ended`. Outages and idle timeouts end sessions, and nothing is auto-recreated. You get a *Recreate* button.
+- **DinD = dev/PoC only.** Production = Kubernetes, even on one host (k3s).
+- **Go**, standard library first, vendored, about 2 dependencies in v1. Vanilla JS + xterm.js on the web. PostgreSQL everywhere.
+- **Separate images** (core, ssh-gateway, web-gateway, init), one repo, one version tag.
+- No SSH server in sessions. Restart = recreate, with a "newer image?" prompt.
 
 ## ❓ Open, and needed fairly soon
 | # | Question |
 |---|----------|
 | Q5 | Long-form name (AirLTS ≠ Ubuntu, promise) |
 | Q7a | Objects removed from the config file: delete, or keep and hand to the UI? |
-| Q8 | How long stopped sessions stick around |
+| Q8 | How long ended sessions stick around in the list |
 | Q10 | Which images and roles get opt-in `sudo` |
-| Q18 | Which storage service provides the pool (**PoC blocker**) |
 | Q22 | Is the SSH theme the same setting as the web theme? (Web mockups already borrowed the SSH theme names.) |
 
 ## 🌐 Open, from the web mockups (user-main round 03)
@@ -36,10 +42,12 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 | Q31 | Toast re-reminders (idle 5 min, quota 98 %) and a stack cap? |
 
 ## 📌 Pinned for later
-- SSH login with SSO (Q2), MFA (Q3), network restrictions (Q4), backups (Q11), credentials (Q15)
+- SSH login with SSO (Q2), MFA (Q3), network restrictions (Q4), backups (Q11, maybe via Longhorn's backup target), credentials (Q15)
+- SFTP to home and shared volumes (Q32), offloading to a data lake (Q33)
 - Multiple storage pools: placement and removal (Q16–Q17)
 - More Docker modes (Q19), more idle rules (Q20), a net-diag image (Q21)
 
 ## Things you need to decide / look at
-- **Q18 first.** No storage, no homes, no Airlock. 😬
+- **Q18 is done**, so storage is no longer blocking the PoC. 🎉
+- Q8 (ended session retention) and Q7a are the next ones the implementer will hit.
 - Then skim Q23–Q31 before anyone implements the web workspace.

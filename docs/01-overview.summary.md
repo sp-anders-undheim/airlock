@@ -1,15 +1,16 @@
 # Airlock — Overview (the short version)
 
-> Status: **Draft v0.2** · Human edition · Full version: [01-overview.md](01-overview.md)
+> Status: **Draft v0.3** · Human edition · Full version: [01-overview.md](01-overview.md)
 
 ## The problem, in one breath
-- 160 people, a few RHEL jump hosts, **everyone has root**. 🔥 *This is fine.* 🔥
+- 160 accounts, a few RHEL jump hosts, **everyone has root**. 🔥 *This is fine.* 🔥 (Realistically about 40 will use Airlock.)
 - Everyone installs whatever they like, so patching is an archaeological dig.
 
 ## The fix
 - Nobody logs in to the host. Ever.
 - Everyone lands in **their own disposable container** made from an approved image (Ansible, k8s-tools, db-clients…).
 - Break it? Hit **Restart** and get a fresh container. Your home folder survives, and your crimes don't.
+- Host goes down? Your session **ends**. Home survives, everything else is gone, and you get a **Recreate** button. No necromancy.
 
 ```mermaid
 flowchart LR
@@ -24,26 +25,28 @@ flowchart LR
 - 🚪 Two doors, SSH and web, into the **same** sessions
 - 🔒 Unprivileged containers, no root by default
 - 📦 Curated, versioned images. Airlock **pulls** them and never builds them.
-- 💾 Persistent home plus throwaway scratch per session
+- 💾 Persistent home (10 GiB). That's the *only* thing that persists.
 - 🔌 Pluggable login (static users now, LDAP/OIDC/SAML later)
 - 🛠️ Admin UI for users, images, quotas and stats
-- ☸️ DinD for development and the PoC, Kubernetes for production
+- ☸️ DinD for development and the PoC **only**. Kubernetes for production, even on one host (k3s).
 - 🧾 Audit logs to the SIEM
 - 🧘 Restarting the front-end doesn't kill sessions
+- 📦 Tiny supply chain: Go, standard library first, a handful of vendored dependencies
 
 ## Not doing (yet)
-- MFA, network restrictions, session recording, tcpdump, serial consoles
+- MFA, network restrictions, session recording, tcpdump, serial consoles, SFTP (later, Q32)
 - High availability for the single-host setup (one VM is a single point of everything)
+- DinD in production. Saving anything outside home when a session ends.
 - Migrating old home directories. Fresh start, Marie Kondo style.
 
 ## Words we use
 | Word | Means |
 |------|-------|
-| Session | Your running container (max 3 by default) |
-| Home | Your persistent folder, the same in every image |
-| Scratch | Big temporary space per session (10 GiB), gone when the session goes |
-| Recreate / Restart | Fresh container from the image. Home is kept and scratch is wiped. |
-| Storage pool | Where volumes live (just one in v1) |
+| Session | Your container (max 3 running by default). `starting → running → ended` |
+| Ended | Container gone (stop, idle, outage). Only the record is left: Recreate or Remove it. |
+| Home | Your persistent folder, the same in every image. The only thing that survives. |
+| Recreate / Restart | Fresh container from the image. Home is kept, everything else is new. |
+| Backend / driver / pool / volume | The storage box / our code for it / one configured connection (one in v1) / your home |
 
 ## Things you need to decide / look at
 - Long-form product name (Q5). "AirLTS" has a "Long Term Support" problem.

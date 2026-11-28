@@ -12,7 +12,7 @@ Follow [AGENTS.md](../../AGENTS.md) and the **`mockup-rounds`** skill, which def
 ## Inputs to read first
 
 - `docs/02-ux-flows.md`: §3 web experience, §4 image catalogue, §5 admin interface, §6 shared directories
-- `docs/01-overview.md`: glossary, so you use the right terms (session, home, scratch, image, recreate…)
+- `docs/01-overview.md`: glossary, so you use the right terms (session, home, ended, image, recreate…)
 - Earlier rounds and feedback in `mockups/web/<screen>/`, and `APPROVED.md` files from other web screens, for consistency
 
 ## Output format

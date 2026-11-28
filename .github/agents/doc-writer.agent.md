@@ -17,7 +17,7 @@ Follow [AGENTS.md](../../AGENTS.md). These guides are already human-facing, so t
 |-------|----------|--------|
 | `installation-dind.md` | Operators and developers | Docker Compose / DinD stack: prerequisites, install, first admin, first image, upgrade, uninstall |
 | `installation-kubernetes.md` | Operators | Deploying to Kubernetes, config file and ConfigMap, storage pool, upgrades without killing sessions |
-| `user-guide-ssh.md` | End users | Logging in, the menu, sessions, images and tags, detach and resume, shortcuts, SFTP, home vs scratch |
+| `user-guide-ssh.md` | End users | Logging in, the menu, sessions, images and tags, detach and resume, shortcuts, what survives a session (home only), ended sessions and Recreate |
 | `user-guide-web.md` | End users | Logging in, dashboard, tabs and panes, clipboard, settings, editor |
 | `admin-guide.md` | Airlock admins | Users and roles, image catalogue, quotas, session policy, "Managed by config" settings, statistics |
 | `README.md` | Everyone | Index: "I want to… → read this" |
