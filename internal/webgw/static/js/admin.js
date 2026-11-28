@@ -81,7 +81,7 @@
       t.append(h('tr', {}, h('td', {}, h('b', {}, u.username), u.display_name ? h('div', { class: 'dim', style: 'font-size:12px' }, u.display_name) : null),
         h('td', {}, u.roles.join(', ')), h('td', {}, u.disabled ? h('span', { class: 'badge err' }, 'disabled') : h('span', { class: 'badge' }, 'active')),
         h('td', {}, String(u.active_sessions)), h('td', {}, String(u.keys)),
-        h('td', {}, A.gib(u.home_used) + ' / ' + A.quota(u.home_quota)), h('td', {}, u.last_login_at ? A.ago(u.last_login_at) + ' ago' : 'never'), h('td', {}, managed(u.managed_by)),
+        h('td', {}, A.gib(u.home_used) + ' / ' + A.quota(u.home_quota)), h('td', {}, u.last_login_at ? A.since(u.last_login_at) : 'never'), h('td', {}, managed(u.managed_by)),
         h('td', { class: 'r' }, h('button', { class: 'btn sm', disabled: ro, on: { click: () => editUser(u, roles) } }, 'Edit'), ' ',
           h('button', { class: 'btn sm', disabled: ro, on: { click: () => patchUser(u.username, { disabled: !u.disabled }) } }, u.disabled ? 'Enable' : 'Disable'), ' ',
           h('button', { class: 'btn sm', disabled: ro, on: { click: () => resetPw(u) } }, 'Reset password'), ' ',
@@ -157,7 +157,7 @@
       for (const t of im.tags) {
         const eol = h('input', { type: 'date', value: t.eol || '', disabled: ro });
         tt.append(h('tr', {}, h('td', { class: 'mono' }, t.tag), h('td', {}, t.version || '-'), h('td', { class: 'mono', title: t.digest }, t.digest ? A.short(t.digest) : '-'),
-          h('td', {}, t.published_at ? A.ago(t.published_at) + ' ago' : '-'),
+          h('td', {}, t.published_at ? A.since(t.published_at) : '-'),
           h('td', {}, !t.approved ? h('span', { class: 'badge err' }, 'not approved') : t.deprecated ? h('span', { class: 'badge warn' }, 'deprecated') : h('span', { class: 'badge' }, 'approved')),
           h('td', {}, eol), h('td', {}, String(t.in_use)),
           h('td', { class: 'r' }, h('button', { class: 'btn sm', disabled: ro, on: { click: () => saveTag(im.name, Object.assign({}, t, { approved: !t.approved, eol: eol.value })) } }, t.approved ? 'Unapprove' : 'Approve'), ' ',
@@ -245,7 +245,7 @@
     const quotaOf = Object.fromEntries(users.map((u) => [u.username, u.home_quota]));
     body.append(h('h3', {}, 'Storage usage (pool ' + info.pool + ', ' + (info.hard_quota ? 'hard' : 'soft') + ' quotas)'), h('div', { class: 'panel' }, st.storage.length ? h('table', { class: 't' }, h('tr', {}, ['User', 'Volume', 'Used', '', 'Measured'].map((x) => h('th', {}, x))),
       st.storage.map((r) => { const q = quotaOf[r.user] || 1; const p = Math.min(100, (r.used_bytes / q) * 100); return h('tr', {}, h('td', {}, r.user), h('td', { class: 'mono' }, r.volume), h('td', {}, A.gib(r.used_bytes) + ' / ' + A.quota(q)),
-        h('td', { style: 'width:30%' }, h('div', { class: 'hbar' + (p >= 90 ? ' full' : '') }, h('i', { style: 'width:' + p + '%' }))), h('td', {}, r.measured_at ? A.ago(r.measured_at) + ' ago' : '-')); }))
+        h('td', { style: 'width:30%' }, h('div', { class: 'hbar' + (p >= 90 ? ' full' : '') }, h('i', { style: 'width:' + p + '%' }))), h('td', {}, r.measured_at ? A.since(r.measured_at) : '-')); }))
       : h('span', { class: 'dim' }, 'No home volumes yet.')));
     const maxL = Math.max(1, ...st.logins.map((r) => r.success + r.failure));
     body.append(h('h3', {}, 'Logins over time (14 days)'), h('div', { class: 'panel' }, st.logins.length ? h('div', { class: 'chart' }, st.logins.map((r) => h('div', { class: 'c', title: r.day + ': ' + r.success + ' ok, ' + r.failure + ' failed, ' + r.users + ' users' },

@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"airlock/internal/core/app"
 	"airlock/internal/core/audit"
 	"airlock/internal/core/auth"
@@ -49,14 +51,17 @@ func main() {
 	case "healthcheck":
 		os.Exit(healthcheck("http://127.0.0.1" + env("AIRLOCK_LISTEN", ":7000") + "/healthz"))
 	case "gen-secrets":
-		dir, apiDir := "/secrets", ""
+		dir, apiDir, regDir := "/secrets", "", ""
 		if len(os.Args) > 2 {
 			dir = os.Args[2]
 		}
 		if len(os.Args) > 3 {
 			apiDir = os.Args[3]
 		}
-		if err := genSecrets(dir, apiDir); err != nil {
+		if len(os.Args) > 4 {
+			regDir = os.Args[4]
+		}
+		if err := genSecrets(dir, apiDir, regDir); err != nil {
 			fmt.Fprintln(os.Stderr, "gen-secrets:", err)
 			os.Exit(1)
 		}
@@ -81,8 +86,9 @@ func healthcheck(url string) int {
 }
 
 // genSecrets creates the demo secrets on first run (never overwrites). For the local PoC only.
-// The API secret goes to apiDir (shared with the gateways) when given; everything else stays in dir.
-func genSecrets(dir, apiDir string) error {
+// The API secret goes to apiDir (shared with the gateways) when given; the registry's htpasswd file goes to regDir
+// (only mounted into the registry); everything else stays in dir.
+func genSecrets(dir, apiDir, regDir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -94,7 +100,8 @@ func genSecrets(dir, apiDir string) error {
 			owner = func(p string) { _ = os.Chown(p, int(sys.Uid), int(sys.Gid)) }
 		}
 	}
-	files := map[string]int{"core_api_secret": 40, "postgres_password": 32, "admin_password": 14, "alice_password": 14, "bob_password": 14}
+	files := map[string]int{"core_api_secret": 40, "postgres_password": 32, "admin_password": 14, "alice_password": 14, "bob_password": 14,
+		"registry_password": 32}
 	for name, n := range files {
 		p := filepath.Join(dir, name)
 		if name == "core_api_secret" && apiDir != "" {
@@ -112,7 +119,26 @@ func genSecrets(dir, apiDir string) error {
 		owner(p)
 		fmt.Println("created", p)
 	}
+	if regDir != "" {
+		return writeHtpasswd(regDir, filepath.Join(dir, "registry_password"))
+	}
 	return nil
+}
+
+// writeHtpasswd (re)writes the registry's htpasswd file for user "airlock" from the registry password.
+func writeHtpasswd(regDir, pwFile string) error {
+	pw, err := os.ReadFile(pwFile)
+	if err != nil {
+		return err
+	}
+	h, err := bcrypt.GenerateFromPassword([]byte(strings.TrimSpace(string(pw))), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(regDir, "htpasswd"), []byte("airlock:"+string(h)+"\n"), 0o644)
 }
 
 func randomString(n int) string {
@@ -168,6 +194,14 @@ func serve() error {
 		dockerDrv = docker.NewDriver(orDefault(d.Socket, "/var/run/dind/docker.sock"), orDefault(d.Network, "airlock-sessions"),
 			orDefault(d.InitPath, "/airlock-init"), d.PIDsLimit)
 		dockerDrv.DNSSearch = d.DNSSearch
+		dockerDrv.Auth = map[string]string{}
+		for _, ra := range cfg.Registry.Auth {
+			b, err := os.ReadFile(ra.PasswordFile)
+			if err != nil {
+				return fmt.Errorf("registry auth for %s: %w", ra.Server, err)
+			}
+			dockerDrv.Auth[ra.Server] = docker.RegistryAuth(ra.Server, ra.Username, strings.TrimSpace(string(b)))
+		}
 		rt = dockerDrv
 		st = &storage.DockerVolumes{RT: dockerDrv}
 	case "kubernetes":

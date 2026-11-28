@@ -86,7 +86,10 @@
     if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     let resp;
     try { resp = await fetch('/api' + path, opts); } catch (e) { throw { status: 0, error: 'Airlock is not reachable. Check your connection.' }; }
-    if (resp.status === 401) { location.href = '/login'; throw { status: 401, error: 'not logged in' }; }
+    if (resp.status === 401) {
+      const body = await resp.clone().json().catch(() => ({}));
+      if (body.code !== 'invalid_credentials') { location.href = '/login'; throw { status: 401, error: 'not logged in' }; }
+    }
     if (resp.status === 204 || resp.status === 202 || resp.status === 201 && resp.headers.get('Content-Length') === '0') return null;
     const text = await resp.text();
     let data = null;
@@ -101,6 +104,8 @@
     const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
     return A.dur(s);
   };
+  // "5m ago", or "just now" (never "just now ago").
+  A.since = function (t) { const d = A.ago(t); return d === 'just now' || d === '-' ? d : d + ' ago'; };
   A.dur = function (s) {
     s = Math.max(0, Math.floor(s));
     if (s < 60) return s < 5 ? 'just now' : s + 's';
@@ -211,7 +216,10 @@
 
   // ---------------------------------------------------------------- menus
   let openMenu = null;
-  A.closeMenu = function () { if (openMenu) { openMenu.remove(); openMenu = null; } };
+  A.closeMenu = function () {
+    if (openMenu) { openMenu.remove(); openMenu = null; }
+    document.removeEventListener('click', A.closeMenu);
+  };
   A.menu = function (x, y, items, width) {
     A.closeMenu();
     const m = h('div', { class: 'menu', style: 'left:' + Math.max(4, x) + 'px;top:' + y + 'px;' + (width ? 'width:' + width + 'px' : '') });
@@ -228,7 +236,7 @@
     if (r.right > innerWidth - 4) m.style.left = innerWidth - r.width - 4 + 'px';
     if (r.bottom > innerHeight - 4) m.style.top = Math.max(4, y - r.height) + 'px';
     openMenu = m;
-    setTimeout(() => document.addEventListener('click', A.closeMenu, { once: true }), 0);
+    setTimeout(() => { if (openMenu === m) document.addEventListener('click', A.closeMenu, { once: true }); }, 0);
     return m;
   };
 
@@ -439,7 +447,7 @@
     A.modal({ title: 'Your home directory', body: h('div', {},
       h('div', { class: 'kv2' }, h('span', { class: 'dim' }, 'Used'), h('span', {}, A.gib(me.home.used_bytes) + ' GiB of ' + A.quota(me.home.quota_bytes) + ' (' + me.home.percent.toFixed(0) + '%)'),
         h('span', { class: 'dim' }, 'Volume'), h('span', { class: 'mono' }, me.home.volume + ' · pool ' + me.home.pool),
-        h('span', { class: 'dim' }, 'Measured'), h('span', {}, me.home.measured_at ? A.ago(me.home.measured_at) + ' ago' : 'not yet')),
+        h('span', { class: 'dim' }, 'Measured'), h('span', {}, me.home.measured_at ? A.since(me.home.measured_at) : 'not yet')),
       h('p', { style: 'margin-top:12px' }, 'Home (~) is the only persistent storage and is mounted in every session. Find big files from a session with ',
         h('code', {}, 'du -sh ~/* ~/.[!.]* | sort -h'), '. The size is a soft quota in this PoC: when it is full, new sessions are blocked.'),
       h('p', { class: 'dim' }, 'Need more space? Ask an Airlock admin to raise your home quota.')), buttons: [{ label: 'Close', primary: true }] });

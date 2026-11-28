@@ -317,7 +317,7 @@ func (u *UI) drawKeys(s *tui.Screen, x, y, w, ly int) {
 		y++
 		last := "never"
 		if key.LastUsedAt != nil {
-			last = key.LastUsedAt.Local().Format("2006-01-02 15:04")
+			last = key.LastUsedAt.Local().Format("2006-01-02 15:04 MST")
 			if key.LastUsedIP != "" {
 				last += " from " + key.LastUsedIP
 			}
@@ -602,7 +602,7 @@ func (u *UI) showNotice() {
 		cp := s
 		at := ""
 		if s.EndedAt != nil {
-			at = " at " + s.EndedAt.Local().Format("15:04")
+			at = " at " + s.EndedAt.Local().Format("15:04 MST")
 		}
 		label := fmt.Sprintf("#%d %s", s.Number, s.Ref)
 		if s.Name != "" {
@@ -697,7 +697,7 @@ func (u *UI) afterAttach(s *api.Session, res attachResult) {
 				where = "another SSH connection"
 			}
 			if ns.AttachedAt != nil {
-				when = " at " + ns.AttachedAt.Local().Format("15:04")
+				when = " at " + ns.AttachedAt.Local().Format("15:04 MST")
 			}
 			who = fmt.Sprintf(" (%s, %s)", shortClient(ns.AttachClient), ns.AttachIP)
 		}

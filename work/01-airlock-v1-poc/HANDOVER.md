@@ -215,6 +215,15 @@ postgres + dind + seed-images → core; core → gateways.
 - **Session DNS in DinD:** Docker's embedded DNS doesn't forward single-label names, so `demo-target` didn't resolve.
   The config option `runtime.docker.dns_search` (demo: `airlock.internal`) sets the containers' search domain, and
   `demo-target` has the alias `demo-target.airlock.internal`.
+- **Registry access control:** sessions can route to `registry:5000` through DinD's NAT, so the registry runs with
+  htpasswd auth (user `airlock`). `secrets-init` generates `.secrets/registry_password` and writes the bcrypt htpasswd
+  into volume `registry-auth` (mounted only into the registry). The Core sends `X-Registry-Auth` on pulls and
+  `/distribution` lookups (config `registry.auth[]` with a `password_file`); the seeding helper does `docker login`.
+  Sessions get 401 for both pull and push (E2E checks it). This needed `golang.org/x/crypto/bcrypt` (same module, Core
+  only; the registry only accepts bcrypt htpasswd).
+- **Short host names in sessions:** besides the search domain, session containers get DNS option `ndots:1`, because
+  Docker writes `ndots:0` and musl (Alpine) then ignores the search domain.
+- **SSH menu times** use the gateway's `TZ` (compose passes `${TZ:-UTC}`) and always print the zone (`15:04 UTC`).
 - **Seeding in DinD:** BuildKit inside DinD can't reach the host DNS proxy that Docker writes as `ExtServers: host(...)`,
   so `seed.sh` pulls each `FROM` image with the daemon first.
 - **Volumes owned by nonroot:** the Dockerfile pre-creates `/var/log/airlock` (core) and `/data` (ssh-gateway) owned by
@@ -224,7 +233,7 @@ postgres + dind + seed-images → core; core → gateways.
 
 | Module | Why | Maintainer |
 |--------|-----|------------|
-| `golang.org/x/crypto` v0.59.0 | `ssh` (server, key parsing), `argon2` (password hashing) | Go team |
+| `golang.org/x/crypto` v0.59.0 | `ssh` (server, key parsing), `argon2` (password hashing), `bcrypt` (only to write the registry's htpasswd in `gen-secrets`) | Go team |
 | `github.com/lib/pq` v1.12.3 | Postgres driver for `database/sql` (Core only) | lib/pq maintainers |
 | `golang.org/x/sys` v0.50.0 (indirect) | Only `x/sys/cpu`, imported by `x/crypto` (argon2/blake2b/chacha20) for CPU feature detection. Can't be avoided without dropping `x/crypto`. Airlock code doesn't import it; `airlock-init` uses `syscall` for its PTY ioctls | Go team |
 | `@xterm/xterm` 6.0.0 (vendored static) | Terminal emulator in the browser | xterm.js team (MIT) |
@@ -248,7 +257,12 @@ Vendored web files (from `https://cdn.jsdelivr.net/npm/...`, unmodified, license
 
 ## Plan changes
 
-- None of substance. Added a DNS search domain option (`runtime.docker.dns_search`) and a `demo-target` service (optional
+- Tester run 1 (TEST-REPORT.md) found 3 major + 5 minor issues; all fixed: F1 `ndots:1` for sessions, F2 registry
+  auth (above), F3 statistics query (aggregate in a CTE; query errors are now logged), F4 wrong password in the web
+  re-auth modal returns 403 (and the UI only treats 401 `not_logged_in` as logged out), F5 SSH times show the zone and
+  honour `TZ`, F6 menu click-away listener removed on Esc, F7 "just now ago"/"justnow" wording, F8 a web tab for a
+  session removed elsewhere shows a "was removed" card.
+- None of substance otherwise. Added a DNS search domain option (`runtime.docker.dns_search`) and a `demo-target` service (optional
   in the brief) to make onward SSH testable. The API secret moved to its own named volume so the gateways never see the
   DB or user password files.
 

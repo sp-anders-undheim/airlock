@@ -39,7 +39,7 @@
     const last = me.sessions.find((s) => s.number === me.last_used && s.state !== 'ended');
     if (last) {
       let sub = [last.state + (last.started_at ? ' ' + A.ago(last.started_at) : ''), last.attached ? 'attached (' + (last.attach_channel || '?') + ')' : 'detached'];
-      if (last.last_used_at) sub.push('last used ' + A.ago(last.last_used_at) + ' ago' + (last.attach_channel ? ' (' + last.attach_channel + ')' : ''));
+      if (last.last_used_at) sub.push('last used ' + A.since(last.last_used_at) + (last.attach_channel ? ' (' + last.attach_channel + ')' : ''));
       if (last.newer_digest) sub.push('newer image available');
       let warn = false;
       if (last.idle_ends_at && !last.attached) {

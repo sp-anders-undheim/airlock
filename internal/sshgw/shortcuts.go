@@ -78,7 +78,7 @@ func (g *Gateway) runExec(ctx context.Context, actor coreclient.Actor, loginFP s
 				if s.Attached {
 					term = "attached"
 				}
-				up = strings.ReplaceAll(since(s.StartedAt), " ", "")
+				up = strings.ReplaceAll(strings.Replace(since(s.StartedAt), "just now", "<1m", 1), " ", "")
 			case api.StateEnded:
 				up = endedShort(&s)
 			}

@@ -62,6 +62,15 @@ type Pool struct {
 type RegistryConfig struct {
 	// Allowed repository prefixes for catalogue images (C6).
 	Allow []string `json:"allow"`
+	// Pull credentials per registry host. Only the Core holds them; session containers can't pull or push.
+	Auth []RegistryAuth `json:"auth"`
+}
+
+// RegistryAuth is a pull credential (the password is a reference to a secret file).
+type RegistryAuth struct {
+	Server       string `json:"server"`
+	Username     string `json:"username"`
+	PasswordFile string `json:"password_file"`
 }
 
 type Role struct {

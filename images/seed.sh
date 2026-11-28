@@ -23,9 +23,14 @@ build_push() { # image version [also-latest]
 
 present() { docker pull -q "$REG/$1" >/dev/null 2>&1; }
 
+login() {
+  for i in 1 2 3 4 5 6 7 8 9 10; do docker info >/dev/null 2>&1 && break; sleep 2; done
+  docker login -u airlock --password-stdin registry:5000 < /secrets/registry_password >/dev/null
+}
+
 case "${1:-seed}" in
   seed)
-    for i in 1 2 3 4 5 6 7 8 9 10; do docker info >/dev/null 2>&1 && break; sleep 2; done
+    login
     if present base:1.1 && present net-tools:1.0 && present ansible:1.0; then
       echo "seed: sample images already in the registry, nothing to do"
       exit 0
@@ -39,6 +44,7 @@ case "${1:-seed}" in
   publish)
     [ $# -eq 3 ] || { echo "usage: publish IMAGE VERSION   (IMAGE: base | net-tools | ansible)"; exit 2; }
     [ -d "/images/$2" ] || { echo "seed: unknown image $2"; exit 2; }
+    login
     build_push "$2" "$3" latest
     echo "seed: $2:latest now points to $3. Running sessions on $2:latest will show 'newer image' within a minute."
     echo "seed: add the tag to the catalogue (config file or admin UI) if users should be able to pin $3."

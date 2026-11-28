@@ -641,13 +641,13 @@
         let info = '', cls = '';
         if (t.end_of_life) { info = '✗ end of life'; }
         else if (t.deprecated) { info = '! deprecated' + (t.eol ? ' · EOL ' + t.eol : ''); cls = 'warn'; }
-        else if (t.version && t.version !== t.tag) info = '= ' + t.version + (t.published_at ? ' · ' + A.ago(t.published_at) + ' ago' : '');
-        else if (t.published_at) info = A.ago(t.published_at) + ' ago';
+        else if (t.version && t.version !== t.tag) info = '= ' + t.version + (t.published_at ? ' · ' + A.since(t.published_at) : '');
+        else if (t.published_at) info = A.since(t.published_at);
         tagCol.append(h('div', { class: 'pi' + (t.tag === st.tag ? ' active' : '') + (t.end_of_life ? ' disabled' : ''), title: t.end_of_life ? 'End of life since ' + t.eol + ': not available for new sessions' : '',
           on: { click: () => { if (!t.end_of_life) { st.tag = t.tag; st.col = 2; draw(); } } } }, h('span', {}, t.tag), h('span', { class: 'pinfo ' + cls }, info)));
       }
       const tg = c.tags.find((t) => t.tag === st.tag) || {};
-      detCol.append(h('div', {}, h('b', { class: 'mono' }, c.repository.replace(/^[^/]*[.:][^/]*\//, '') + ':' + (st.tag || '?')), tg.version ? h('span', { class: 'dim' }, ' = ' + tg.version + (tg.published_at ? ' · published ' + A.ago(tg.published_at) + ' ago' : '')) : null),
+      detCol.append(h('div', {}, h('b', { class: 'mono' }, c.repository.replace(/^[^/]*[.:][^/]*\//, '') + ':' + (st.tag || '?')), tg.version ? h('span', { class: 'dim' }, ' = ' + tg.version + (tg.published_at ? ' · published ' + A.since(tg.published_at) : '')) : null),
         h('p', { style: 'margin:6px 0' }, c.description || ''), c.tools && c.tools.length ? h('div', { class: 'chips' }, c.tools.map((x) => h('span', {}, x))) : null,
         tg.deprecated ? h('p', { class: 'warn', style: 'font-size:13px' }, '! This tag is deprecated' + (tg.eol ? ' and reaches its end of life on ' + tg.eol : '') + '.') : null,
         h('p', { class: 'dim', style: 'font-size:13px' }, st.tag === 'latest' ? 'Moving tag: a restart can offer a newer version. Pin a number to stay put.' : 'Pinned tag: stays on this version.'),
@@ -754,7 +754,13 @@
     // keep tab state in sync with the Core
     for (const t of tabs.values()) {
       const s = session(t.n);
-      if (s && s.state === 'ended' && t.status !== 'ended' && t.status !== 'failed') showEnded(t, s);
+      if (!s && t.status !== 'gone') {
+        // Removed elsewhere (another window or SSH).
+        t.status = 'gone';
+        if (t.poll) clearTimeout(t.poll);
+        setCard(t, h('div', { class: 'paneCard' }, h('h3', {}, '#' + t.n + ' was removed'), h('p', { class: 'dim' }, 'It was removed from another window or over SSH.'),
+          h('div', { class: 'actions' }, h('button', { class: 'btn primary', on: { click: () => closeTab(t.n) } }, 'Close tab'))), true);
+      } else if (s && s.state === 'ended' && t.status !== 'ended' && t.status !== 'failed') showEnded(t, s);
       else if (s && s.state !== 'ended' && (t.status === 'ended' || t.status === 'failed')) {
         // Recreated from another window or over SSH: offer to attach (attaching here would take over that terminal).
         t.status = 'idle';

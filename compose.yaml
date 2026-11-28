@@ -20,8 +20,8 @@ services:
     build: {context: ., target: airlock-core}
     image: airlock-core:dev
     user: "0:0"
-    entrypoint: ["/usr/local/bin/airlock-core", "gen-secrets", "/secrets", "/api-secret"]
-    volumes: ["./.secrets:/secrets", "api-secret:/api-secret"]
+    entrypoint: ["/usr/local/bin/airlock-core", "gen-secrets", "/secrets", "/api-secret", "/registry-auth"]
+    volumes: ["./.secrets:/secrets", "api-secret:/api-secret", "registry-auth:/registry-auth"]
     network_mode: none
     restart: "no"
     logging: *logging
@@ -78,14 +78,21 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # Needs credentials for every pull and push; only the Core and the seeding helper have them, so session
+  # containers (which can route to it through DinD) can neither push nor pull.
   registry:
     image: registry:2
     environment:
       REGISTRY_STORAGE_DELETE_ENABLED: "true"
-    volumes: ["registry-data:/var/lib/registry"]
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: airlock-registry
+      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
+    volumes: ["registry-data:/var/lib/registry", "registry-auth:/auth:ro"]
     networks: [sessions]
+    depends_on:
+      secrets-init: {condition: service_completed_successfully}
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -103,6 +110,7 @@ services:
     volumes:
       - dind-sock:/var/run/dind
       - ./images:/images:ro
+      - ./.secrets:/secrets:ro
     network_mode: none
     depends_on:
       dind: {condition: service_healthy}
@@ -148,6 +156,8 @@ services:
       AIRLOCK_CORE_URL: http://core:7000
       AIRLOCK_CORE_SECRET_FILE: /api-secret/core_api_secret
       AIRLOCK_HOST_KEY: /data/ssh_host_ed25519_key
+      # The SSH menu shows times in this zone (e.g. TZ=Europe/Oslo docker compose up -d). Default UTC.
+      TZ: ${TZ:-UTC}
     ports: ["2222:2222"]
     volumes:
       - ssh-hostkey:/data
@@ -195,6 +205,7 @@ services:
 
 volumes:
   api-secret:
+  registry-auth:
   pgdata:
   dind-data:
   dind-sock:

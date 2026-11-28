@@ -27,7 +27,7 @@ flowchart LR
   s1 -.->|onward SSH| target[demo-target]
 ```
 
-Only the Core can reach Postgres and the Docker API. The Docker API is a **Unix socket in a shared volume**, mounted only into `core` (and the image seeding helper). There is no TCP port 2375. Session containers live inside DinD on a network without Postgres or the Core, so they can't reach either.
+Only the Core can reach Postgres and the Docker API. The Docker API is a **Unix socket in a shared volume**, mounted only into `core` (and the image seeding helper). There is no TCP port 2375. Session containers live inside DinD on a network without Postgres or the Core, so they can't reach either. The local registry needs credentials for every pull and push; only the Core and the seeding helper have them, so a session can't replace an image for everyone.
 
 ## Prerequisites
 
@@ -225,7 +225,7 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 | `make up` / `make down` / `make ps` / `make logs` | Start (build), stop, status, follow logs for 60 s |
 | `make creds` | Print the demo passwords |
 | `make test` | `go vet` + unit tests, in `golang:1.27-alpine` |
-| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation, keys, limits, restarts |
+| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts |
 | `make publish IMAGE=base VERSION=1.2` | Publish a newer sample image and move `latest` |
 | `make vendor` | `go mod tidy` + `go mod vendor` |
 | `make reset` | Wipe all state |
@@ -239,6 +239,7 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 | The first `up` is slow or `seed-images` fails | It pulls `alpine` and packages from the internet into DinD. Check `docker compose logs seed-images`, then run `docker compose up -d` again (seeding is idempotent) |
 | A new session hangs in *Pulling* | The registry or DinD is busy; `docker compose logs core`. The error card has a reference (`err-…`) that appears in the Core log |
 | SSH: `REMOTE HOST IDENTIFICATION HAS CHANGED` after `make reset` | The host key lives in a volume and was regenerated: `ssh-keygen -R "[localhost]:2222"` |
+| SSH menu times are in UTC | Start the stack with your zone: `TZ=Europe/Oslo docker compose up -d` (the SSH gateway uses `TZ`; the web uses your browser's zone) |
 | Web shows *not reachable* | `docker compose ps`: `core` must be healthy; the gateways only talk to the Core |
 | Start over | `make reset && make up` |
 

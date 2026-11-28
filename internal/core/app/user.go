@@ -448,7 +448,8 @@ func (a *App) ResolveWebToken(ctx context.Context, tok string) (*Actor, error) {
 func (a *App) WebReauth(ctx context.Context, act *Actor, pw string) error {
 	if _, err := a.Auth.AuthenticatePassword(ctx, act.ID.Username, pw); err != nil {
 		a.loginEvent(ctx, "login.reauth_failure", act.ID.Username, "web", act.IP, nil)
-		return errf(http.StatusUnauthorized, "invalid_credentials", "Wrong password.")
+		// 403, not 401: the web session is still valid, only this password was wrong.
+		return errf(http.StatusForbidden, "invalid_credentials", "Wrong password.")
 	}
 	_, err := a.DB.ExecContext(ctx, `UPDATE web_sessions SET fresh_until=now() + make_interval(secs => $2) WHERE token_hash=$1`, act.WebToken, freshWindow.Seconds())
 	a.loginEvent(ctx, "login.reauth", act.ID.Username, "web", act.IP, nil)

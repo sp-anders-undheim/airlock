@@ -23,6 +23,16 @@ type Driver struct {
 	PIDs     int64
 	// DNSSearch is set on session containers (Docker's embedded DNS does not forward single-label names).
 	DNSSearch []string
+	// Auth maps a registry host (e.g. "registry:5000") to an X-Registry-Auth value.
+	Auth map[string]string
+}
+
+func (d *Driver) authFor(repo string) string {
+	host := repo
+	if i := strings.Index(repo, "/"); i > 0 {
+		host = repo[:i]
+	}
+	return d.Auth[host]
 }
 
 var _ runtime.Driver = (*Driver)(nil)
@@ -54,7 +64,7 @@ func (d *Driver) Pull(ctx context.Context, repo, ref string, progress func(cur, 
 	if strings.HasPrefix(ref, "sha256:") {
 		full = repo + "@" + ref
 	}
-	if err := d.C.ImagePull(ctx, full, progress); err != nil {
+	if err := d.C.ImagePull(ctx, full, d.authFor(repo), progress); err != nil {
 		return runtime.ImageInfo{}, err
 	}
 	ii, err := d.C.ImageInspect(ctx, full)
@@ -72,7 +82,7 @@ func (d *Driver) Pull(ctx context.Context, repo, ref string, progress func(cur, 
 }
 
 func (d *Driver) RemoteDigest(ctx context.Context, repo, tag string) (string, error) {
-	return d.C.DistributionDigest(ctx, repo+":"+tag)
+	return d.C.DistributionDigest(ctx, repo+":"+tag, d.authFor(repo))
 }
 
 func (d *Driver) Create(ctx context.Context, s runtime.Spec) (string, error) {
@@ -107,6 +117,7 @@ func (d *Driver) Create(ctx context.Context, s runtime.Spec) (string, error) {
 			Mounts:        mounts,
 			Init:          &no,
 			DNSSearch:     d.DNSSearch,
+			DNSOptions:    dnsOptions(d.DNSSearch),
 		},
 	}
 	id, err := d.C.ContainerCreate(ctx, s.Name, cfg)
@@ -118,6 +129,15 @@ func (d *Driver) Create(ctx context.Context, s runtime.Spec) (string, error) {
 		return "", fmt.Errorf("set up user: %w", err)
 	}
 	return id, nil
+}
+
+// dnsOptions: Docker writes ndots:0 into containers' resolv.conf, which makes musl (Alpine) ignore the search
+// domain for short names; ndots:1 restores the usual behaviour.
+func dnsOptions(search []string) []string {
+	if len(search) == 0 {
+		return nil
+	}
+	return []string{"ndots:1"}
 }
 
 // setupUser writes the passwd and group entries through the archive API before the container starts

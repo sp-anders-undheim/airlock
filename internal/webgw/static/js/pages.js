@@ -27,7 +27,7 @@
           h('b', { class: 'mono', style: 'font-size:16px' }, c.name), h('span', { class: 'dim mono' }, c.repository)),
           h('p', { style: 'margin:6px 0' }, c.description), c.tools && c.tools.length ? h('div', { class: 'chips' }, c.tools.map((t) => h('span', {}, t))) : null,
           h('table', { class: 't' }, h('tr', {}, ['Tag', 'Version', 'Published', 'Status', ''].map((x) => h('th', {}, x))),
-            c.tags.map((t) => h('tr', {}, h('td', { class: 'mono' }, t.tag), h('td', {}, t.version || '-'), h('td', {}, t.published_at ? A.ago(t.published_at) + ' ago' : '-'),
+            c.tags.map((t) => h('tr', {}, h('td', { class: 'mono' }, t.tag), h('td', {}, t.version || '-'), h('td', {}, t.published_at ? A.since(t.published_at) : '-'),
               h('td', {}, t.end_of_life ? h('span', { class: 'badge err' }, 'end of life ' + t.eol) : t.deprecated ? h('span', { class: 'badge warn' }, 'deprecated' + (t.eol ? ', EOL ' + t.eol : '')) : h('span', { class: 'badge' }, t.tag === 'latest' ? 'default' : 'available')),
               h('td', { class: 'r' }, t.end_of_life ? null : h('button', { class: 'btn sm', on: { click: () => start(c, t) } }, 'Start')))))));
       }

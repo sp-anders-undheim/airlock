@@ -235,7 +235,14 @@ def main():
         # expected tokens are built by the shell so the echoed command line can't satisfy the assertion
         out = shell(s, "ping -c1 -W3 demo-target >/dev/null && echo PING''OK", "P1")
         assert "PINGOK" in out, "unprivileged ping to demo-target failed: " + out[-300:]
-    check("network isolation: no Postgres, Core API or Docker API from a session (ping works)", network_isolation)
+        # The registry is reachable through DinD's NAT, but every push and pull needs credentials only the Core holds.
+        cid = sh("docker compose ps -q registry").stdout.strip()
+        reg_ips = sh("docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' " + cid).stdout.split()
+        for ip in reg_ips:
+            out = shell(s, f"curl -s -o /dev/null -w 'POST=%''{{http_code}} ' -X POST http://{ip}:5000/v2/airlock/base/blobs/uploads/; "
+                           f"curl -s -o /dev/null -w 'GET=%''{{http_code}}' http://{ip}:5000/v2/airlock/base/manifests/latest", "R1")
+            assert "POST=401" in out and "GET=401" in out, f"registry {ip} accepts anonymous access from a session: " + out[-300:]
+    check("network isolation: no Postgres, Core API, Docker API or registry access from a session (ping works)", network_isolation)
 
     def web_takeover():
         s = state["s"]

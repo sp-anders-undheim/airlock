@@ -626,6 +626,7 @@ func (a *App) AdminStats(ctx context.Context) (*Stats, error) {
 		out := []map[string]any{}
 		rows, err := a.DB.QueryContext(ctx, query)
 		if err != nil {
+			a.Log.Error("stats query failed", "error", err.Error())
 			return out
 		}
 		defer rows.Close()
@@ -649,10 +650,10 @@ func (a *App) AdminStats(ctx context.Context) (*Stats, error) {
 		}
 		return out
 	}
-	st.PerImage = q(`SELECT data->>'image' AS image, count(*) AS created,
-		(SELECT count(*) FROM sessions s WHERE s.image || ':' || s.tag = data->>'image' AND s.state<>'ended') AS active
-		FROM audit_events WHERE type IN ('session.create','session.recreate','session.restart') AND ts > now() - interval '30 days'
-		GROUP BY 1 ORDER BY 2 DESC`, "image", "starts", "active")
+	st.PerImage = q(`WITH starts AS (SELECT data->>'image' AS image, count(*) AS n FROM audit_events
+		WHERE type IN ('session.create','session.recreate','session.restart') AND ts > now() - interval '30 days' GROUP BY 1)
+		SELECT st.image, st.n, (SELECT count(*) FROM sessions s WHERE s.image || ':' || s.tag = st.image AND s.state<>'ended')
+		FROM starts st ORDER BY 2 DESC, 1`, "image", "starts", "active")
 	st.Storage = q(`SELECT u.username, v.name, v.pool, v.used_bytes, v.measured_at FROM volumes v JOIN users u ON u.id=v.user_id ORDER BY v.used_bytes DESC`,
 		"user", "volume", "pool", "used_bytes", "measured_at")
 	st.Logins = q(`SELECT to_char(date_trunc('day', ts), 'YYYY-MM-DD') AS day, count(*) FILTER (WHERE type='login.success'),

@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -131,8 +132,22 @@ type PullEvent struct {
 	} `json:"progressDetail"`
 }
 
+// RegistryAuth encodes credentials for the X-Registry-Auth header.
+func RegistryAuth(server, user, password string) string {
+	b, _ := json.Marshal(map[string]string{"username": user, "password": password, "serveraddress": server})
+	return base64.URLEncoding.EncodeToString(b)
+}
+
+func authHeader(auth string) http.Header {
+	if auth == "" {
+		return nil
+	}
+	return http.Header{"X-Registry-Auth": {auth}}
+}
+
 // ImagePull pulls repo:tag (or repo@digest when ref contains '@'). progress receives aggregated byte counts.
-func (c *Client) ImagePull(ctx context.Context, ref string, progress func(current, total int64)) error {
+// auth is an X-Registry-Auth value ("" for anonymous pulls).
+func (c *Client) ImagePull(ctx context.Context, ref, auth string, progress func(current, total int64)) error {
 	q := url.Values{}
 	if i := strings.Index(ref, "@"); i >= 0 {
 		q.Set("fromImage", ref)
@@ -141,7 +156,7 @@ func (c *Client) ImagePull(ctx context.Context, ref string, progress func(curren
 		q.Set("fromImage", repo)
 		q.Set("tag", tag)
 	}
-	resp, err := c.do(ctx, http.MethodPost, "/images/create", q, nil, nil)
+	resp, err := c.do(ctx, http.MethodPost, "/images/create", q, nil, authHeader(auth))
 	if err != nil {
 		return err
 	}
@@ -233,13 +248,18 @@ func (c *Client) ImageRemove(ctx context.Context, ref string) error {
 }
 
 // DistributionDigest asks the registry (through the daemon) for the current manifest digest of ref.
-func (c *Client) DistributionDigest(ctx context.Context, ref string) (string, error) {
+func (c *Client) DistributionDigest(ctx context.Context, ref, auth string) (string, error) {
 	var out struct {
 		Descriptor struct {
 			Digest string `json:"digest"`
 		} `json:"Descriptor"`
 	}
-	if err := c.jsonCall(ctx, http.MethodGet, "/distribution/"+ref+"/json", nil, nil, &out); err != nil {
+	resp, err := c.do(ctx, http.MethodGet, "/distribution/"+ref+"/json", nil, nil, authHeader(auth))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return "", err
 	}
 	return out.Descriptor.Digest, nil
@@ -280,6 +300,7 @@ type HostConfig struct {
 	Init           *bool             `json:"Init,omitempty"`
 	Privileged     bool              `json:"Privileged"`
 	DNSSearch      []string          `json:"DnsSearch,omitempty"`
+	DNSOptions     []string          `json:"DnsOptions,omitempty"`
 }
 
 // RestartPolicy for containers; Airlock always uses "no".
