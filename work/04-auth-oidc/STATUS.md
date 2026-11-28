@@ -1,7 +1,7 @@
 # STATUS — 04-auth-oidc
 
-**State:** testing
-**Last updated:** 2026-11-28 21:50 by Implementer
+**State:** done
+**Last updated:** 2026-11-28 23:30 by Implementer
 
 ## Checklist
 - [x] Plan written
@@ -12,13 +12,16 @@
 - [x] E2E in OIDC mode
 - [x] SAML research note (B6)
 - [x] Unit tests passing
-- [ ] Tester run (default, LDAP, OIDC), see TEST-REPORT.md
-- [ ] Docs, HANDOVER.md and SUMMARY.md updated; stage B done
+- [x] Tester runs T1 (FAIL: open redirect, fixed) and T2 (PASS), see TEST-REPORT.md
+- [x] Docs, HANDOVER.md and SUMMARY.md updated; stage B done
 
 ## Blockers
 - none
 
 ## Log
+- 2026-11-28 23:30 Tester T2: PASS (F1 fix confirmed, E2E 19/19). State done; stage B done.
+- 2026-11-28 23:00 Fixed F1 (open redirect, shared localpath check), F2 (Keycloak stop grace), F3 (step-up text); E2E 19/19.
+- 2026-11-28 22:50 Tester T1: FAIL (F1 major open redirect; F2–F4 minor); default 12/12, LDAP 19/19, OIDC 18/18 after a test-side fix.
 - 2026-11-28 21:50 Docs (Arch v0.8, UX v0.9, open questions v0.10, roadmap B done), SAML note, HANDOVER; Tester started.
 - 2026-11-28 21:35 Real-browser check: SSO login, step-up via "Continue in this tab" → New key opens.
 - 2026-11-28 21:25 OIDC E2E 18/18 (dev loop).

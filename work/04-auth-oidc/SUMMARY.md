@@ -39,6 +39,8 @@ sequenceDiagram
 - **Recommendation: don't build it.** If an IdP ever only speaks SAML, put an OIDC broker (Keycloak, PingFederate) in front. ⚠️ This is a recommendation, not yet a decision: **your call**.
 
 ## Things you should know
+- 🛡️ The Tester found a real **open redirect** (a sneaky `return=/\evil.example` after the step-up). Fixed with one strict check shared by Core and gateway, re-tested with 42 nasty URLs in a real browser, and now part of `make e2e`. Final score: default 12/12, LDAP 19/19, OIDC 19/19.
+- Keycloak's dev mode occasionally forgets its users if you yank it mid-flight. Dev-only; `make up-oidc` puts them back.
 - Stage **B is done** 🎉: LDAP, OIDC, access requests, both simulators, E2E in all three modes.
 - `make up-ldap` now also starts Keycloak (same `auth-sim` profile, as decided in Q36). Your laptop will notice; it'll cope.
 - Behaviour change: the web no longer asks "confirm it's you" right after you've signed in.

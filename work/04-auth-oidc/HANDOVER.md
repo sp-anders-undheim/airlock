@@ -4,11 +4,20 @@
 
 ## TL;DR
 
-Roadmap stage B part 2 (v2) is implemented: an **OIDC provider for the web** written with the standard library (code flow + PKCE, state, nonce, discovery, JWKS with rotation, RS/ES verification), the **gateway/Core redirect split** (gateway relays, Core holds secrets and tokens), the OIDC **login page** (SSO button + folded *Local account*), OIDC **access requests**, the **popup step-up** before adding SSH keys (with *Continue in this tab*), keys-only SSH for OIDC accounts, **Keycloak** in the `auth-sim` profile, **6 OIDC-mode E2E checks** (18/18 in the dev loop) and the **SAML research note** (recommendation: don't implement; pending the human). With 03, stage B is done. Tester status: STATUS.md / TEST-REPORT.md.
+Roadmap stage B part 2 (v2) is implemented: an **OIDC provider for the web** written with the standard library (code flow + PKCE, state, nonce, discovery, JWKS with rotation, RS/ES verification), the **gateway/Core redirect split** (gateway relays, Core holds secrets and tokens), the OIDC **login page** (SSO button + folded *Local account*), OIDC **access requests**, the **popup step-up** before adding SSH keys (with *Continue in this tab*), keys-only SSH for OIDC accounts, **Keycloak** in the `auth-sim` profile, **6 OIDC-mode E2E checks** (18/18 in the dev loop) and the **SAML research note** (recommendation: don't implement; pending the human). With 03, stage B is done. Tester: run T1 FAIL (one major: open redirect), fixed; run T2 PASS. **Work item done.**
 
 ## Current state
 
-See [STATUS.md](STATUS.md). Everything in [PLAN.md](PLAN.md) "Scope" is built. `make test` passes. Dev-loop E2E: default stack and LDAP mode were green after 03; OIDC mode 18/18.
+See [STATUS.md](STATUS.md) (`done`) and [TEST-REPORT.md](TEST-REPORT.md). Everything in [PLAN.md](PLAN.md) "Scope" is built. `make test` passes; E2E: default 12/12, LDAP 19/19, OIDC 19/19 (fresh Keycloak, repeatable).
+
+Tester findings and resolutions:
+
+| Run | # | Finding | Resolution |
+|-----|---|---------|------------|
+| T1 | F1 (major, security) | Open redirect: the step-up `return` value (`/\evil.example`, `/<TAB>/evil.example`, `/<LF>/…`) reached the "continue" page and browsers left the origin | Fixed: `internal/localpath` (no `//`, backslash, control or space characters, no scheme/host; ≤ 200 chars) used by the Core (`validReturn`) and the gateway (`oidcDone`); unit tests + E2E check "the step-up return path can't be turned into an open redirect". T2: 21 payloads × 2 paths in Chromium, none left localhost |
+| T1 | F2 (minor, dev only) | Keycloak `start-dev` (embedded H2) sometimes lost its users when stopped right after sign-ins, making the IdP-down E2E check flaky | Mitigated: `stop_grace_period: 30s` on `keycloak` and a 5 s settle pause in the E2E (Tester). T2 could not reproduce, but stops were clean anyway, so the grace period is unproven. `make up-oidc` re-seeds users if it happens |
+| T1 | F3 (minor) | Step-up without a web session showed *Wrong username or password.* | Fixed: shows the Core's *Sign in first.* |
+| T1 | F4 (cosmetic) | Step-up modal sits near the top, hint placement, one icon | Accepted: app-wide modal style; icons are placeholders in the mockups |
 
 ## What was built
 
@@ -97,14 +106,13 @@ No new dependencies.
 - With discovery cached, a stopped IdP shows up as the **browser** failing to reach it (the Core still builds the authorize URL). After a Core restart while the IdP is down, Airlock itself shows *Can't reach <IdP>*. The E2E accepts both.
 - A third party who gets hold of a callback URL (state + code) can't use it (binding), but opening it consumes the flow, so the real user has to start again.
 - The popup path depends on the browser allowing `window.open` from the click handler; otherwise *Continue in this tab*.
-- Keycloak `start-dev` uses its embedded H2 database in `keycloak-data`; fine for dev only.
+- Keycloak `start-dev` uses its embedded H2 database in `keycloak-data`; fine for dev only. It has lost seeded users when killed right after sign-ins (TEST-REPORT F2); `make up-oidc` re-seeds them (the seed is idempotent).
 - OIDC accounts have no password over SSH by design; the *last way to log in* warning on deleting the last key applies to them (`has_password` is false).
 
 ## Next steps
 
-1. Tester run (all three modes), fix findings, then STATUS `done`.
-2. Human: confirm the SAML recommendation and the directory-sync backlog item.
-3. Next roadmap stages (see `docs/roadmap/README.md`); stage F builds on access requests and the provider column.
+1. Human: confirm the SAML recommendation and the directory-sync backlog item.
+2. Next roadmap stages (see `docs/roadmap/README.md`); stage F builds on access requests and the provider column.
 
 ## References
 
