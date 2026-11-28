@@ -60,7 +60,12 @@ func Lookup(key string) (Def, bool) {
 		}
 	}
 	parts := strings.Split(key, ".")
-	if len(parts) == 4 && parts[0] == "quota" && (parts[1] == "role" || parts[1] == "user") && validName(parts[2]) {
+	// Usernames may contain dots (quota.user.carol.jensen.home_gib); role names may not.
+	if len(parts) > 4 && parts[0] == "quota" && parts[1] == "user" {
+		parts = []string{parts[0], parts[1], strings.Join(parts[2:len(parts)-1], "."), parts[len(parts)-1]}
+	}
+	if len(parts) == 4 && parts[0] == "quota" && (parts[1] == "role" || parts[1] == "user") &&
+		(validName(parts[2]) || parts[1] == "user" && validUser(parts[2])) {
 		if d, ok := Lookup("quota.default." + parts[3]); ok {
 			d.Key = key
 			d.Default = "null"
@@ -80,6 +85,11 @@ func validName(s string) bool {
 		}
 	}
 	return true
+}
+
+func validUser(s string) bool {
+	return !strings.HasPrefix(s, ".") && !strings.HasSuffix(s, ".") && !strings.Contains(s, "..") &&
+		validName(strings.ReplaceAll(s, ".", "-"))
 }
 
 // ParseDuration accepts Go durations plus a "d" (days) suffix, e.g. "7d", "8h", "5m".

@@ -12,6 +12,10 @@ var forbidden = []string{
 	"github.com/lib/pq",
 	"database/sql",
 	"airlock/internal/core/",
+	// The LDAP client and its BER/NTLM dependencies are Core-only: bind passwords never reach the gateways (Q35).
+	"github.com/go-ldap/",
+	"github.com/go-asn1-ber/",
+	"github.com/Azure/go-ntlmssp",
 }
 
 func deps(t *testing.T, pkg string) []string {
@@ -27,7 +31,7 @@ func TestGatewaysDoNotImportCoreOnlyPackages(t *testing.T) {
 	for _, gw := range []string{"airlock/cmd/airlock-ssh-gateway", "airlock/cmd/airlock-web-gateway", "airlock/cmd/airlock-init"} {
 		for _, d := range deps(t, gw) {
 			for _, f := range forbidden {
-				if d == f || (strings.HasSuffix(f, "/") && strings.HasPrefix(d, f)) {
+				if d == f || strings.HasPrefix(d, f+"/") || (strings.HasSuffix(f, "/") && strings.HasPrefix(d, f)) {
 					t.Errorf("%s must not depend on %s", gw, d)
 				}
 			}
@@ -44,13 +48,13 @@ func TestInitIsTiny(t *testing.T) {
 }
 
 func TestCoreUsesTheDriver(t *testing.T) {
-	found := false
+	found := map[string]bool{}
 	for _, d := range deps(t, "airlock/cmd/airlock-core") {
-		if d == "github.com/lib/pq" {
-			found = true
-		}
+		found[d] = true
 	}
-	if !found {
-		t.Error("sanity check: the Core should link lib/pq")
+	for _, want := range []string{"github.com/lib/pq", "github.com/go-ldap/ldap/v3"} {
+		if !found[want] {
+			t.Errorf("sanity check: the Core should link %s", want)
+		}
 	}
 }

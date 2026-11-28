@@ -52,6 +52,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/auth/publickey", s.gw(s.authPublicKey))
 	mux.Handle("POST /v1/auth/result", s.gw(s.authResult))
 	mux.Handle("POST /v1/web/login", s.gw(s.webLogin))
+	// limited request-access sessions (B4): only their own request and sign-out
+	mux.Handle("GET /v1/access/me", s.requester(s.accessState))
+	mux.Handle("POST /v1/access/me", s.requester(s.accessSubmit))
+	mux.Handle("POST /v1/access/logout", s.requester(s.accessLogout))
 
 	// user endpoints
 	u := func(pattern string, h func(http.ResponseWriter, *http.Request)) { mux.Handle(pattern, s.user(h, "")) }
@@ -86,6 +90,11 @@ func (s *Server) Handler() http.Handler {
 	ad("GET /v1/admin/info", "admin:", s.adminInfo)
 	ad("GET /v1/admin/users", "admin:users", s.adminUsers)
 	ad("POST /v1/admin/users", "admin:users", s.adminCreateUser)
+	ad("GET /v1/admin/access-requests", "admin:users", s.adminAccessRequests)
+	ad("GET /v1/admin/access-requests/counts", "admin:", s.adminAccessCounts)
+	ad("POST /v1/admin/access-requests/{id}/approve", "admin:users", s.adminAccessDecide)
+	ad("POST /v1/admin/access-requests/{id}/reject", "admin:users", s.adminAccessDecide)
+	ad("GET /v1/admin/providers/check", "admin:", s.adminProviderCheck)
 	ad("PATCH /v1/admin/users/{u}", "admin:users", s.adminUpdateUser)
 	ad("DELETE /v1/admin/users/{u}", "admin:users", s.adminDeleteUser)
 	ad("GET /v1/admin/roles", "admin:", s.adminRoles)
@@ -181,6 +190,21 @@ func (s *Server) user(h func(http.ResponseWriter, *http.Request), perm string) h
 			return
 		}
 		h(w, r.WithContext(context.WithValue(r.Context(), ctxActor{}, act)))
+	})
+}
+
+type ctxRequester struct{}
+
+// requester authenticates a limited request-access session (never a user).
+func (s *Server) requester(h func(http.ResponseWriter, *http.Request, *app.RequestActor)) http.Handler {
+	return s.gw(func(w http.ResponseWriter, r *http.Request) {
+		ra, err := s.App.ResolveRequestToken(r.Context(), r.Header.Get(api.HeaderRequestToken))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		ra.IP, ra.Client = r.Header.Get(api.HeaderClientIP), r.Header.Get(api.HeaderClient)
+		h(w, r, ra)
 	})
 }
 
@@ -280,6 +304,37 @@ func (s *Server) webLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, res)
+}
+
+func (s *Server) accessState(w http.ResponseWriter, r *http.Request, ra *app.RequestActor) {
+	st, err := s.App.AccessState(r.Context(), ra)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, st)
+}
+
+func (s *Server) accessSubmit(w http.ResponseWriter, r *http.Request, ra *app.RequestActor) {
+	var in api.AccessRequestInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	st, err := s.App.SubmitAccessRequest(r.Context(), ra, in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, st)
+}
+
+func (s *Server) accessLogout(w http.ResponseWriter, r *http.Request, ra *app.RequestActor) {
+	if err := s.App.EndRequestSession(r.Context(), ra); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) webReauth(w http.ResponseWriter, r *http.Request) {
@@ -525,7 +580,63 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 	if cfg != nil {
 		info["registry_allow"] = cfg.Registry.Allow
 	}
+	providers, err := s.App.Providers(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	info["providers"] = providers
 	writeJSON(w, 200, info)
+}
+
+func (s *Server) adminAccessRequests(w http.ResponseWriter, r *http.Request) {
+	l, err := s.App.AdminAccessRequests(r.Context(), r.URL.Query().Get("status"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func (s *Server) adminAccessCounts(w http.ResponseWriter, r *http.Request) {
+	c, err := s.App.AdminAccessCounts(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, c)
+}
+
+func (s *Server) adminAccessDecide(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeErr(w, &app.Error{Status: 400, Code: "bad_id", Msg: "bad request id"})
+		return
+	}
+	var in struct {
+		Roles []string `json:"roles"`
+		Note  string   `json:"note"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/approve") {
+		err = s.App.AdminApproveRequest(r.Context(), actorFrom(r), id, in.Roles)
+	} else {
+		err = s.App.AdminRejectRequest(r.Context(), actorFrom(r), id, in.Note)
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminProviderCheck(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	writeJSON(w, 200, s.App.ProviderCheck(ctx))
 }
 
 func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {

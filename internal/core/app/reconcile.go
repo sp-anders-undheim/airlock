@@ -35,6 +35,7 @@ func (a *App) RunReconciler(ctx context.Context) {
 			a.measureHomes(ctx)
 			a.cleanupEnded(ctx)
 			a.cleanupWebSessions(ctx)
+			a.ExpireAccessRequests(ctx)
 		}
 		if !runtimeDown && time.Since(lastImages) > 60*time.Second {
 			lastImages = time.Now()

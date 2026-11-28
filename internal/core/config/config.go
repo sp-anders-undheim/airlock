@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/signal"
 	"regexp"
@@ -18,13 +19,14 @@ import (
 	"airlock/internal/jsonc"
 )
 
-// File is the config file. Runtime, storage and server sections are read at start-up only; settings, roles,
+// File is the config file. Runtime, storage, auth and server sections are read at start-up only; settings, roles,
 // users and images are hot-reloaded.
 type File struct {
 	Server   ServerConfig               `json:"server"`
 	Runtime  RuntimeConfig              `json:"runtime"`
 	Storage  StorageConfig              `json:"storage"`
 	Registry RegistryConfig             `json:"registry"`
+	Auth     AuthConfig                 `json:"auth"`
 	Settings map[string]json.RawMessage `json:"settings"`
 	Roles    []Role                     `json:"roles"`
 	Users    []User                     `json:"users"`
@@ -35,6 +37,8 @@ type ServerConfig struct {
 	Name      string `json:"name"`
 	SSHHint   string `json:"ssh_hint"`
 	AuditFile string `json:"audit_file"`
+	// WebURL is the public web address, used in SSH login messages ("Request it at <web URL>").
+	WebURL string `json:"web_url"`
 }
 
 type RuntimeConfig struct {
@@ -106,12 +110,16 @@ type Tag struct {
 
 var (
 	nameRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+	// Usernames may contain dots (directory names like carol.jensen), but not at the end or twice in a row.
+	userRe = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
 	tagRe  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 	repoRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]{0,250}$`)
 )
 
 // ValidUsername reports whether s is a valid Airlock username.
-func ValidUsername(s string) bool { return nameRe.MatchString(s) }
+func ValidUsername(s string) bool {
+	return userRe.MatchString(s) && !strings.HasSuffix(s, ".") && !strings.Contains(s, "..")
+}
 
 // ValidImageName reports whether s is a valid catalogue image name.
 func ValidImageName(s string) bool { return nameRe.MatchString(s) }
@@ -150,6 +158,15 @@ func (f *File) validate() error {
 	if len(f.Storage.Pools) != 1 {
 		return fmt.Errorf("storage.pools: v1 supports exactly one pool")
 	}
+	if f.Server.WebURL != "" {
+		if u, err := url.Parse(f.Server.WebURL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return fmt.Errorf("server.web_url: must be an http(s) URL, got %q", f.Server.WebURL)
+		}
+		f.Server.WebURL = strings.TrimRight(f.Server.WebURL, "/")
+	}
+	if err := f.Auth.Validate(); err != nil {
+		return err
+	}
 	for k, v := range f.Settings {
 		n, err := settings.Validate(k, v)
 		if err != nil {
@@ -165,7 +182,7 @@ func (f *File) validate() error {
 		seen["r"+r.Name] = true
 	}
 	for _, u := range f.Users {
-		if !nameRe.MatchString(u.Username) || seen["u"+u.Username] {
+		if !ValidUsername(u.Username) || seen["u"+u.Username] {
 			return fmt.Errorf("users: bad or duplicate username %q", u.Username)
 		}
 		seen["u"+u.Username] = true

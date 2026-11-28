@@ -2,9 +2,7 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"net/http"
 	"sort"
@@ -12,11 +10,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
-	"golang.org/x/crypto/ssh"
 
 	"airlock/internal/api"
-	"airlock/internal/core/audit"
-	"airlock/internal/core/auth"
 	"airlock/internal/prefix"
 	"airlock/internal/sshkeys"
 )
@@ -334,136 +329,4 @@ func (a *App) DeleteKey(ctx context.Context, act *Actor, id int64) error {
 	}
 	a.Audit.Emit(ctx, act.audit("sshkey.deleted", map[string]any{"type": t, "fingerprint": fp, "title": title}))
 	return nil
-}
-
-// ---- Logins
-
-func (a *App) loginEvent(ctx context.Context, typ, user, channel, ip string, data map[string]any) {
-	a.Audit.Emit(ctx, audit.Event{Type: typ, User: user, Channel: channel, IP: ip, Data: data})
-}
-
-// AuthPassword verifies a password (SSH gateway). Success is only audited when the gateway reports the completed login.
-func (a *App) AuthPassword(ctx context.Context, user, pw, channel, ip string) (*api.Identity, error) {
-	id, err := a.Auth.AuthenticatePassword(ctx, user, pw)
-	if err != nil {
-		if errors.Is(err, auth.ErrInvalid) || errors.Is(err, auth.ErrDisabled) {
-			a.loginEvent(ctx, "login.failure", user, channel, ip, map[string]any{"method": "password", "provider": a.Auth.Name(), "error": err.Error()})
-			return nil, errf(http.StatusUnauthorized, "invalid_credentials", "invalid credentials")
-		}
-		return nil, err
-	}
-	id.Method = "password"
-	return id, nil
-}
-
-// AuthPublicKey checks whether a public key may log in as user. Probing is not audited.
-func (a *App) AuthPublicKey(ctx context.Context, user, key string) (*api.Identity, error) {
-	pk, _, _, _, err := ssh.ParseAuthorizedKey([]byte(key))
-	if err != nil {
-		return nil, errf(http.StatusBadRequest, "bad_key", "bad key")
-	}
-	id, _, err := a.Auth.AuthenticatePublicKey(ctx, user, pk)
-	if err != nil {
-		if errors.Is(err, auth.ErrInvalid) || errors.Is(err, auth.ErrDisabled) {
-			return nil, errf(http.StatusUnauthorized, "invalid_credentials", "invalid credentials")
-		}
-		return nil, err
-	}
-	id.Method = "publickey"
-	return id, nil
-}
-
-// LoginResult records the outcome of an SSH handshake (last used key, audit).
-func (a *App) LoginResult(ctx context.Context, ev api.LoginEvent, channel, ip, client string) {
-	data := map[string]any{"method": ev.Method, "provider": a.Auth.Name(), "client": client}
-	if ev.Fingerprint != "" {
-		data["fingerprint"] = ev.Fingerprint
-	}
-	if !ev.Success {
-		data["error"] = ev.Error
-		a.loginEvent(ctx, "login.failure", ev.Username, channel, ip, data)
-		return
-	}
-	_, _ = a.DB.ExecContext(ctx, `UPDATE users SET last_login_at=now() WHERE username=$1`, ev.Username)
-	if ev.Fingerprint != "" {
-		_, _ = a.DB.ExecContext(ctx, `UPDATE ssh_keys k SET last_used_at=now(), last_used_ip=$3 FROM users u
-			WHERE u.id=k.user_id AND u.username=$1 AND k.fingerprint=$2`, ev.Username, ev.Fingerprint, ip)
-	}
-	a.loginEvent(ctx, "login.success", ev.Username, channel, ip, data)
-}
-
-// ---- Web sessions (login state lives in the state store, not in the web gateway)
-
-const webSessionTTL = 12 * time.Hour
-const freshWindow = 5 * time.Minute
-
-// WebLogin checks a password and creates a web session.
-func (a *App) WebLogin(ctx context.Context, user, pw, ip, client string) (*api.WebLoginResponse, error) {
-	id, err := a.Auth.AuthenticatePassword(ctx, user, pw)
-	if err != nil {
-		if errors.Is(err, auth.ErrInvalid) || errors.Is(err, auth.ErrDisabled) {
-			a.loginEvent(ctx, "login.failure", user, "web", ip, map[string]any{"method": "password", "provider": a.Auth.Name(), "client": client, "error": err.Error()})
-			return nil, errf(http.StatusUnauthorized, "invalid_credentials", "Wrong username or password.")
-		}
-		return nil, err
-	}
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	tok := base64.RawURLEncoding.EncodeToString(b)
-	_, err = a.DB.ExecContext(ctx, `INSERT INTO web_sessions (token_hash, user_id, expires_at, fresh_until, ip, client)
-		SELECT $1, id, now() + make_interval(secs => $3), now() + make_interval(secs => $4), $5, $6 FROM users WHERE username=$2`,
-		HashToken(tok), user, webSessionTTL.Seconds(), freshWindow.Seconds(), ip, client)
-	if err != nil {
-		return nil, err
-	}
-	_, _ = a.DB.ExecContext(ctx, `UPDATE users SET last_login_at=now() WHERE username=$1`, user)
-	a.loginEvent(ctx, "login.success", user, "web", ip, map[string]any{"method": "password", "provider": a.Auth.Name(), "client": client})
-	id.Method = "password"
-	return &api.WebLoginResponse{Token: tok, Identity: *id}, nil
-}
-
-// ResolveWebToken maps a web token to an actor.
-func (a *App) ResolveWebToken(ctx context.Context, tok string) (*Actor, error) {
-	h := HashToken(tok)
-	var user string
-	var fresh sql.NullTime
-	err := a.DB.QueryRowContext(ctx, `UPDATE web_sessions w SET last_seen_at=now() FROM users u
-		WHERE w.token_hash=$1 AND u.id=w.user_id AND w.expires_at > now() RETURNING u.username, w.fresh_until`, h).Scan(&user, &fresh)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errf(http.StatusUnauthorized, "not_logged_in", "not logged in")
-	}
-	if err != nil {
-		return nil, err
-	}
-	act, err := a.ResolveUser(ctx, user)
-	if err != nil {
-		return nil, err
-	}
-	act.WebToken = h
-	act.Fresh = fresh.Valid && fresh.Time.After(time.Now())
-	return act, nil
-}
-
-// WebReauth refreshes the step-up marker after the user typed the password again.
-func (a *App) WebReauth(ctx context.Context, act *Actor, pw string) error {
-	if _, err := a.Auth.AuthenticatePassword(ctx, act.ID.Username, pw); err != nil {
-		a.loginEvent(ctx, "login.reauth_failure", act.ID.Username, "web", act.IP, nil)
-		// 403, not 401: the web session is still valid, only this password was wrong.
-		return errf(http.StatusForbidden, "invalid_credentials", "Wrong password.")
-	}
-	_, err := a.DB.ExecContext(ctx, `UPDATE web_sessions SET fresh_until=now() + make_interval(secs => $2) WHERE token_hash=$1`, act.WebToken, freshWindow.Seconds())
-	a.loginEvent(ctx, "login.reauth", act.ID.Username, "web", act.IP, nil)
-	return err
-}
-
-// WebLogout ends one web session, or all of the user's web sessions.
-func (a *App) WebLogout(ctx context.Context, act *Actor, all bool) error {
-	var err error
-	if all {
-		_, err = a.DB.ExecContext(ctx, `DELETE FROM web_sessions WHERE user_id=$1`, act.UserID)
-	} else {
-		_, err = a.DB.ExecContext(ctx, `DELETE FROM web_sessions WHERE token_hash=$1`, act.WebToken)
-	}
-	a.loginEvent(ctx, "logout", act.ID.Username, "web", act.IP, map[string]any{"everywhere": all})
-	return err
 }

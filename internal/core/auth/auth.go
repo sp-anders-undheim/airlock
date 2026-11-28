@@ -1,5 +1,6 @@
-// Package auth holds the AuthProvider interface (Arch §3) and the v1 "static" provider: users defined in the config
-// file or the admin UI, stored in PostgreSQL, with argon2id password hashes and SSH public keys.
+// Package auth holds Airlock's authentication modules (Arch §3): the account store (identities, roles,
+// SSH login keys for every provider), the always-on static provider (argon2id password hashes) and at most one
+// external provider (LDAP now, OIDC later). Set routes a password login to the right provider (Q39).
 package auth
 
 import (
@@ -20,12 +21,59 @@ import (
 	"airlock/internal/api"
 )
 
-var (
-	// ErrInvalid means wrong credentials or unknown user (deliberately indistinguishable).
-	ErrInvalid = errors.New("invalid credentials")
-	// ErrDisabled means the account is disabled.
-	ErrDisabled = errors.New("account disabled")
+// Provider names stored in users.provider.
+const (
+	ProviderStatic = "static"
+	ProviderLDAP   = "ldap"
+	ProviderOIDC   = "oidc"
 )
+
+var (
+	// ErrInvalid means wrong credentials or unknown user (deliberately indistinguishable for the caller).
+	ErrInvalid = errors.New("invalid credentials")
+	// ErrDisabled means an Airlock admin disabled the account (only reported after a correct password).
+	ErrDisabled = errors.New("account disabled")
+	// ErrUnavailable means the external provider could not be reached or failed.
+	ErrUnavailable = errors.New("provider unavailable")
+	// ErrNoAccount means the external provider authenticated the person, but there is no Airlock account.
+	ErrNoAccount = errors.New("no airlock account")
+	// ErrMismatch means the external identity's username belongs to an account of another provider (Q39).
+	ErrMismatch = errors.New("username belongs to another provider")
+	// ErrUseKey means the account's provider has no password login (OIDC): use an SSH key.
+	ErrUseKey = errors.New("password login not available for this account")
+)
+
+// Failure wraps one of the errors above with the provider that decided and an audit reason.
+type Failure struct {
+	Err      error
+	Provider string
+	Reason   string
+}
+
+func (f *Failure) Error() string { return f.Err.Error() + " (" + f.Reason + ")" }
+func (f *Failure) Unwrap() error { return f.Err }
+
+func fail(err error, provider, reason string) error {
+	return &Failure{Err: err, Provider: provider, Reason: reason}
+}
+
+// Reason returns the audit reason of err ("" if it has none).
+func Reason(err error) string {
+	var f *Failure
+	if errors.As(err, &f) {
+		return f.Reason
+	}
+	return ""
+}
+
+// FailedProvider returns the provider that rejected the login ("" if unknown).
+func FailedProvider(err error) string {
+	var f *Failure
+	if errors.As(err, &f) {
+		return f.Provider
+	}
+	return ""
+}
 
 // Capabilities of a provider.
 type Capabilities struct {
@@ -35,115 +83,38 @@ type Capabilities struct {
 	Groups      bool
 }
 
-// Provider is one authentication source. LDAP, OIDC and SAML providers implement this later.
-type Provider interface {
-	Name() string
+// ExternalIdentity is what an external provider says about a person.
+type ExternalIdentity struct {
+	Provider    string `json:"provider"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+}
+
+// External is the external provider of a deployment (LDAP or OIDC).
+type External interface {
+	Name() string        // "ldap" | "oidc"
+	DisplayName() string // e.g. "Active Directory"
 	Capabilities() Capabilities
-	AuthenticatePassword(ctx context.Context, user, password string) (*api.Identity, error)
-	// AuthenticatePublicKey checks whether key may log in as user and returns the matched fingerprint.
-	AuthenticatePublicKey(ctx context.Context, user string, key ssh.PublicKey) (*api.Identity, string, error)
-	Lookup(ctx context.Context, user string) (*api.Identity, error)
 }
 
-// Static is the static provider backed by the users table.
-type Static struct {
-	DB *sql.DB
+// PasswordChecker is implemented by external providers that check passwords (LDAP).
+type PasswordChecker interface {
+	CheckPassword(ctx context.Context, login, password string) (*ExternalIdentity, error)
 }
 
-var _ Provider = (*Static)(nil)
-
-func (s *Static) Name() string { return "static" }
-
-func (s *Static) Capabilities() Capabilities { return Capabilities{Password: true, PublicKey: true} }
-
-type userRow struct {
-	id       int64
-	hash     string
-	disabled bool
+// Account is one row of the users table, as far as login routing needs it.
+type Account struct {
+	ID           int64
+	Username     string
+	Provider     string
+	PasswordHash string
+	Disabled     bool
 }
 
-func (s *Static) row(ctx context.Context, user string) (*userRow, error) {
-	var r userRow
-	err := s.DB.QueryRowContext(ctx, `SELECT id, password_hash, disabled FROM users WHERE username=$1 AND provider='static'`, user).
-		Scan(&r.id, &r.hash, &r.disabled)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrInvalid
-	}
-	return &r, err
-}
-
-// dummyHash keeps the timing of unknown-user logins close to real ones.
-var dummyHash = HashPassword("airlock-dummy-password")
-
-func (s *Static) AuthenticatePassword(ctx context.Context, user, password string) (*api.Identity, error) {
-	r, err := s.row(ctx, user)
-	if err != nil {
-		VerifyPassword(dummyHash, password)
-		return nil, err
-	}
-	if r.hash == "" || !VerifyPassword(r.hash, password) {
-		return nil, ErrInvalid
-	}
-	if r.disabled {
-		return nil, ErrDisabled
-	}
-	return s.Lookup(ctx, user)
-}
-
-func (s *Static) AuthenticatePublicKey(ctx context.Context, user string, key ssh.PublicKey) (*api.Identity, string, error) {
-	r, err := s.row(ctx, user)
-	if err != nil {
-		return nil, "", err
-	}
-	fp := ssh.FingerprintSHA256(key)
-	canon := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
-	var stored string
-	err = s.DB.QueryRowContext(ctx, `SELECT public_key FROM ssh_keys WHERE user_id=$1 AND fingerprint=$2
-		UNION ALL SELECT public_key FROM bootstrap_keys WHERE user_id=$1 AND fingerprint=$2 LIMIT 1`, r.id, fp).Scan(&stored)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", ErrInvalid
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	if subtle.ConstantTimeCompare([]byte(stored), []byte(canon)) != 1 {
-		return nil, "", ErrInvalid
-	}
-	if r.disabled {
-		return nil, "", ErrDisabled
-	}
-	id, err := s.Lookup(ctx, user)
-	if err != nil {
-		return nil, "", err
-	}
-	id.Fingerprint = fp
-	return id, fp, nil
-}
-
-func (s *Static) Lookup(ctx context.Context, user string) (*api.Identity, error) {
-	var id api.Identity
-	var roles []string
-	var hash string
-	err := s.DB.QueryRowContext(ctx, `SELECT username, display_name, roles, password_hash FROM users WHERE username=$1`, user).
-		Scan(&id.Username, &id.DisplayName, pq.Array(&roles), &hash)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrInvalid
-	}
-	if err != nil {
-		return nil, err
-	}
-	id.Roles = roles
-	id.Provider = s.Name()
-	id.HasPassword = hash != ""
-	if id.DisplayName == "" {
-		id.DisplayName = id.Username
-	}
-	perms, err := Permissions(ctx, s.DB, roles)
-	if err != nil {
-		return nil, err
-	}
-	id.Permissions = perms
-	return &id, nil
+// Accounts looks up accounts by exact username; it returns (nil, nil) when there is none.
+type Accounts interface {
+	Account(ctx context.Context, username string) (*Account, error)
 }
 
 // Permissions resolves the union of the permissions of roles.
@@ -163,6 +134,88 @@ func Permissions(ctx context.Context, db *sql.DB, roles []string) ([]string, err
 	}
 	sort.Strings(out)
 	return out, rows.Err()
+}
+
+// Store is the account store in PostgreSQL. Public key logins work for accounts of every provider (Q27, B2).
+type Store struct {
+	DB *sql.DB
+}
+
+var _ Accounts = (*Store)(nil)
+
+// Account implements Accounts.
+func (s *Store) Account(ctx context.Context, username string) (*Account, error) {
+	var a Account
+	err := s.DB.QueryRowContext(ctx, `SELECT id, username, provider, password_hash, disabled FROM users WHERE username=$1`, username).
+		Scan(&a.ID, &a.Username, &a.Provider, &a.PasswordHash, &a.Disabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// Lookup returns the identity of an existing account.
+func (s *Store) Lookup(ctx context.Context, user string) (*api.Identity, error) {
+	var id api.Identity
+	var roles []string
+	var hash string
+	err := s.DB.QueryRowContext(ctx, `SELECT username, display_name, email, roles, password_hash, provider FROM users WHERE username=$1`, user).
+		Scan(&id.Username, &id.DisplayName, &id.Email, pq.Array(&roles), &hash, &id.Provider)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrInvalid
+	}
+	if err != nil {
+		return nil, err
+	}
+	id.Roles = roles
+	id.HasPassword = hash != "" || id.Provider == ProviderLDAP
+	if id.DisplayName == "" {
+		id.DisplayName = id.Username
+	}
+	perms, err := Permissions(ctx, s.DB, roles)
+	if err != nil {
+		return nil, err
+	}
+	id.Permissions = perms
+	return &id, nil
+}
+
+// AuthenticatePublicKey checks whether key may log in as user (stored keys and config bootstrap keys) and returns
+// the matched fingerprint.
+func (s *Store) AuthenticatePublicKey(ctx context.Context, user string, key ssh.PublicKey) (*api.Identity, string, error) {
+	acc, err := s.Account(ctx, user)
+	if err != nil {
+		return nil, "", err
+	}
+	if acc == nil {
+		return nil, "", fail(ErrInvalid, "", "unknown_user")
+	}
+	fp := ssh.FingerprintSHA256(key)
+	canon := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	var stored string
+	err = s.DB.QueryRowContext(ctx, `SELECT public_key FROM ssh_keys WHERE user_id=$1 AND fingerprint=$2
+		UNION ALL SELECT public_key FROM bootstrap_keys WHERE user_id=$1 AND fingerprint=$2 LIMIT 1`, acc.ID, fp).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", fail(ErrInvalid, acc.Provider, "unknown_key")
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if subtle.ConstantTimeCompare([]byte(stored), []byte(canon)) != 1 {
+		return nil, "", fail(ErrInvalid, acc.Provider, "unknown_key")
+	}
+	if acc.Disabled {
+		return nil, "", fail(ErrDisabled, acc.Provider, "account_disabled")
+	}
+	id, err := s.Lookup(ctx, acc.Username)
+	if err != nil {
+		return nil, "", err
+	}
+	id.Fingerprint = fp
+	return id, fp, nil
 }
 
 // Argon2id parameters (RFC 9106 second recommended option, scaled for a small service).

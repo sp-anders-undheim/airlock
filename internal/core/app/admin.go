@@ -22,19 +22,22 @@ var errManaged = &Error{Status: http.StatusConflict, Code: "managed_by_config", 
 
 // AdminUser is a user as shown in the admin UI.
 type AdminUser struct {
-	Username    string     `json:"username"`
-	DisplayName string     `json:"display_name"`
-	Roles       []string   `json:"roles"`
-	Disabled    bool       `json:"disabled"`
-	ManagedBy   string     `json:"managed_by"`
-	HasPassword bool       `json:"has_password"`
-	UID         int        `json:"uid"`
-	CreatedAt   time.Time  `json:"created_at"`
-	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
-	Active      int        `json:"active_sessions"`
-	Keys        int        `json:"keys"`
-	HomeUsed    int64      `json:"home_used"`
-	HomeQuota   int64      `json:"home_quota"`
+	Username     string     `json:"username"`
+	DisplayName  string     `json:"display_name"`
+	Roles        []string   `json:"roles"`
+	Disabled     bool       `json:"disabled"`
+	Provider     string     `json:"provider"`
+	ProviderName string     `json:"provider_name"`
+	Email        string     `json:"email"`
+	ManagedBy    string     `json:"managed_by"`
+	HasPassword  bool       `json:"has_password"`
+	UID          int        `json:"uid"`
+	CreatedAt    time.Time  `json:"created_at"`
+	LastLoginAt  *time.Time `json:"last_login_at,omitempty"`
+	Active       int        `json:"active_sessions"`
+	Keys         int        `json:"keys"`
+	HomeUsed     int64      `json:"home_used"`
+	HomeQuota    int64      `json:"home_quota"`
 }
 
 // AdminUserInput creates or updates a user. Nil fields are left unchanged on update.
@@ -44,6 +47,8 @@ type AdminUserInput struct {
 	Password    *string   `json:"password"`
 	Roles       *[]string `json:"roles"`
 	Disabled    *bool     `json:"disabled"`
+	// Provider is "static" (default) or the external provider, for users created in advance (B4).
+	Provider string `json:"provider"`
 }
 
 func (a *App) adminEvent(ctx context.Context, act *Actor, typ string, data map[string]any) {
@@ -56,7 +61,7 @@ func (a *App) AdminListUsers(ctx context.Context) ([]AdminUser, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.DB.QueryContext(ctx, `SELECT u.username, u.display_name, u.roles, u.disabled, u.managed_by, u.password_hash<>'', u.uid,
+	rows, err := a.DB.QueryContext(ctx, `SELECT u.username, u.display_name, u.roles, u.disabled, u.provider, u.email, u.managed_by, u.password_hash<>'', u.uid,
 		u.created_at, u.last_login_at,
 		(SELECT count(*) FROM sessions s WHERE s.user_id=u.id AND s.state<>'ended'),
 		(SELECT count(*) FROM ssh_keys k WHERE k.user_id=u.id),
@@ -70,11 +75,12 @@ func (a *App) AdminListUsers(ctx context.Context) ([]AdminUser, error) {
 	for rows.Next() {
 		var u AdminUser
 		var last sql.NullTime
-		if err := rows.Scan(&u.Username, &u.DisplayName, pq.Array(&u.Roles), &u.Disabled, &u.ManagedBy, &u.HasPassword, &u.UID,
+		if err := rows.Scan(&u.Username, &u.DisplayName, pq.Array(&u.Roles), &u.Disabled, &u.Provider, &u.Email, &u.ManagedBy, &u.HasPassword, &u.UID,
 			&u.CreatedAt, &last, &u.Active, &u.Keys, &u.HomeUsed); err != nil {
 			return nil, err
 		}
 		u.LastLoginAt = nullTime(last)
+		u.ProviderName = a.Auth.ProviderName(u.Provider)
 		u.HomeQuota = int64(snap.Quota("home_gib", u.Username, u.Roles) * (1 << 30))
 		out = append(out, u)
 	}
@@ -101,10 +107,24 @@ func validPassword(pw string) error {
 	return nil
 }
 
-// AdminCreateUser creates a UI-managed static user.
+// AdminCreateUser creates a UI-managed user: a local account (optionally with a password) or an external user
+// in advance, who can then log in without an access request (B4).
 func (a *App) AdminCreateUser(ctx context.Context, act *Actor, in AdminUserInput) error {
+	in.Username = strings.TrimSpace(in.Username)
+	if in.Provider == "" {
+		in.Provider = auth.ProviderStatic
+	}
+	if in.Provider != auth.ProviderStatic {
+		in.Username = auth.NormalizeLogin(in.Username)
+		if in.Provider != a.Auth.ExternalName() {
+			return errf(http.StatusBadRequest, "bad_provider", "unknown provider %q", in.Provider)
+		}
+		if in.Password != nil && *in.Password != "" {
+			return errf(http.StatusBadRequest, "external_password", "%s users have no Airlock password.", a.Auth.ProviderName(in.Provider))
+		}
+	}
 	if !config.ValidUsername(in.Username) {
-		return errf(http.StatusBadRequest, "bad_username", "usernames: lowercase letters, digits, - and _, starting with a letter (max 32)")
+		return errf(http.StatusBadRequest, "bad_username", "usernames: lowercase letters, digits, '.', - and _, starting with a letter (max 32)")
 	}
 	roles := []string{"user"}
 	if in.Roles != nil {
@@ -124,8 +144,8 @@ func (a *App) AdminCreateUser(ctx context.Context, act *Actor, in AdminUserInput
 	if in.DisplayName != nil {
 		dn = strings.TrimSpace(*in.DisplayName)
 	}
-	_, err := a.DB.ExecContext(ctx, `INSERT INTO users (username, display_name, password_hash, roles, managed_by) VALUES ($1,$2,$3,$4,'ui')`,
-		in.Username, dn, hash, pq.Array(roles))
+	_, err := a.DB.ExecContext(ctx, `INSERT INTO users (username, display_name, password_hash, roles, provider, managed_by) VALUES ($1,$2,$3,$4,$5,'ui')`,
+		in.Username, dn, hash, pq.Array(roles), in.Provider)
 	var pe *pq.Error
 	if errors.As(err, &pe) && pe.Code == "23505" {
 		return errf(http.StatusConflict, "exists", "user %q already exists", in.Username)
@@ -133,28 +153,42 @@ func (a *App) AdminCreateUser(ctx context.Context, act *Actor, in AdminUserInput
 	if err != nil {
 		return err
 	}
-	a.adminEvent(ctx, act, "user.created", map[string]any{"username": in.Username, "roles": roles})
+	a.Audit.Emit(ctx, act.audit("user.created", map[string]any{"username": in.Username, "roles": roles, "provider": in.Provider, "source": "admin"}))
+	// A pending request of the same person is settled by the account.
+	var reqID int64
+	if a.DB.QueryRowContext(ctx, `UPDATE access_requests SET status='approved', decided_at=now(), decided_by=$3, roles=$4
+		WHERE provider=$1 AND username=$2 AND status='pending' RETURNING id`, in.Provider, in.Username, act.ID.Username, pq.Array(roles)).Scan(&reqID) == nil {
+		a.Audit.Emit(ctx, act.audit("access.approved", map[string]any{"id": reqID, "username": in.Username, "provider": in.Provider, "roles": roles, "source": "user_created"}))
+	}
 	return nil
 }
 
 func (a *App) userManagedBy(ctx context.Context, username string) (int64, string, error) {
-	var id int64
-	var mb string
-	err := a.DB.QueryRowContext(ctx, `SELECT id, managed_by FROM users WHERE username=$1`, username).Scan(&id, &mb)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, "", errf(http.StatusNotFound, "no_user", "no user %q", username)
-	}
+	id, mb, _, err := a.userRow(ctx, username)
 	return id, mb, err
+}
+
+func (a *App) userRow(ctx context.Context, username string) (int64, string, string, error) {
+	var id int64
+	var mb, provider string
+	err := a.DB.QueryRowContext(ctx, `SELECT id, managed_by, provider FROM users WHERE username=$1`, username).Scan(&id, &mb, &provider)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", "", errf(http.StatusNotFound, "no_user", "no user %q", username)
+	}
+	return id, mb, provider, err
 }
 
 // AdminUpdateUser changes roles, display name, disabled flag or password.
 func (a *App) AdminUpdateUser(ctx context.Context, act *Actor, username string, in AdminUserInput) error {
-	id, mb, err := a.userManagedBy(ctx, username)
+	id, mb, provider, err := a.userRow(ctx, username)
 	if err != nil {
 		return err
 	}
 	if mb == "config" {
 		return errManaged
+	}
+	if in.Password != nil && provider != auth.ProviderStatic {
+		return errf(http.StatusBadRequest, "external_password", "Password is managed in %s.", a.Auth.ProviderName(provider))
 	}
 	data := map[string]any{"username": username}
 	if in.Roles != nil {

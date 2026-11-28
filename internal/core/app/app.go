@@ -34,11 +34,13 @@ type App struct {
 	RT         runtime.Driver
 	Storage    storage.Driver
 	Pool       string
-	Auth       auth.Provider
+	Users      *auth.Store // accounts, identities and SSH login keys of every provider
+	Auth       *auth.Set   // password logins: static + at most one external provider (Q39)
 	Audit      *audit.Sink
 	Log        *slog.Logger
 	ServerName string
 	SSHHint    string
+	WebURL     string // public web address for SSH login messages (server.web_url)
 
 	cfgMu sync.RWMutex
 	cfg   *config.File
@@ -131,7 +133,7 @@ func (a *App) ResolveUser(ctx context.Context, username string) (*Actor, error) 
 	if disabled {
 		return nil, errf(http.StatusForbidden, "disabled", "account disabled")
 	}
-	id, err := a.Auth.Lookup(ctx, username)
+	id, err := a.identity(ctx, username)
 	if err != nil {
 		return nil, err
 	}

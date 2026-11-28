@@ -211,8 +211,21 @@ func serve() error {
 		return fmt.Errorf("unknown runtime driver %q", cfg.Runtime.Driver)
 	}
 
-	a := &app.App{DB: db, RT: rt, Storage: st, Pool: cfg.Storage.Pools[0].Name, Auth: &auth.Static{DB: db}, Audit: sink, Log: log,
-		ServerName: orDefault(cfg.Server.Name, "airlock"), SSHHint: cfg.Server.SSHHint}
+	users := &auth.Store{DB: db}
+	set := &auth.Set{Accounts: users}
+	switch {
+	case cfg.Auth.LDAP != nil:
+		l, err := auth.NewLDAP(cfg.Auth.LDAP, log.With("provider", "ldap"))
+		if err != nil {
+			return err
+		}
+		set.External = l
+	case cfg.Auth.OIDC != nil:
+		return errors.New("auth.oidc: the OIDC provider is not implemented yet (roadmap stage B, work item 04)")
+	}
+	log.Info("auth providers", "static", true, "external", cfg.Auth.External())
+	a := &app.App{DB: db, RT: rt, Storage: st, Pool: cfg.Storage.Pools[0].Name, Users: users, Auth: set, Audit: sink, Log: log,
+		ServerName: orDefault(cfg.Server.Name, "airlock"), SSHHint: cfg.Server.SSHHint, WebURL: cfg.Server.WebURL}
 	if err := a.ApplyConfig(ctx, cfg); err != nil {
 		return fmt.Errorf("apply config: %w", err)
 	}
@@ -237,6 +250,9 @@ func serve() error {
 	}
 	go a.RunReconciler(ctx)
 	go config.Watch(ctx, cfgPath, 3*time.Second, sum, log, func(f *config.File) {
+		if !config.SameAuth(f.Auth, cfg.Auth) || f.Server.WebURL != cfg.Server.WebURL {
+			log.Warn("the auth and server sections are read at start-up only; restart the Core to apply the change")
+		}
 		if err := a.ApplyConfig(context.Background(), f); err != nil {
 			log.Error("apply config", "error", err.Error())
 		}

@@ -57,3 +57,67 @@ func TestRepository(t *testing.T) {
 		}
 	}
 }
+
+const ldapOK = `"ldap": {"display_name": "Active Directory", "urls": ["ldaps://dc1:636"], "bind_dn": "CN=svc",
+  "bind_password_file": "/s/pw", "base_dn": "DC=corp"}`
+
+func TestAuthLDAP(t *testing.T) {
+	f, err := Parse([]byte(`{"server": {"web_url": "https://airlock.example.com/"}, "auth": {` + ldapOK + `}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := f.Auth.LDAP
+	if f.Auth.External() != "ldap" || l.UserFilter != DefaultLDAPUserFilter || l.Attributes.Username != "sAMAccountName" ||
+		!l.IsActiveDirectory() || l.TimeoutDur.Seconds() != 5 || f.Server.WebURL != "https://airlock.example.com" {
+		t.Fatalf("defaults not applied: %+v %q", l, f.Server.WebURL)
+	}
+	if f, err := Parse([]byte(`{}`)); err != nil || f.Auth.External() != "" {
+		t.Fatal("no auth section must mean static only")
+	}
+}
+
+func TestAuthErrors(t *testing.T) {
+	ldap := func(extra string) string {
+		return `{"auth": {"ldap": {"urls": ["ldaps://dc1"], "bind_dn": "x", "bind_password_file": "/f", "base_dn": "b"` + extra + `}}}`
+	}
+	cases := map[string]string{
+		"both providers":   `{"auth": {` + ldapOK + `, "oidc": {"issuer": "https://idp", "client_id": "a", "client_secret_file": "/f"}}}`,
+		"plain ldap":       `{"auth": {"ldap": {"urls": ["ldap://dc1"], "bind_dn": "x", "bind_password_file": "/f", "base_dn": "b"}}}`,
+		"starttls+ldaps":   ldap(`, "start_tls": true`),
+		"no urls":          `{"auth": {"ldap": {"bind_dn": "x", "bind_password_file": "/f", "base_dn": "b"}}}`,
+		"inline password":  `{"auth": {"ldap": {"urls": ["ldaps://dc1"], "bind_dn": "x", "bind_password": "secret", "base_dn": "b"}}}`,
+		"no password file": `{"auth": {"ldap": {"urls": ["ldaps://dc1"], "bind_dn": "x", "base_dn": "b"}}}`,
+		"filter":           ldap(`, "user_filter": "(uid=x)"`),
+		"timeout":          ldap(`, "timeout": "2h"`),
+		"scheme":           `{"auth": {"ldap": {"urls": ["http://dc1"], "bind_dn": "x", "bind_password_file": "/f", "base_dn": "b"}}}`,
+		"web_url":          `{"server": {"web_url": "airlock.example.com"}}`,
+		"oidc secret":      `{"auth": {"oidc": {"issuer": "https://idp", "client_id": "a"}}}`,
+	}
+	for name, in := range cases {
+		if _, err := Parse([]byte(in)); err == nil {
+			t.Errorf("%s: expected error", name)
+		}
+	}
+	_, err := Parse([]byte(cases["both providers"]))
+	if err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("both providers: unclear error %v", err)
+	}
+	for _, ok := range []string{ldap(`, "start_tls": true, "urls": ["ldap://dc1"]`), ldap(`, "insecure": true, "urls": ["ldap://dc1"]`)} {
+		if _, err := Parse([]byte(ok)); err != nil {
+			t.Errorf("expected ok: %v", err)
+		}
+	}
+}
+
+func TestUsernames(t *testing.T) {
+	for _, u := range []string{"alice", "carol.jensen", "svc-x_1", "a"} {
+		if !ValidUsername(u) {
+			t.Error(u)
+		}
+	}
+	for _, u := range []string{"Carol", "carol.", "a..b", ".a", "1a", "a b", "a@b", strings.Repeat("a", 33)} {
+		if ValidUsername(u) {
+			t.Error(u)
+		}
+	}
+}

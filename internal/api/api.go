@@ -11,6 +11,8 @@ const (
 	HeaderChannel  = "X-Airlock-Channel"   // ssh | web
 	HeaderClientIP = "X-Airlock-Client-IP"
 	HeaderClient   = "X-Airlock-Client" // SSH client version or browser name
+	// HeaderRequestToken carries a limited request-access session (web gateway); it only works on /v1/access/me.
+	HeaderRequestToken = "X-Airlock-Request-Token"
 )
 
 // Session states and ended reasons (Arch §5.1).
@@ -34,9 +36,12 @@ type Identity struct {
 	Roles       []string `json:"roles"`
 	Permissions []string `json:"permissions"`
 	Provider    string   `json:"provider"`
-	Method      string   `json:"method,omitempty"`
-	Fingerprint string   `json:"fingerprint,omitempty"`
-	HasPassword bool     `json:"has_password"`
+	// ProviderName is the provider's display name ("Local", "Active Directory").
+	ProviderName string `json:"provider_name,omitempty"`
+	Email        string `json:"email,omitempty"`
+	Method       string `json:"method,omitempty"`
+	Fingerprint  string `json:"fingerprint,omitempty"`
+	HasPassword  bool   `json:"has_password"`
 }
 
 // Has reports whether the identity has a permission.
@@ -236,10 +241,71 @@ type LoginEvent struct {
 	Error       string `json:"error,omitempty"`
 }
 
-// WebLoginResponse returns a web login token.
+// WebLoginResponse returns a web login token. Kind "session" is a normal web login; kind "request" is a limited
+// request-access session for a person the external provider knows but who has no Airlock account (B4).
 type WebLoginResponse struct {
+	Kind     string   `json:"kind"`
 	Token    string   `json:"token"`
 	Identity Identity `json:"identity"`
+}
+
+// Web login kinds.
+const (
+	LoginSession = "session"
+	LoginRequest = "request"
+)
+
+// Access request states as seen by the person (B4, Q37).
+const (
+	AccessNone     = "none"
+	AccessPending  = "pending"
+	AccessRejected = "rejected"
+	AccessExpired  = "expired"
+	AccessApproved = "approved"
+)
+
+// AccessState is the request-access page's view of the signed-in person and their latest request.
+type AccessState struct {
+	Provider       string     `json:"provider"`
+	ProviderName   string     `json:"provider_name"`
+	Username       string     `json:"username"`
+	DisplayName    string     `json:"display_name"`
+	Email          string     `json:"email"`
+	State          string     `json:"state"`
+	RequestedAt    *time.Time `json:"requested_at,omitempty"`
+	DecidedAt      *time.Time `json:"decided_at,omitempty"`
+	RetryFrom      *time.Time `json:"retry_from,omitempty"`
+	Note           string     `json:"note,omitempty"`
+	PreviousReason string     `json:"previous_reason,omitempty"`
+}
+
+// AccessRequestInput submits an access request.
+type AccessRequestInput struct {
+	Reason string `json:"reason"`
+}
+
+// AccessRequest is one request in the admin view.
+type AccessRequest struct {
+	ID           int64      `json:"id"`
+	Provider     string     `json:"provider"`
+	ProviderName string     `json:"provider_name"`
+	Username     string     `json:"username"`
+	DisplayName  string     `json:"display_name"`
+	Email        string     `json:"email"`
+	Reason       string     `json:"reason"`
+	Status       string     `json:"status"`
+	CreatedAt    time.Time  `json:"created_at"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	DecidedAt    *time.Time `json:"decided_at,omitempty"`
+	DecidedBy    string     `json:"decided_by,omitempty"`
+	Note         string     `json:"note,omitempty"`
+	Roles        []string   `json:"roles"`
+}
+
+// AccessRequestList is the admin list with the counts for the tabs and the badge.
+type AccessRequestList struct {
+	Counts   map[string]int  `json:"counts"`
+	Requests []AccessRequest `json:"requests"`
 }
 
 // Error is the JSON error body.

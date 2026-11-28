@@ -59,6 +59,7 @@ func TestValidate(t *testing.T) {
 		"keys.max_per_user":             `12`,
 		"quota.default.cpus":            `1.5`,
 		"quota.user.alice.home_gib":     `20`,
+		"quota.user.carol.jensen.cpus":  `2`,
 		"quota.role.admin.max_sessions": `null`,
 		"motd":                          `"Maintenance Sat"`,
 	}
@@ -75,6 +76,8 @@ func TestValidate(t *testing.T) {
 		"quota.default.max_sessions": `null`,
 		"nope":                       `1`,
 		"quota.user.Al!ce.home_gib":  `1`,
+		"quota.role.a.b.cpus":        `1`,
+		"quota.user.a..b.cpus":       `1`,
 	}
 	for k, v := range bad {
 		if _, err := Validate(k, raw(v)); err == nil {
