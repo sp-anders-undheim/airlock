@@ -21,6 +21,8 @@ type Driver struct {
 	Network  string // user-defined bridge network for sessions
 	InitPath string // daemon-side directory containing the airlock-init binary
 	PIDs     int64
+	// DNSSearch is set on session containers (Docker's embedded DNS does not forward single-label names).
+	DNSSearch []string
 }
 
 var _ runtime.Driver = (*Driver)(nil)
@@ -76,7 +78,11 @@ func (d *Driver) RemoteDigest(ctx context.Context, repo, tag string) (string, er
 func (d *Driver) Create(ctx context.Context, s runtime.Spec) (string, error) {
 	mounts := []Mount{{Type: "bind", Source: d.InitPath, Target: "/airlock", ReadOnly: true}}
 	for _, m := range s.Mounts {
-		mounts = append(mounts, Mount{Type: m.Type, Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
+		mt := Mount{Type: m.Type, Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly}
+		if m.Type == "volume" {
+			mt.VolumeOptions = &VolumeOptions{NoCopy: true}
+		}
+		mounts = append(mounts, mt)
 	}
 	no := false
 	cfg := &ContainerConfig{
@@ -100,6 +106,7 @@ func (d *Driver) Create(ctx context.Context, s runtime.Spec) (string, error) {
 			PidsLimit:     d.PIDs,
 			Mounts:        mounts,
 			Init:          &no,
+			DNSSearch:     d.DNSSearch,
 		},
 	}
 	id, err := d.C.ContainerCreate(ctx, s.Name, cfg)

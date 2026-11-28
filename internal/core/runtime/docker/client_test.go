@@ -105,7 +105,7 @@ func TestCreateHardening(t *testing.T) {
 		hc.Memory != 2<<30 || hc.Privileged || len(hc.CapAdd) != 0 {
 		t.Fatalf("hardening: %+v %+v", got, hc)
 	}
-	if hc.Mounts[0].Target != "/airlock" || !hc.Mounts[0].ReadOnly || hc.Mounts[1].Source != "airlock-home-alice" {
+	if hc.Mounts[0].Target != "/airlock" || !hc.Mounts[0].ReadOnly || hc.Mounts[1].Source != "airlock-home-alice" || hc.Mounts[1].VolumeOptions == nil || !hc.Mounts[1].VolumeOptions.NoCopy {
 		t.Fatalf("mounts: %+v", hc.Mounts)
 	}
 }

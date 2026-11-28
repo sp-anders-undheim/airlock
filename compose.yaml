@@ -1,0 +1,210 @@
+# Airlock v1 proof of concept: Docker Compose with Docker-in-Docker (dev/PoC only; production is Kubernetes).
+#
+#   docker compose up -d --build      # first run: a few minutes (builds, pulls, seeds sample images)
+#   docker compose ps                 # everything "healthy" / seed helpers "exited (0)"
+#
+# Networks (security boundary, see README):
+#   backend  (internal)  postgres + core              only the Core reaches the state store
+#   frontend             core + gateways              gateways reach only the Core
+#   sessions             dind + registry + demo-target session containers live inside dind on this side
+# The Docker API is a Unix socket in the dind-sock volume, mounted only into core and seed-images. No TCP 2375.
+
+name: airlock
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  secrets-init:
+    build: {context: ., target: airlock-core}
+    image: airlock-core:dev
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/airlock-core", "gen-secrets", "/secrets", "/api-secret"]
+    volumes: ["./.secrets:/secrets", "api-secret:/api-secret"]
+    network_mode: none
+    restart: "no"
+    logging: *logging
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: airlock
+      POSTGRES_DB: airlock
+      POSTGRES_PASSWORD_FILE: /secrets/postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./.secrets:/secrets:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airlock -d airlock"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      secrets-init: {condition: service_completed_successfully}
+    restart: unless-stopped
+    logging: *logging
+
+  init-bin:
+    build: {context: ., target: airlock-init}
+    image: airlock-init:dev
+    user: "0:0"
+    command: ["install", "/out"]
+    volumes: ["airlock-init-bin:/out"]
+    network_mode: none
+    restart: "no"
+    logging: *logging
+
+  dind:
+    image: docker:dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    # The socket lives in a shared volume; gid 65532 = the Core's nonroot user. No --host=tcp://...
+    command: ["dockerd", "--host=unix:///var/run/dind/docker.sock", "--group=65532", "--insecure-registry=registry:5000"]
+    volumes:
+      - dind-data:/var/lib/docker
+      - dind-sock:/var/run/dind
+      - airlock-init-bin:/airlock-init:ro
+    networks: [sessions]
+    healthcheck:
+      test: ["CMD", "docker", "-H", "unix:///var/run/dind/docker.sock", "info", "--format", "{{.ServerVersion}}"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      init-bin: {condition: service_completed_successfully}
+    restart: unless-stopped
+    logging: *logging
+
+  registry:
+    image: registry:2
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    volumes: ["registry-data:/var/lib/registry"]
+    networks: [sessions]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+  # Stands in for the external image pipeline (G9, C7). Not part of Airlock.
+  #   docker compose run --rm seed-images publish base 1.2
+  seed-images:
+    image: docker:cli
+    environment:
+      DOCKER_HOST: unix:///var/run/dind/docker.sock
+    entrypoint: ["/bin/sh", "/images/seed.sh"]
+    command: ["seed"]
+    volumes:
+      - dind-sock:/var/run/dind
+      - ./images:/images:ro
+    network_mode: none
+    depends_on:
+      dind: {condition: service_healthy}
+      registry: {condition: service_healthy}
+    restart: "no"
+    logging: *logging
+
+  core:
+    build: {context: ., target: airlock-core}
+    image: airlock-core:dev
+    environment:
+      AIRLOCK_CONFIG: /etc/airlock/airlock.jsonc
+      AIRLOCK_LISTEN: ":7000"
+      AIRLOCK_CORE_SECRET_FILE: /api-secret/core_api_secret
+      AIRLOCK_DB_HOST: postgres
+      AIRLOCK_DB_USER: airlock
+      AIRLOCK_DB_NAME: airlock
+      AIRLOCK_DB_PASSWORD_FILE: /secrets/postgres_password
+      AIRLOCK_AUDIT_FILE: /var/log/airlock/audit.jsonl
+    volumes:
+      - ./config:/etc/airlock:ro
+      - ./.secrets:/secrets:ro
+      - api-secret:/api-secret:ro
+      - dind-sock:/var/run/dind
+      - audit-log:/var/log/airlock
+    networks: [backend, frontend]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/airlock-core", "healthcheck"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+    depends_on:
+      postgres: {condition: service_healthy}
+      dind: {condition: service_healthy}
+      seed-images: {condition: service_completed_successfully}
+    restart: unless-stopped
+    logging: *logging
+
+  ssh-gateway:
+    build: {context: ., target: airlock-ssh-gateway}
+    image: airlock-ssh-gateway:dev
+    environment:
+      AIRLOCK_CORE_URL: http://core:7000
+      AIRLOCK_CORE_SECRET_FILE: /api-secret/core_api_secret
+      AIRLOCK_HOST_KEY: /data/ssh_host_ed25519_key
+    ports: ["2222:2222"]
+    volumes:
+      - ssh-hostkey:/data
+      - api-secret:/api-secret:ro
+    networks: [frontend]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/airlock-ssh-gateway", "healthcheck"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      core: {condition: service_healthy}
+    restart: unless-stopped
+    logging: *logging
+
+  web-gateway:
+    build: {context: ., target: airlock-web-gateway}
+    image: airlock-web-gateway:dev
+    environment:
+      AIRLOCK_CORE_URL: http://core:7000
+      AIRLOCK_CORE_SECRET_FILE: /api-secret/core_api_secret
+    ports: ["8080:8080"]
+    volumes:
+      - api-secret:/api-secret:ro
+    networks: [frontend]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/airlock-web-gateway", "healthcheck"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      core: {condition: service_healthy}
+    restart: unless-stopped
+    logging: *logging
+
+  # A small SSH server to try onward SSH from a session: ssh demo@demo-target (password: demo).
+  demo-target:
+    build: {context: ./images/demo-target}
+    image: airlock-demo-target:dev
+    networks:
+      sessions:
+        aliases: [demo-target.airlock.internal]
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  api-secret:
+  pgdata:
+  dind-data:
+  dind-sock:
+  registry-data:
+  airlock-init-bin:
+  ssh-hostkey:
+  audit-log:
+
+networks:
+  backend:
+    internal: true
+  frontend: {}
+  sessions: {}

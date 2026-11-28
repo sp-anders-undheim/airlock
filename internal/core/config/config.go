@@ -46,7 +46,8 @@ type DockerConfig struct {
 	Socket    string `json:"socket"`
 	Network   string `json:"network"`
 	InitPath  string `json:"init_path"` // path of the airlock-init directory as seen by the Docker daemon
-	PIDsLimit int64  `json:"pids_limit"`
+	PIDsLimit int64    `json:"pids_limit"`
+	DNSSearch []string `json:"dns_search"`
 }
 
 type StorageConfig struct {

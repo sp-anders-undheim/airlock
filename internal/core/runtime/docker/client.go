@@ -279,6 +279,7 @@ type HostConfig struct {
 	AutoRemove     bool              `json:"AutoRemove"`
 	Init           *bool             `json:"Init,omitempty"`
 	Privileged     bool              `json:"Privileged"`
+	DNSSearch      []string          `json:"DnsSearch,omitempty"`
 }
 
 // RestartPolicy for containers; Airlock always uses "no".
@@ -288,10 +289,18 @@ type RestartPolicy struct {
 
 // Mount is a volume or bind mount.
 type Mount struct {
-	Type     string `json:"Type"`
-	Source   string `json:"Source"`
-	Target   string `json:"Target"`
-	ReadOnly bool   `json:"ReadOnly"`
+	Type          string         `json:"Type"`
+	Source        string         `json:"Source"`
+	Target        string         `json:"Target"`
+	ReadOnly      bool           `json:"ReadOnly"`
+	VolumeOptions *VolumeOptions `json:"VolumeOptions,omitempty"`
+}
+
+// VolumeOptions for volume mounts.
+type VolumeOptions struct {
+	// NoCopy disables Docker's copy-up, which would otherwise copy the (root-owned) mountpoint's ownership onto
+	// an empty volume the first time it is mounted.
+	NoCopy bool `json:"NoCopy"`
 }
 
 // NetworkingConfig selects networks at create time.

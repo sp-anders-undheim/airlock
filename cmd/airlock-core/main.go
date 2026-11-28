@@ -49,11 +49,14 @@ func main() {
 	case "healthcheck":
 		os.Exit(healthcheck("http://127.0.0.1" + env("AIRLOCK_LISTEN", ":7000") + "/healthz"))
 	case "gen-secrets":
-		dir := "/secrets"
+		dir, apiDir := "/secrets", ""
 		if len(os.Args) > 2 {
 			dir = os.Args[2]
 		}
-		if err := genSecrets(dir); err != nil {
+		if len(os.Args) > 3 {
+			apiDir = os.Args[3]
+		}
+		if err := genSecrets(dir, apiDir); err != nil {
 			fmt.Fprintln(os.Stderr, "gen-secrets:", err)
 			os.Exit(1)
 		}
@@ -78,20 +81,35 @@ func healthcheck(url string) int {
 }
 
 // genSecrets creates the demo secrets on first run (never overwrites). For the local PoC only.
-func genSecrets(dir string) error {
+// The API secret goes to apiDir (shared with the gateways) when given; everything else stays in dir.
+func genSecrets(dir, apiDir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	_ = os.Chmod(dir, 0o755)
+	owner := func(string) {}
+	if st, err := os.Stat(dir); err == nil {
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			// Hand the files to whoever owns the directory (the human's checkout), so they can read and delete them.
+			owner = func(p string) { _ = os.Chown(p, int(sys.Uid), int(sys.Gid)) }
+		}
+	}
 	files := map[string]int{"core_api_secret": 40, "postgres_password": 32, "admin_password": 14, "alice_password": 14, "bob_password": 14}
 	for name, n := range files {
 		p := filepath.Join(dir, name)
+		if name == "core_api_secret" && apiDir != "" {
+			if err := os.MkdirAll(apiDir, 0o755); err != nil {
+				return err
+			}
+			p = filepath.Join(apiDir, name)
+		}
 		if _, err := os.Stat(p); err == nil {
 			continue
 		}
 		if err := os.WriteFile(p, []byte(randomString(n)+"\n"), 0o644); err != nil {
 			return err
 		}
+		owner(p)
 		fmt.Println("created", p)
 	}
 	return nil
@@ -149,6 +167,7 @@ func serve() error {
 		d := cfg.Runtime.Docker
 		dockerDrv = docker.NewDriver(orDefault(d.Socket, "/var/run/dind/docker.sock"), orDefault(d.Network, "airlock-sessions"),
 			orDefault(d.InitPath, "/airlock-init"), d.PIDsLimit)
+		dockerDrv.DNSSearch = d.DNSSearch
 		rt = dockerDrv
 		st = &storage.DockerVolumes{RT: dockerDrv}
 	case "kubernetes":

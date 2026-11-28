@@ -1,0 +1,9 @@
+.git
+.secrets
+work
+mockups
+docs
+images
+bin
+dist
+*.md

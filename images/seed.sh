@@ -1,0 +1,48 @@
+#!/bin/sh
+# Seeding helper: builds the sample images inside the DinD daemon and pushes them to registry:5000.
+# It stands in for the external image pipeline (G9, C7); Airlock itself never builds images.
+#
+#   seed                     first run: base 1.0 + 1.1 (latest=1.1), net-tools 1.0, ansible 1.0 (skips if present)
+#   publish IMAGE VERSION    build images/IMAGE with VERSION, push it as VERSION and move latest to it
+set -eu
+REG=registry:5000/airlock
+
+build_push() { # image version [also-latest]
+  img=$1; ver=$2
+  # Pull the base with the daemon first: BuildKit inside DinD can't always reach the host's DNS proxy.
+  for base in $(sed -n 's/^FROM \([^ ]*\).*/\1/p' "/images/$img/Dockerfile"); do docker pull -q "$base" >/dev/null; done
+  echo "seed: building $REG/$img:$ver"
+  docker build -q --build-arg VERSION="$ver" -t "$REG/$img:$ver" "/images/$img" >/dev/null
+  docker push -q "$REG/$img:$ver" >/dev/null
+  if [ "${3:-}" = latest ]; then
+    docker tag "$REG/$img:$ver" "$REG/$img:latest"
+    docker push -q "$REG/$img:latest" >/dev/null
+  fi
+  echo "seed: pushed $REG/$img:$ver${3:+ (and latest)}"
+}
+
+present() { docker pull -q "$REG/$1" >/dev/null 2>&1; }
+
+case "${1:-seed}" in
+  seed)
+    for i in 1 2 3 4 5 6 7 8 9 10; do docker info >/dev/null 2>&1 && break; sleep 2; done
+    if present base:1.1 && present net-tools:1.0 && present ansible:1.0; then
+      echo "seed: sample images already in the registry, nothing to do"
+      exit 0
+    fi
+    present base:1.0 || build_push base 1.0
+    present base:1.1 || build_push base 1.1 latest
+    present net-tools:1.0 || build_push net-tools 1.0 latest
+    present ansible:1.0 || build_push ansible 1.0 latest
+    echo "seed: done"
+    ;;
+  publish)
+    [ $# -eq 3 ] || { echo "usage: publish IMAGE VERSION   (IMAGE: base | net-tools | ansible)"; exit 2; }
+    [ -d "/images/$2" ] || { echo "seed: unknown image $2"; exit 2; }
+    build_push "$2" "$3" latest
+    echo "seed: $2:latest now points to $3. Running sessions on $2:latest will show 'newer image' within a minute."
+    echo "seed: add the tag to the catalogue (config file or admin UI) if users should be able to pin $3."
+    ;;
+  *)
+    echo "usage: seed | publish IMAGE VERSION"; exit 2 ;;
+esac
