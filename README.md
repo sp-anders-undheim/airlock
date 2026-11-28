@@ -4,7 +4,7 @@ A container-based replacement for our shared Linux jump hosts. Users connect ove
 
 This repository contains **Airlock v1 as a local proof of concept**: the whole thing runs on Docker Compose with Docker-in-Docker (DinD).
 
-- [Run it](#run-it) · [Demo credentials](#demo-credentials) · [Manual test checklist](#manual-test-checklist) · [Configuration](#configuration-hot-reload) · [Logs and audit](#logs-and-audit-events) · [Troubleshooting](#troubleshooting) · [Known limitations](#known-limitations-and-what-was-left-out)
+- [Run it](#run-it) · [Demo credentials](#demo-credentials) · [LDAP mode](#ldap-mode-active-directory) · [Manual test checklist](#manual-test-checklist) · [Configuration](#configuration-hot-reload) · [Logs and audit](#logs-and-audit-events) · [Troubleshooting](#troubleshooting) · [Known limitations](#known-limitations-and-what-was-left-out)
 
 ## What this PoC is (and isn't)
 
@@ -12,7 +12,7 @@ This repository contains **Airlock v1 as a local proof of concept**: the whole t
 |-------|----------|
 | The real Airlock code: Go, standard library first, own SSH TUI, own WebSocket, own Docker REST client | A production deployment. **DinD is for development and the PoC only**; production runs on Kubernetes (the driver is a stub for now) |
 | SSH (port 2222) and web (port 8080) front doors to the same sessions | Hardened: plain HTTP, demo passwords in files, a privileged DinD container |
-| Static users, SSH key self-service, a curated image catalogue, quotas, idle policy, admin UI, audit log | LDAP/OIDC/SAML, MFA, SFTP, file upload, shared directories, backups, egress policy (see [the list](#known-limitations-and-what-was-left-out)) |
+| Local users **or** Active Directory (LDAP, [LDAP mode](#ldap-mode-active-directory)) with access requests, SSH key self-service, a curated image catalogue, quotas, idle policy, admin UI, audit log | OIDC (next work item), SAML, MFA, SFTP, file upload, shared directories, backups, egress policy (see [the list](#known-limitations-and-what-was-left-out)) |
 
 ```mermaid
 flowchart LR
@@ -79,6 +79,32 @@ All three are defined in [config/airlock.jsonc](config/airlock.jsonc), so they a
 ```bash
 make reset                          # = docker compose down -v + delete .secrets/*
 ```
+
+## LDAP mode (Active Directory)
+
+A deployment runs **local accounts plus at most one external provider** (LDAP or OIDC). For development, the opt-in
+`auth-sim` compose profile adds a simulated Active Directory (Samba AD DC, realm `CORP.AIRLOCK.TEST`, LDAPS with its
+own CA), and [config/airlock.ldap.jsonc](config/airlock.ldap.jsonc) points the Core at it:
+
+```bash
+make up-ldap        # = AIRLOCK_CONFIG_FILE=airlock.ldap.jsonc docker compose --profile auth-sim up -d --build
+make up             # back to local accounts only (samba keeps running until `make down`)
+```
+
+The first start provisions the domain (about a minute). Directory people share the password in
+`.secrets/ad_user_password` (`make creds`):
+
+| Directory user | Airlock account | Try |
+|----------------|-----------------|-----|
+| `dave.olsen` | none until an admin adds him (*Users & roles › Add user › Signs in with: Active Directory*) | Logs in on the web and over SSH with the AD password; `dave.olsen@corp.airlock.test` (UPN) works too |
+| `carol.jensen`, `erik.lund` | none | Sign in → *You don't have access to Airlock yet* → **Request access**. As `admin`: *Access requests* (badge) → Approve with roles, or Reject with a note. Over SSH they get `Airlock: you don't have access yet. Request it at http://localhost:8080` |
+| `mallory` | – | Disabled in AD: *Wrong username or password.* (the audit log says `directory_account_disabled`) |
+| `admin` | the **local** admin | The AD password never opens the local `admin` (Q39). `admin@corp.airlock.test` is refused with *This Active Directory account can't sign in to Airlock.* and audited as `auth.provider_mismatch` |
+
+`docker compose --profile auth-sim stop samba` simulates a directory outage: local accounts keep working, directory
+users see *Can't reach Active Directory. Try again later.* (web and SSH). *Admin › Login & keys* shows the provider
+settings (secret **file paths** only) and whether the directory is reachable. `make e2e` notices LDAP mode and runs
+the LDAP checks as well. SSH login messages are auth banners: `ssh` hides them with `-o LogLevel=ERROR` or `-q`.
 
 ## Manual test checklist
 
@@ -208,7 +234,7 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 - Precedence: **the config file wins** and locks the setting in the admin UI; a value set in the UI earlier is kept as *shadowed* and comes back when you remove the key from the file. Objects (users, roles, images) removed from the file are kept and become UI-managed.
 - **Idle policy:** the demo uses `"session.idle_timeout": "5m"`. Change it to `"8h"` (the production default), or set `"session.idle_policy"` to `"keep-running"` or `"stop-on-disconnect"`. Remove the lines to manage them in the admin UI instead.
 - Environment variables (in [compose.yaml](compose.yaml)) are bootstrap-only: DB connection, listen address, file paths. Changing them needs `docker compose up -d`.
-- Runtime, storage pool and registry sections are read at start-up: `docker compose restart core` after changing them.
+- Runtime, storage pool, registry, `server` and `auth` sections are read at start-up: `docker compose restart core` after changing them. The `auth` section references secret **files** (bind password, CA bundle); only the Core reads them.
 
 ## Logs and audit events
 
@@ -223,9 +249,10 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 | Target | Does |
 |--------|------|
 | `make up` / `make down` / `make ps` / `make logs` | Start (build), stop, status, follow logs for 60 s |
+| `make up-ldap` | Start in LDAP mode with the simulated Active Directory (`auth-sim` profile) |
 | `make creds` | Print the demo passwords |
 | `make test` | `go vet` + unit tests, in `golang:1.27-alpine` |
-| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts |
+| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage |
 | `make publish IMAGE=base VERSION=1.2` | Publish a newer sample image and move `latest` |
 | `make vendor` | `go mod tidy` + `go mod vendor` |
 | `make reset` | Wipe all state |
@@ -253,7 +280,7 @@ Deliberate PoC limitations:
 - Re-attach replays the last 64 KiB of output instead of a full terminal emulator; full-screen programs redraw on resize.
 - Plain HTTP and demo passwords in files.
 
-Not built (later or out of scope for a DinD PoC): Kubernetes runtime and storage drivers (stubs that return "not implemented"), LDAP/OIDC/SAML and MFA, SFTP/SCP to home, in-browser editor and file upload/download, shared directories, multiple storage pools, backups, network egress policy, `NET_RAW` tools, extra idle conditions, SSH key expiry, opt-in root/sudo images, home expansion requests, **outbound connection logging**, session recording, a live admin session overview with kill (there is a simple *Stop* in Statistics), maintenance mode, HA, cosign signing, FIPS mode and CI. Details: [work/01-airlock-v1-poc/HANDOVER.md](work/01-airlock-v1-poc/HANDOVER.md).
+Not built (later or out of scope for a DinD PoC): Kubernetes runtime and storage drivers (stubs that return "not implemented"), OIDC (work item 04), SAML and MFA, SFTP/SCP to home, in-browser editor and file upload/download, shared directories, multiple storage pools, backups, network egress policy, `NET_RAW` tools, extra idle conditions, SSH key expiry, opt-in root/sudo images, home expansion requests, **outbound connection logging**, session recording, a live admin session overview with kill (there is a simple *Stop* in Statistics), maintenance mode, HA, cosign signing, FIPS mode and CI. Details: [work/01-airlock-v1-poc/HANDOVER.md](work/01-airlock-v1-poc/HANDOVER.md).
 
 ## Repository layout
 
@@ -262,11 +289,12 @@ Not built (later or out of scope for a DinD PoC): Kubernetes runtime and storage
 | [cmd/](cmd/) | The four binaries: `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway`, `airlock-init` |
 | [internal/](internal/) | Shared code. `core/…` is Core-only (DB, runtime, storage); the gateways only use `coreclient`, `api`, `ws`, `tui`, `prefix`, `sshkeys` (enforced by `internal/depcheck`) |
 | [internal/webgw/static/](internal/webgw/static/) | The web UI (vanilla HTML/CSS/JS, embedded), vendored xterm.js 6.0.0 + addon-fit 0.11.0 |
-| [config/airlock.jsonc](config/airlock.jsonc) | Demo configuration |
-| [images/](images/) | Sample tooling images and the seeding helper (stand-in for the external image pipeline) |
+| [config/airlock.jsonc](config/airlock.jsonc), [config/airlock.ldap.jsonc](config/airlock.ldap.jsonc) | Demo configuration (local accounts; LDAP mode) |
+| [images/](images/) | Sample tooling images and the seeding helper (stand-in for the external image pipeline); `samba-ad/` is the simulated Active Directory (dev only) |
 | [compose.yaml](compose.yaml), [Dockerfile](Dockerfile), [Makefile](Makefile) | Build and run |
 | [scripts/](scripts/) | `go.sh` (Go in a container), `e2e.sh` + `e2e/` (smoke test) |
 | [work/01-airlock-v1-poc/](work/01-airlock-v1-poc/) | Plan, status, handover and summary of this implementation |
+| [work/03-auth-ldap-requests/](work/03-auth-ldap-requests/) | Stage B part 1: provider set, LDAP, access requests, `auth-sim` |
 
 ## Design documents
 
