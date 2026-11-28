@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · auth · round 02</title>
+<style>
+body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#2e3440; color:#e5e9f0; }
+.wrap { padding:20px 24px; }
+h1 { margin:0 0 4px; font-size:20px; } p { margin:4px 0; color:#9aa3b5; }
+a { color:#88c0d0; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:16px; }
+.v { background:#3b4252; border:1px solid #4c566a; border-radius:8px; overflow:hidden; }
+.v h2 { margin:0; padding:10px 14px 2px; font-size:15px; } .v p { padding:0 14px 6px; font-size:13px; }
+.v .states { padding:0 14px 10px; font-size:12.5px; display:flex; flex-wrap:wrap; gap:2px 10px; } .v .states a { white-space:nowrap; }
+.v .states b { width:100%; color:#9aa3b5; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.6px; margin-top:4px; }
+.frames { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid #4c566a; }
+.frame { position:relative; height:450px; overflow:hidden; border-right:1px solid #4c566a; }
+.frame iframe { width:1440px; height:900px; border:0; transform:scale(.5); transform-origin:0 0; position:absolute; pointer-events:none; }
+.note { margin-top:14px; font-size:12.5px; color:#9aa3b5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>auth · round 02</h1>
+  <p>One file, refined from round 01 variant A. Stage B (v2) screens: login (LDAP mode / OIDC mode), request access, SSH-key step-up, admin access requests. Brief and open questions in <a href="README.md">README.md</a>; feedback goes in <a href="FEEDBACK.md">FEEDBACK.md</a>.</p>
+  <p>Every state exists in <b>LDAP mode</b> (static + Active Directory) and <b>OIDC mode</b> (static + Entra ID): add <code>@oidc</code> to the URL hash, or use the mode links in the yellow pill.</p>
+  <div class="grid" style="grid-template-columns:1fr"><div class="v">
+      <h2><a href="auth.html">auth.html · variant A, trimmed</a></h2>
+      <p>Round 01 variant A with the feedback applied: no "break-glass", no SSH hints on the login page, far less text.</p>
+      <div class="states">
+        <b>Login</b><a href="auth.html#login">LDAP</a><a href="auth.html#login@oidc">OIDC</a><a href="auth.html#login-local@oidc">OIDC + local open</a><a href="auth.html#login-wrong">wrong pw</a><a href="auth.html#login-disabled">disabled</a><a href="auth.html#login-down">AD down</a><a href="auth.html#login-oidcerr@oidc">OIDC error</a><a href="auth.html#login-conflict@oidc">name conflict</a>
+        <b>Request access</b><a href="auth.html#request">form</a><a href="auth.html#request-sent">sent</a><a href="auth.html#request-pending">pending</a><a href="auth.html#request-rejected">rejected</a><a href="auth.html#request-expired">expired</a>
+        <b>Step-up</b><a href="auth.html#stepup">LDAP (password)</a><a href="auth.html#stepup@oidc">OIDC ask</a><a href="auth.html#stepup-wait@oidc">OIDC popup</a><a href="auth.html#stepup-done@oidc">confirmed</a>
+        <b>Admin</b><a href="auth.html#admin-requests">requests</a><a href="auth.html#admin-approve">approve</a><a href="auth.html#admin-reject">reject</a><a href="auth.html#admin-requests-empty">empty</a><a href="auth.html#admin-users">users</a><a href="auth.html#admin-precreate">add user</a><a href="auth.html#admin-provider">provider</a><a href="auth.html#admin-provider@oidc">provider (OIDC)</a>
+      </div>
+      <div class="frames"><div class="frame"><iframe src="auth.html#login@oidc" loading="lazy" title="A login"></iframe></div><div class="frame"><iframe src="auth.html#admin-approve" loading="lazy" title="A admin"></iframe></div></div>
+    </div>
+    </div>
+  <p class="note">Icons are placeholders (emoji/unicode); the implementation uses an icon pack / SVG icons. Inside each mockup, hover the yellow <b>Mockup state</b> pill (bottom-left) to switch states and modes. SSH message texts are in the README.</p>
+</div>
+</body>
+</html>

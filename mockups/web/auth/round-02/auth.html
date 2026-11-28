@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · auth · round 02</title>
+<style>
+/* Round 02 — variant A ("Classic card") from round 01, with less text. Nord is the mockup default (approved style from user-main round 03). */
+:root {
+  --bg:#2e3440; --panel:#3b4252; --panel2:#434c5e; --line:#4c566a; --fg:#e5e9f0; --dim:#9aa3b5;
+  --accent:#88c0d0; --ok:#a3be8c; --warn:#ebcb8b; --err:#bf616a; --term:#242933; --termfg:#d8dee9; --sel:#4c566a;
+}
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; }
+body { font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+.mono, pre, kbd, code { font-family:ui-monospace,"SFMono-Regular","DejaVu Sans Mono",Menlo,Consolas,monospace; }
+code { font-size:12px; background:var(--panel2); padding:0 4px; border-radius:3px; }
+kbd { font-size:11px; padding:0 4px; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; color:var(--dim); }
+a { color:var(--accent); }
+button, .btn { font:inherit; color:var(--fg); background:var(--panel2); border:1px solid var(--line); border-radius:4px; padding:5px 12px; cursor:pointer; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+button:hover, .btn:hover { border-color:var(--accent); }
+.primary { background:var(--accent) !important; color:var(--bg) !important; border-color:var(--accent) !important; font-weight:600; }
+.dangerbtn { background:var(--err) !important; color:#fff !important; border-color:var(--err) !important; font-weight:600; }
+button:disabled, .btn.off { opacity:.45; cursor:not-allowed; }
+.sm { padding:2px 8px; font-size:12px; }
+.dim { color:var(--dim); } .ok{color:var(--ok);} .warn{color:var(--warn);} .err{color:var(--err);} .acc{color:var(--accent);}
+.grow { flex:1; }
+.tag { font-size:10.5px; padding:0 6px; border-radius:8px; border:1px solid currentColor; white-space:nowrap; display:inline-block; line-height:16px; }
+input[type=text], input[type=password], textarea, select { font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:6px 8px; width:100%; }
+input:focus, textarea:focus { outline:0; border-color:var(--accent); box-shadow:0 0 0 2px rgba(136,192,208,.25); }
+label.f { display:block; font-size:12px; color:var(--dim); margin:12px 0 4px; }
+.hint { font-size:11.5px; color:var(--dim); margin-top:4px; }
+
+/* ---- login / request pages: centred card ---- */
+.center { min-height:100vh; display:grid; place-items:center; padding:30px 0; }
+.card { width:380px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:26px 28px 20px; box-shadow:0 20px 50px rgba(0,0,0,.35); }
+.card.wide { width:540px; }
+.brand { display:flex; align-items:center; gap:8px; font-size:20px; font-weight:700; letter-spacing:.4px; }
+.brand svg { width:24px; height:24px; color:var(--accent); }
+.sub { color:var(--dim); margin:2px 0 14px; }
+.prov { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--dim); border:1px solid var(--line); border-radius:12px; padding:1px 9px; margin-bottom:4px; }
+.full { width:100%; margin-top:16px; padding:8px 12px; }
+.sso { width:100%; padding:10px 12px; font-size:14px; margin-top:6px; }
+.msg { border-radius:6px; padding:8px 10px; margin-top:12px; font-size:12.5px; display:flex; gap:8px; align-items:flex-start; }
+.msg.e { background:rgba(191,97,106,.15); border:1px solid var(--err); }
+.msg.w { background:rgba(235,203,139,.12); border:1px solid var(--warn); }
+.msg.o { background:rgba(163,190,140,.13); border:1px solid var(--ok); }
+.msg .ic { font-size:14px; line-height:18px; }
+.msg small { display:block; color:var(--dim); margin-top:2px; }
+.foot { margin-top:18px; padding-top:12px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; }
+.disclose { margin-top:16px; border-top:1px solid var(--line); padding-top:10px; }
+.disclose summary { cursor:pointer; color:var(--dim); font-size:12.5px; list-style:none; }
+.disclose summary::before { content:"▸ "; } .disclose[open] summary::before { content:"▾ "; }
+.idbox { display:grid; grid-template-columns:110px 1fr; gap:4px 10px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin:12px 0 4px; font-size:12.5px; }
+.idbox span:nth-child(odd) { color:var(--dim); }
+.bigic { font-size:30px; line-height:1; }
+.row { display:flex; gap:8px; align-items:center; }
+.actions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+.quote { border-left:3px solid var(--line); padding:2px 10px; color:var(--fg); margin:8px 0; font-style:italic; }
+
+/* ---- app chrome (settings + admin) ---- */
+.app { display:grid; grid-template-rows:40px 1fr; height:100vh; }
+header { display:flex; align-items:center; gap:14px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+.logo { font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:6px; color:var(--fg); text-decoration:none; }
+.logo svg { width:18px; height:18px; color:var(--accent); }
+.crumb { color:var(--dim); } .crumb b { color:var(--fg); font-weight:600; }
+.user { display:flex; align-items:center; gap:6px; padding:3px 6px; white-space:nowrap; }
+.avatar { width:24px; height:24px; border-radius:50%; background:var(--accent); color:var(--bg); display:grid; place-items:center; font-weight:700; font-size:11px; }
+.split { display:grid; grid-template-columns:220px 1fr; min-height:0; }
+nav { background:var(--panel); border-right:1px solid var(--line); padding:10px 8px; overflow:auto; }
+nav .pt { font-size:10.5px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); margin:6px 8px 6px; }
+nav a { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:5px; color:var(--fg); text-decoration:none; }
+nav a:hover { background:var(--panel2); } nav a.active { background:var(--panel2); box-shadow:inset 3px 0 var(--accent); }
+nav a .n { margin-left:auto; background:var(--warn); color:var(--bg); font-weight:700; font-size:11px; border-radius:9px; padding:0 7px; }
+main { overflow:auto; padding:18px 26px 60px; }
+main h2 { margin:0 0 4px; font-size:19px; } main h3 { margin:22px 0 8px; font-size:14px; }
+.lead { color:var(--dim); margin:0 0 14px; max-width:820px; }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+table.t { width:100%; border-collapse:collapse; }
+table.t th { text-align:left; font-weight:600; font-size:11.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.5px; padding:8px 12px; border-bottom:1px solid var(--line); }
+table.t td { padding:9px 12px; border-top:1px solid var(--line); vertical-align:top; }
+table.t tr:first-child + tr td { border-top:0; }
+table.t td.r { text-align:right; white-space:nowrap; }
+.who b { display:block; } .who .mono { font-size:12px; color:var(--dim); }
+.ptabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin-bottom:12px; }
+.ptabs a { padding:6px 12px; color:var(--dim); text-decoration:none; border-bottom:2px solid transparent; }
+.ptabs a.on { color:var(--fg); border-color:var(--accent); }
+.banner { display:flex; align-items:center; gap:10px; background:rgba(235,203,139,.1); border:1px solid var(--warn); border-radius:6px; padding:8px 12px; margin-bottom:14px; }
+.lock { font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:8px; padding:0 6px; white-space:nowrap; }
+.kv { display:grid; grid-template-columns:200px 1fr; gap:6px 14px; padding:14px 16px; }
+.kv span:nth-child(odd) { color:var(--dim); }
+.formrow { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; padding:14px 16px; }
+.formrow > div { min-width:170px; } .formrow label.f { margin-top:0; }
+.chk { display:inline-flex; gap:5px; align-items:center; margin-right:12px; }
+.settings-ph { max-width:760px; }
+
+/* ---- modal ---- */
+.modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.5); display:grid; place-items:center; z-index:30; }
+.modal { width:460px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; box-shadow:0 24px 60px rgba(0,0,0,.55); }
+.modal h3 { margin:0 0 6px; font-size:16px; display:flex; align-items:center; gap:8px; }
+.spin { width:16px; height:16px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; display:inline-block; animation:sp 1s linear infinite; }
+@keyframes sp { to { transform:rotate(360deg); } }
+.popup { position:fixed; right:60px; top:90px; width:360px; background:#f3f4f6; color:#1f2937; border-radius:6px; box-shadow:0 20px 50px rgba(0,0,0,.6); z-index:35; overflow:hidden; font-size:12.5px; }
+.popup .bar { background:#d1d5db; padding:5px 10px; font-size:11px; color:#374151; display:flex; gap:6px; }
+.popup .body { padding:18px 22px 22px; }
+.popup .body b { font-size:16px; display:block; margin-bottom:10px; }
+.popup input { background:#fff; color:#111; border:1px solid #9ca3af; margin-bottom:8px; }
+.popup .pbtn { background:#2563eb; color:#fff; border:0; border-radius:4px; padding:6px 14px; }
+
+/* ---- mockup state switcher (NOT part of the design) ---- */
+#mock { position:fixed; left:10px; bottom:10px; z-index:60; font:11px system-ui,sans-serif; background:#ffe066; color:#222;
+  border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.4); padding:4px 8px; max-width:280px; }
+#mock .list { display:none; max-height:70vh; overflow:auto; } #mock:hover .list { display:block; }
+#mock a { display:block; color:#222; padding:1px 0; text-decoration:none; } #mock a.cur { font-weight:700; text-decoration:underline; }
+#mock .grp { margin-top:5px; font-weight:700; text-transform:uppercase; font-size:9.5px; letter-spacing:.6px; color:#665; }
+#mock .modes a { display:inline; margin-right:8px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="mock"><b>Mockup state ▴</b> <span id="mockcur"></span><div class="list" id="mocklist"></div></div>
+<script>
+/* Mockup only. Icons are placeholders (emoji/unicode); the implementation uses an icon pack / SVG icons.
+   URL hash = state, optionally "@oidc" for OIDC mode (default: LDAP mode), e.g. #login@oidc.
+   Deployments have static + ONE external provider (Q39): LDAP mode = static + Active Directory, OIDC mode = static + Entra ID. */
+let state = 'login', mode = 'ldap';
+const P = () => mode === 'ldap'
+  ? { name:'Active Directory', short:'AD', kind:'ldap', user:'carol.jensen', ex:'carol.jensen' }
+  : { name:'Entra ID', short:'Entra ID', kind:'oidc', user:'carol.jensen@corp.example.com', ex:'carol.jensen@corp.example.com' };
+const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.5 4 6v6c0 4.6 3.4 8.4 8 9.5 4.6-1.1 8-4.9 8-9.5V6z"/><path d="M9 11.5V10a3 3 0 0 1 6 0v1.5"/><rect x="8" y="11.5" width="8" height="6" rx="1"/></svg>`;
+const SMALLLOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16"/></svg>`;
+const brand = () => `<div class="brand">${LOGO}Airlock</div>`;
+const msg = (k, ic, t, s) => `<div class="msg ${k}"><span class="ic">${ic}</span><div>${t}${s?`<small>${s}</small>`:''}</div></div>`;
+
+/* ------------------------------------------------------------------ login
+   Round 02: no "break-glass" wording, no SSH hints, minimal text. */
+function pwForm(err, btn){
+  return `<label class="f">Username</label><input type="text" value="${err?'carol.jensen':''}">
+    <label class="f">Password</label><input type="password" value="${err?'••••••••••':''}">
+    ${err||''}
+    <button class="${btn?'':'primary '}full">${btn||'Sign in'}</button>`;
+}
+function login(variant){
+  const p = P();
+  let err = '';
+  if (variant==='wrong') err = msg('e','✕','Wrong username or password.');
+  if (variant==='disabled') err = msg('e','⊘','This account is disabled.');
+  if (variant==='down') err = msg('w','!', `Can't reach ${p.name}. Try again later.`);
+  if (variant==='oidcerr') err = msg('e','✕',`Sign-in with ${p.name} failed. Try again.`);
+  if (variant==='conflict') err = msg('e','⊘',`This ${p.name} account can't sign in to Airlock.`);
+  let body;
+  if (mode==='ldap') {
+    body = pwForm(err);
+  } else {
+    const local = variant==='local' || variant==='wrong' || variant==='disabled';
+    body = `${variant==='down'||variant==='oidcerr'||variant==='conflict'?err:''}
+      <button class="primary sso">Sign in with ${p.name}</button>
+      <details class="disclose" ${local?'open':''}><summary>Local account</summary>
+        ${pwForm(local?err:'', 'Sign in')}</details>`;
+  }
+  return `<div class="center"><div class="card">${brand()}<div class="sub">Sign in to your sessions</div>${body}</div></div>`;
+}
+
+/* ------------------------------------------------------------------ request access */
+function idbox(){
+  return `<div class="idbox"><span>Username</span><span class="mono">carol.jensen</span><span>Name</span><span>Carol Jensen</span>
+    <span>Email</span><span>carol.jensen@corp.example.com</span></div>`;
+}
+const head = (ic, t, s) => `<div class="row"><span class="bigic">${ic}</span><div><b style="font-size:16px">${t}</b>${s?`<div class="dim">${s}</div>`:''}</div></div>`;
+function request(variant){
+  let b = '';
+  if (variant==='form' || variant==='expired') {
+    b = head('👋', 'You don\'t have access to Airlock yet') +
+      (variant==='expired' ? msg('w','⌛','Your previous request expired.') : '') + idbox() +
+      `<label class="f">Reason <span class="dim">(optional)</span></label>
+      <textarea rows="3" placeholder="e.g. Oracle migration, ticket CHG-4821">${variant==='expired'?'DBA on-call rotation from December, need db-clients.':''}</textarea>
+      <div class="actions"><button>Sign out</button><button class="primary">Request access</button></div>`;
+  } else if (variant==='sent') {
+    b = head('✅', 'Request sent', 'You can sign in once an admin approves it.') + `<div class="actions"><button>Sign out</button></div>`;
+  } else if (variant==='pending') {
+    b = head('⏳', 'Waiting for an admin', 'Requested 26 Nov.') + `<div class="actions"><button>Sign out</button></div>`;
+  } else if (variant==='rejected') {
+    b = head('🚫', 'Your request was rejected', 'You can request again from 6 Dec.') +
+      `<div class="quote">"Airlock access for DBAs goes through the DBA team lead. Ask Henrik to request it for you."</div>
+      <div class="actions"><button>Sign out</button></div>`;
+  }
+  return `<div class="center"><div class="card ${variant==='form'||variant==='expired'?'wide':''}">${brand()}<div class="sub">Access request</div>${b}</div></div>`;
+}
+
+/* ------------------------------------------------------------------ step-up before adding an SSH key */
+function appHeader(crumb, who){
+  return `<header><a class="logo" href="#">${SMALLLOGO}Airlock</a><div class="crumb"><b>${crumb}</b></div><div class="grow"></div>
+    <div class="user"><div class="avatar">${who[0].toUpperCase()}</div>${who} ▾</div></header>`;
+}
+function keysPanel(unlocked){
+  return `<div class="settings-ph"><h2>All settings… › SSH keys <span class="tag warn" style="vertical-align:middle">settings page designed in its own round</span></h2>
+    <div class="panel" style="margin-top:12px"><table class="t"><tr><th>Title</th><th>Type</th><th>Fingerprint</th><th>Added</th><th>Last used</th></tr>
+      <tr><td colspan="5" class="dim" style="padding:18px 12px">No SSH keys yet. Find your public key with <code>cat ~/.ssh/id_ed25519.pub</code>.</td></tr></table></div>
+    ${unlocked ? `<h3>New key</h3><div class="panel" style="padding:14px 16px">
+        <label class="f" style="margin-top:0">Public key</label><textarea rows="3" class="mono" placeholder="ssh-ed25519 AAAAC3Nza… carol@laptop" autofocus></textarea>
+        <div class="actions"><button class="primary">Add key</button></div></div>`
+      : `<div class="actions" style="justify-content:flex-start"><button class="primary">＋ New key</button></div>`}</div>`;
+}
+function stepup(variant){
+  const p = P();
+  let layer = '';
+  if (variant==='ask') {
+    layer = mode==='oidc'
+      ? `<div class="modal-bg"><div class="modal"><h3>🔐 Confirm it's you</h3>
+          <p class="dim" style="margin:0 0 10px">Sign in again to add an SSH key.</p>
+          <div class="actions"><button>Cancel</button><button class="primary">Continue with ${p.name}</button></div>
+          <div class="hint" style="margin-top:10px">Popup blocked? <a href="#">Continue in this tab</a></div></div></div>`
+      : `<div class="modal-bg"><div class="modal"><h3>🔐 Confirm it's you</h3>
+          <p class="dim" style="margin:0 0 6px">Enter your password to add an SSH key.</p>
+          <input type="password" autofocus>
+          <div class="actions"><button>Cancel</button><button class="primary">Confirm</button></div></div></div>`;
+  } else if (variant==='wait') {
+    layer = `<div class="modal-bg"><div class="modal"><h3><span class="spin"></span> Waiting for ${p.name}…</h3>
+        <div class="actions"><button>Cancel</button></div></div></div>
+      <div class="popup"><div class="bar">🔒 login.microsoftonline.com/…/authorize?prompt=login&amp;max_age=0</div>
+        <div class="body"><b>Sign in</b><input type="text" value="carol.jensen@corp.example.com"><input type="password" placeholder="Password"><button class="pbtn">Sign in</button>
+        <div style="margin-top:10px;color:#6b7280">(fake ${p.name} popup)</div></div></div>`;
+  }
+  return `<div class="app">${appHeader('Settings','carol.jensen')}<main>${keysPanel(variant==='done')}</main></div>${layer}`;
+}
+/* ------------------------------------------------------------------ admin */
+const REQS = [
+  { u:'carol.jensen', n:'Carol Jensen', e:'carol.jensen@corp.example.com', r:'Oracle migration, ticket CHG-4821. Need db-clients and ansible.', at:'2 days ago', exp:'in 28 days' },
+  { u:'erik.lund', n:'Erik Lund', e:'erik.lund@corp.example.com', r:'Network team: need net-tools for firewall change windows.', at:'5 hours ago', exp:'in 30 days' },
+  { u:'fatima.khan', n:'Fatima Khan', e:'fatima.khan@corp.example.com', r:'', at:'24 days ago', exp:'in 6 days' },
+];
+function adminNav(cur, count){
+  const it = (id, label, ic, n) => `<a href="#${id}${mode==='oidc'?'@oidc':''}" class="${cur===id?'active':''}">${ic} ${label}${n?`<span class="n">${n}</span>`:''}</a>`;
+  return `<nav><div class="pt">Admin</div>${it('admin-users','Users &amp; roles','👥')}${it('admin-requests','Access requests','📨', count)}${it('admin-provider','Login &amp; keys','🔑')}
+    <a>📦 Image catalogue</a><a>💾 Quotas</a><a>📊 Statistics</a><a>⏱ Session policy</a><a>📢 MOTD</a><a>📜 Audit log</a>
+    <div class="pt" style="margin-top:16px">Go to</div><a>⌂ Home</a><a>▣ Workspace</a></nav>`;
+}
+function admin(cur, content, layer, count){
+  return `<div class="app">${appHeader('Admin','admin')}<div class="split">${adminNav(cur, count===undefined?3:count)}<main>${content}</main></div></div>${layer||''}`;
+}
+function requestsPage(empty){
+  const p = P();
+  const tabs = `<div class="ptabs"><a class="on">Pending (${empty?0:3})</a><a>Rejected (1)</a><a>Expired (0)</a><a>Approved (12)</a></div>`;
+  const head = `<h2>Access requests</h2>${tabs}`;
+  if (empty) return head + `<div class="panel" style="padding:34px;text-align:center"><div class="bigic">🎉</div><p style="margin:6px 0 14px"><b>No pending requests</b></p>
+    <a class="btn" href="#admin-precreate${mode==='oidc'?'@oidc':''}">＋ Add user</a></div>`;
+  return head + `<div class="panel"><table class="t"><tr><th>Person</th><th>Reason</th><th>Requested</th><th>Expires</th><th></th></tr>
+    ${REQS.map(r=>`<tr><td class="who"><b>${r.n}</b><span class="mono">${r.u}</span><div class="dim" style="font-size:12px">${r.e}</div></td>
+      <td style="max-width:360px">${r.r||'<span class="dim">no reason given</span>'}</td><td>${r.at}</td><td class="${r.exp==='in 6 days'?'warn':''}">${r.exp}</td>
+      <td class="r"><a class="btn sm" href="#admin-reject${mode==='oidc'?'@oidc':''}">Reject…</a> <a class="btn sm primary" href="#admin-approve${mode==='oidc'?'@oidc':''}">Approve…</a></td></tr>`).join('')}
+    </table></div>`;
+}
+function approveModal(){
+  const p = P();
+  return `<div class="modal-bg"><div class="modal"><h3>Approve Carol Jensen</h3>
+    <div class="idbox"><span>Username</span><span class="mono">carol.jensen</span><span>Email</span><span>carol.jensen@corp.example.com</span><span>Provider</span><span>${p.name}</span></div>
+    <label class="f">Roles</label>
+    <label class="chk"><input type="checkbox" checked> user</label><label class="chk"><input type="checkbox"> dba</label><label class="chk"><input type="checkbox"> power-user</label><label class="chk"><input type="checkbox"> admin</label>
+    <div class="actions"><button>Cancel</button><button class="primary">Approve</button></div></div></div>`;
+}
+function rejectModal(){
+  return `<div class="modal-bg"><div class="modal"><h3>Reject Carol Jensen's request?</h3>
+    <label class="f">Note to Carol <span class="dim">(optional)</span></label>
+    <textarea rows="3">Airlock access for DBAs goes through the DBA team lead. Ask Henrik to request it for you.</textarea>
+    <div class="actions"><button>Cancel</button><button class="dangerbtn">Reject</button></div></div></div>`;
+}
+function usersTable(){
+  const p = P();
+  const prov = (k) => k==='static' ? `<span class="tag dim">Local</span>` : `<span class="tag acc">${p.name}</span>`;
+  const rows = [
+    ['admin','Airlock Admin','static','admin, user','active','2 min ago', true],
+    ['alice','Alice Berg',p.kind,'user','active','today 09:14'],
+    ['bob','Bob Nilsen',p.kind,'user, dba','active','yesterday'],
+    ['dave.olsen','Dave Olsen',p.kind,'user','active','never'],
+    ['mallory','Mallory Eve',p.kind,'user','disabled','3 weeks ago'],
+  ];
+  return `<div class="banner">📨 <span><b>3 access requests</b> waiting</span><span class="grow"></span><a class="btn sm" href="#admin-requests${mode==='oidc'?'@oidc':''}">Review</a></div>
+    <h2>Users &amp; roles</h2>
+    <div class="panel" style="margin-top:12px"><table class="t"><tr><th>User</th><th>Provider</th><th>Roles</th><th>Status</th><th>Last login</th><th>Managed</th><th></th></tr>
+    ${rows.map(r=>`<tr><td class="who"><b>${r[0]}</b><span class="dim" style="font-size:12px">${r[1]}${r[7]?` · <i>${r[7]}</i>`:''}</span></td><td>${prov(r[2])}</td><td>${r[3]}</td>
+      <td>${r[4]==='active'?'<span class="tag ok">active</span>':'<span class="tag err">disabled</span>'}</td><td>${r[5]}</td>
+      <td>${r[6]?'<span class="lock">🔒 Managed by config</span>':'<span class="dim">UI</span>'}</td>
+      <td class="r"><button class="sm" ${r[6]?'disabled':''}>Edit</button> <button class="sm" ${r[6]?'disabled':''}>${r[4]==='active'?'Disable':'Enable'}</button>
+        <button class="sm" ${r[2]!=='static'||r[6]?`disabled title="${r[2]!=='static'?'Password is managed in '+p.name:'Managed by config'}"`:''}>Reset password</button></td></tr>`).join('')}
+    </table></div>`;
+}
+function precreate(){
+  const p = P();
+  return usersTable() + `<h3 id="add">Add user</h3><div class="panel"><div class="formrow">
+    <div><label class="f">Signs in with</label><select><option selected>${p.name}</option><option>Local account</option></select></div>
+    <div><label class="f">Username</label><input type="text" value="${mode==='ldap'?'dave.olsen':'dave.olsen@corp.example.com'}"></div>
+    <div><label class="f">Display name <span class="dim">(optional)</span></label><input type="text" placeholder="from ${p.name}"></div>
+    <div><label class="f">Roles</label><label class="chk"><input type="checkbox" checked> user</label><label class="chk"><input type="checkbox"> dba</label><label class="chk"><input type="checkbox"> admin</label></div>
+    <button class="primary">Create</button></div>
+    <div class="hint" style="padding:0 16px 14px">Must match the ${mode==='ldap'?'AD username':'Entra ID username'}.</div></div>`;
+}
+function providerPage(){
+  const p = P();
+  const rows = mode==='ldap'
+    ? [['Type','<code>ldap</code> (Active Directory)'],['Server','<code>ldaps://dc1.corp.example.com:636</code>, <code>ldaps://dc2.corp.example.com:636</code>'],['TLS','LDAPS · CA bundle <code>/secrets/corp-ca.pem</code>'],
+       ['Service account','<code>CN=svc-airlock,OU=Service,DC=corp,DC=example,DC=com</code> · password file <code>/secrets/ldap_bind_password</code>'],
+       ['User search','base <code>OU=Staff,DC=corp,DC=example,DC=com</code> · filter <code>(&amp;(objectClass=user)(sAMAccountName={user}))</code>'],
+       ['Attributes','username <code>sAMAccountName</code> · name <code>displayName</code> · email <code>mail</code>'],
+       ['SSH','passwords and keys'],['Status','<span class="ok">● reachable</span> · bind + search 12 ms · checked 18:40']]
+    : [['Type','<code>oidc</code>'],['Issuer','<code>https://login.microsoftonline.com/3f1c…/v2.0</code>'],['Client ID','<code>8a7e2b4c-…-airlock</code> · secret file <code>/secrets/oidc_client_secret</code>'],
+       ['Username claim','<code>preferred_username</code>'],['Scopes','<code>openid profile email</code>'],['Redirect URI','<code>https://airlock.example.com/login/oidc/callback</code>'],
+       ['SSH','keys only (added by users in the web)'],['Status','<span class="ok">● discovery OK</span> · JWKS 3 keys · refreshed 18:12']];
+  return `<h2>Login &amp; keys</h2><p class="lead">Set in the config file.</p>
+    <h3>Sign-in providers</h3><div class="panel"><table class="t"><tr><th>Provider</th><th>Used for</th><th>Users</th><th></th></tr>
+      <tr><td><b>Local accounts</b></td><td>web + SSH (password, keys)</td><td>1</td><td class="r"><span class="lock">🔒 Managed by config</span></td></tr>
+      <tr><td><b>${p.name}</b></td><td>${mode==='ldap'?'web + SSH (password, keys)':'web (SSH: keys)'}</td><td>23</td><td class="r"><span class="lock">🔒 Managed by config</span></td></tr></table></div>
+    <h3>${p.name} settings</h3><div class="panel"><div class="kv">${rows.map(r=>`<span>${r[0]}</span><span>${r[1]}</span>`).join('')}</div></div>
+    <h3>SSH keys</h3><div class="panel"><div class="kv"><span>Max keys per user</span><span>10</span></div></div>`;
+}
+
+/* ------------------------------------------------------------------ states */
+const STATES = {
+  'Login': { 'login':'login', 'login-local':'local account open (OIDC)', 'login-wrong':'wrong password', 'login-disabled':'account disabled', 'login-down':'provider unreachable', 'login-oidcerr':'OIDC callback error', 'login-conflict':'username owned by another provider' },
+  'Request access': { 'request':'request form', 'request-sent':'request sent', 'request-pending':'still pending (next login)', 'request-rejected':'rejected', 'request-expired':'expired → request again' },
+  'SSH key step-up': { 'stepup':'confirm it\'s you', 'stepup-wait':'waiting for popup (OIDC)', 'stepup-done':'confirmed, add key' },
+  'Admin': { 'admin-requests':'access requests', 'admin-approve':'approve dialog', 'admin-reject':'reject dialog', 'admin-requests-empty':'no pending requests', 'admin-users':'users + provider column', 'admin-precreate':'add user in advance', 'admin-provider':'login & keys (provider, read-only)' },
+};
+function render(){
+  const [s, m] = (location.hash.slice(1) || 'login').split('@');
+  state = s; mode = m === 'oidc' ? 'oidc' : 'ldap';
+  const v = s.split('-').slice(1).join('-');
+  let html;
+  if (s.startsWith('login')) html = login(v === 'oidcerr' && mode === 'ldap' ? '' : v);
+  else if (s.startsWith('request')) html = request(v || 'form');
+  else if (s.startsWith('stepup')) html = stepup(v === 'wait' && mode === 'ldap' ? 'ask' : (v || 'ask'));
+  else if (s === 'admin-requests') html = admin('admin-requests', requestsPage(false));
+  else if (s === 'admin-approve') html = admin('admin-requests', requestsPage(false), approveModal());
+  else if (s === 'admin-reject') html = admin('admin-requests', requestsPage(false), rejectModal());
+  else if (s === 'admin-requests-empty') html = admin('admin-requests', requestsPage(true), '', 0);
+  else if (s === 'admin-users') html = admin('admin-users', usersTable());
+  else if (s === 'admin-precreate') html = admin('admin-users', precreate());
+  else if (s === 'admin-provider') html = admin('admin-provider', providerPage());
+  document.getElementById('root').innerHTML = html;
+  if (s === 'admin-precreate') document.getElementById('add').scrollIntoView();
+  let cur = s;
+  for (const g in STATES) if (STATES[g][s]) cur = STATES[g][s];
+  document.getElementById('mockcur').textContent = `${cur} · ${mode === 'ldap' ? 'LDAP mode' : 'OIDC mode'}`;
+  const suf = mode === 'oidc' ? '@oidc' : '';
+  document.getElementById('mocklist').innerHTML =
+    `<div class="grp">Mode (static + one external provider)</div><div class="modes"><a href="#${s}" class="${mode==='ldap'?'cur':''}">LDAP (Active Directory)</a><a href="#${s}@oidc" class="${mode==='oidc'?'cur':''}">OIDC (Entra ID)</a></div>` +
+    Object.entries(STATES).map(([g, l]) => `<div class="grp">${g}</div>` + Object.entries(l).map(([k, t]) => `<a href="#${k}${suf}" class="${k===s?'cur':''}">${t}</a>`).join('')).join('');
+}
+window.addEventListener('hashchange', render);
+render();
+</script>
+</body>
+</html>

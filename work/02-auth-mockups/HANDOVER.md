@@ -4,11 +4,11 @@
 
 ## TL;DR
 
-Roadmap stage **B (auth providers) started as v2** on 2026-11-28. The human decided Q35–Q39 and asked for **mockups first** with **2 variants**. Round 01 of `mockups/web/auth/` is built (variant A "Classic card", variant B "Split screen + inbox") and waits for the human's feedback. No production code was written. Next step: record the human's feedback in `mockups/web/auth/round-01/FEEDBACK.md`, then run round 02 or write `APPROVED.md`.
+Roadmap stage **B (auth providers) started as v2** on 2026-11-28. The human decided Q35–Q39 and asked for **mockups first** with **2 variants**. Round 01 of `mockups/web/auth/` offered variant A "Classic card" and variant B "Split screen + inbox"; the human chose **A**. Round 02 (`mockups/web/auth/round-02/auth.html`) is A with the human's feedback applied (no "break-glass" wording, no SSH info on the login page, much less text) and waits for feedback/approval. No production code was written. Next step: record round-02 feedback, then write `APPROVED.md`.
 
 ## Current state
 
-See [STATUS.md](STATUS.md). Round 01 is complete (variants, gallery, README with SSH texts and 5 open questions, FEEDBACK template, 68 screenshots). Waiting on the human.
+See [STATUS.md](STATUS.md). Round 01 complete, feedback recorded in `round-01/FEEDBACK.md`. Round 02 complete (one file, 35 screenshots). Waiting on the human. The 5 open questions from round 01 were not answered; round 02's README lists them with **proposed defaults that go into APPROVED.md if the human approves without comment**.
 
 ## What was built
 
@@ -20,6 +20,9 @@ See [STATUS.md](STATUS.md). Round 01 is complete (variants, gallery, README with
 | `mockups/web/auth/round-01/README.md` | Brief, variants table, **SSH message texts**, open questions 1–5 for the human |
 | `mockups/web/auth/round-01/FEEDBACK.md` | Empty feedback template incl. the open questions |
 | `mockups/web/auth/round-01/screenshots/` | `variant-<x>-<state>[-oidc][-1024].png`, `index.png` |
+| `mockups/web/auth/round-02/auth.html` | **Current candidate**: round-01 variant A with the text feedback applied (same states and hash mechanics) |
+| `mockups/web/auth/round-02/README.md` | What changed and why, exact new texts, trimmed SSH texts, open questions with defaults |
+| `mockups/web/auth/round-02/index.html`, `FEEDBACK.md`, `screenshots/` | Gallery, empty feedback template, `auth-<state>[-oidc][-1024].png` |
 
 Mockup mechanics: URL hash = state; append `@oidc` for OIDC mode (default LDAP mode). The yellow *Mockup state* pill (bottom-left, hover) lists the states and the two modes. States: `login`, `login-local`, `login-wrong`, `login-disabled`, `login-down`, `login-oidcerr`, `login-conflict`, `request`, `request-sent`, `request-pending`, `request-rejected`, `request-expired`, `stepup`, `stepup-wait` (A only), `stepup-done`, `admin-requests`, `admin-approve`, `admin-reject`, `admin-requests-empty`, `admin-users`, `admin-precreate`, `admin-provider`.
 
@@ -48,6 +51,8 @@ Designer decisions in round 01 (open to feedback):
 - SSH messages use `ssh.BannerError` (present in vendored `x/crypto`, `vendor/golang.org/x/crypto/ssh/server.go`); wrong password / unknown user print nothing extra (no account enumeration).
 - Step-up window shown as 5 minutes (Arch §3.1 only says "short-lived").
 
+Human feedback on round 01 (2026-11-28): variant A chosen; don't call local accounts "break-glass" in the UI (UI label: "Local account" / "Local"); no SSH key information on the login screen; remove unnecessary text (examples in `round-01/FEEDBACK.md`). Applied in round 02: errors are one line with no sub-text and no ref codes (details belong in the audit log); no explanatory lead paragraphs in the admin pages. Keep this minimal-text style in the implementation.
+
 ## Design changes
 
 - `docs/roadmap/B-auth-providers.md` (+ summary) v0.1 → v0.2: stage in progress (v2); B1 rewritten from "provider chain" to "static + one external provider"; Q35–Q39 decisions; B4 details; B5 simulator decided and E2E runs per mode; dependency note; acceptance criteria (both-providers config rejected; static can't be logged into via external); work items list.
@@ -68,8 +73,8 @@ Designer decisions in round 01 (open to feedback):
 
 ## Next steps
 
-1. Get the human's feedback on round 01 (chat or FEEDBACK.md) and write it into `round-01/FEEDBACK.md`.
-2. Round 02 (or approval): write `mockups/web/auth/APPROVED.md` with implementer notes; update `docs/02-ux-flows.md` §2.1/§3.1/§5 (+ summary, bump version); turn surviving README questions into new Q numbers (next free: Q44).
+1. Get the human's feedback on round 02 and write it into `round-02/FEEDBACK.md`.
+2. Round 03 if needed, else approval: write `mockups/web/auth/APPROVED.md` with implementer notes; update `docs/02-ux-flows.md` §2.1/§3.1/§5 (+ summary, bump version); turn surviving README questions into new Q numbers (next free: Q44).
 3. Then start the next work item (next free number, e.g. `03-ldap-access-requests`): provider config + validation (static + one external), LDAP provider via go-ldap, access requests (DB, Core API, both gateways), `auth-sim` profile with Samba AD DC + Keycloak, E2E. After that: OIDC + step-up + SAML research note.
 
 ## References

@@ -3,11 +3,12 @@
 > For the human. Full details: [HANDOVER.md](HANDOVER.md).
 
 ## What happened
-- **Stage B is officially v2** and in progress. 🎉 Roadmap, stage file, open questions and architecture all say so now.
+- **Stage B is officially v2** and in progress. Roadmap, stage file, open questions and architecture all say so.
 - Your answers went into the docs as decisions: `go-ldap`, Samba AD + Keycloak, 30-day request expiry, Airlock UIDs, unique usernames.
-- ⚠️ **One external provider at a time:** `static` + **LDAP or OIDC**, never both. The login page now has exactly two "modes".
-- Round 01 of the auth mockups is ready: **2 variants**, 21–22 states each, every state in LDAP mode and OIDC mode.
-- No Go code was touched. Mockups first, as the house rules demand (and as you demanded, twice).
+- ⚠️ **One external provider at a time:** local accounts + **LDAP or OIDC**, never both.
+- Round 01: you picked **variant A (Classic card)**. Variant B's split screen has been escorted out of the building.
+- Round 02: A again, but on a word diet. No "break-glass", no SSH hints on the login page, error messages are one line, admin pages lost their lecture paragraphs.
+- Still no Go code. Mockups first, as agreed.
 
 ## The flow being designed
 ```mermaid
@@ -20,18 +21,13 @@ flowchart LR
   Q -->|30 days of silence| E[Expired]
 ```
 
-## The two contenders
-- **A · Classic card:** today's login, but smarter. Break-glass folded away in OIDC mode. Admins get their own *Access requests* page with dialogs. Step-up via popup.
-- **B · Split screen + inbox:** SSH cheat sheet on the left, AD/Local tabs, a progress stepper for requesters, request cards on *Users & roles* with one-click "Approve as user", an AD lookup when adding users. Step-up via full redirect with a countdown.
-
-Open: `mockups/web/auth/round-01/index.html` (hover the yellow pill to switch states and modes).
+Open: `mockups/web/auth/round-02/index.html` (hover the yellow pill to switch states and LDAP/OIDC mode).
 
 ## Things you need to decide / look at
-- **Which variant** (or which bits of each), in chat or in [FEEDBACK.md](../../mockups/web/auth/round-01/FEEDBACK.md).
-- The 5 questions in the [round README](../../mockups/web/auth/round-01/README.md): disabled AD accounts, rejection notes, break-glass visibility, step-up lifetime, adding OIDC users in advance.
-- The SSH message texts (same README). They're short, which is more than can be said for this summary.
-- Reminder: your local edit to `config/airlock.jsonc` (`docker.io/` in `registry.allow`) is still uncommitted. I left it alone.
+- **Approve round 02, or list more tweaks.**
+- The 5 open questions in the [round 02 README](../../mockups/web/auth/round-02/README.md) now have **defaults**. Approve without comment and they go in as they are (disabled AD account → generic error, rejection note kept, local account folded in OIDC mode, 5-minute step-up, OIDC users added by exact username).
+- Reminder: your local edit to `config/airlock.jsonc` is still uncommitted. Still not touching it.
 
 ## What's next
-- Round 02 or approval → `APPROVED.md` → UX doc update.
+- Approval → `APPROVED.md` → UX doc update.
 - Then the real work: LDAP + access requests + `auth-sim`, then OIDC + step-up + the SAML note.
