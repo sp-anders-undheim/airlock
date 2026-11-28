@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -37,7 +38,15 @@ func writeSCIM(w http.ResponseWriter, status int, v any) {
 			}
 		}
 	}
-	writeJSON(w, status, v)
+	writeSCIMJSON(w, status, v)
+}
+
+// writeSCIMJSON is writeJSON with the SCIM media type (writeJSON would overwrite it with application/json).
+func writeSCIMJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", scim.ContentType)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeSCIMErr(w http.ResponseWriter, err error) {
@@ -53,7 +62,7 @@ func writeSCIMErr(w http.ResponseWriter, err error) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="airlock-scim"`)
 	}
 	w.Header().Set("Content-Type", scim.ContentType)
-	writeJSON(w, se.Status, se.Body())
+	writeSCIMJSON(w, se.Status, se.Body())
 }
 
 func (s *Server) scimOut(w http.ResponseWriter, status int) func(map[string]any, error) {
