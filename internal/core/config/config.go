@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"airlock/internal/core/catalogue"
 	"airlock/internal/core/registry"
 	"airlock/internal/core/settings"
 	"airlock/internal/jsonc"
@@ -88,8 +89,13 @@ type Registry struct {
 	Catalog *bool `json:"catalog"`
 	// AllowCustom: users with image:custom may start any path under this registry (default true).
 	AllowCustom *bool `json:"allow_custom"`
+	// RuleDefaults are the tag rules new images of this registry start from (Q40/Q41); set here, they are locked
+	// in the admin UI (decision D7).
+	RuleDefaults json.RawMessage `json:"rule_defaults"`
 
 	Endpoint registry.Endpoint `json:"-"`
+	// Defaults is RuleDefaults parsed (nil when not set).
+	Defaults *catalogue.Rules `json:"-"`
 }
 
 // CatalogOn reports whether path suggestions use the _catalog API.
@@ -129,6 +135,9 @@ func ValidateRegistry(r *Registry, needFile bool) error {
 		}
 	default:
 		return fmt.Errorf("registry %s: auth must be anonymous, basic or token", r.Key)
+	}
+	if r.Defaults, err = catalogue.ParseRules(r.RuleDefaults); err != nil {
+		return fmt.Errorf("registry %s: rule_defaults: %v", r.Key, err)
 	}
 	if r.Catalog == nil && ep.APIHost() == "registry-1.docker.io" {
 		off := false
@@ -172,6 +181,14 @@ type Image struct {
 	Tools       []string `json:"tools"`
 	Roles       []string `json:"roles"`
 	Tags        []Tag    `json:"tags"`
+	// Group orders and groups images in the catalogue (stage C); empty = from the airlock.group label.
+	Group string `json:"group"`
+	// Rules turn on tag discovery for this image (decision D1): listed tags stay pinned, discovered and
+	// rule-approved tags live in the state store and are read-only in the UI. Without rules: no discovery.
+	Rules json.RawMessage `json:"rules"`
+
+	// ParsedRules is Rules parsed (nil when not set).
+	ParsedRules *catalogue.Rules `json:"-"`
 }
 
 type Tag struct {
@@ -301,6 +318,14 @@ func (f *File) validate() error {
 		}
 		if len(im.Tags) == 0 {
 			im.Tags = []Tag{{Tag: "latest"}}
+		}
+		rules, err := catalogue.ParseRules(im.Rules)
+		if err != nil {
+			return fmt.Errorf("images.%s.rules: %v", im.Name, err)
+		}
+		im.ParsedRules = rules
+		if len(im.Group) > catalogue.MaxGroup {
+			return fmt.Errorf("images.%s.group: at most %d characters", im.Name, catalogue.MaxGroup)
 		}
 		for _, t := range im.Tags {
 			if !tagRe.MatchString(t.Tag) {

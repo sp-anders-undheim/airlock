@@ -164,6 +164,20 @@ func (s *Server) Handler() http.Handler {
 	ad("PUT /v1/admin/images/{name}/tags/{tag}", "admin:images", s.adminSaveTag)
 	ad("DELETE /v1/admin/images/{name}/tags/{tag}", "admin:images", s.adminDeleteTag)
 	ad("POST /v1/admin/images/check", "admin:images", s.adminCheckImages)
+	// Stage C3/C4 (work item 07): detection, rules, discovered tags.
+	ad("GET /v1/admin/images/{name}", "admin:images", s.adminImage)
+	ad("POST /v1/admin/images/detect", "admin:images", s.adminDetect)
+	ad("POST /v1/admin/images/{name}/check", "admin:images", s.adminCheckImage)
+	ad("GET /v1/admin/images/{name}/rules", "admin:images", s.adminImageRules)
+	ad("PUT /v1/admin/images/{name}/rules", "admin:images", s.adminSaveImageRules)
+	ad("POST /v1/admin/images/{name}/rules/dry-run", "admin:images", s.adminDryRunRules)
+	ad("POST /v1/admin/images/{name}/tags/{tag}/approve", "admin:images", s.adminTagAction)
+	ad("POST /v1/admin/images/{name}/tags/{tag}/ignore", "admin:images", s.adminTagAction)
+	ad("GET /v1/admin/discovered", "admin:images", s.adminInbox)
+	ad("POST /v1/admin/discovered/bulk", "admin:images", s.adminBulkTags)
+	ad("GET /v1/admin/catalogue/activity", "admin:images", s.adminCatalogueActivity)
+	ad("GET /v1/admin/registries/{key}/rule-defaults", "admin:images", s.adminRuleDefaults)
+	ad("PUT /v1/admin/registries/{key}/rule-defaults", "admin:images", s.adminSaveRuleDefaults)
 	ad("GET /v1/admin/registries", "admin:images", s.adminRegistries)
 	ad("POST /v1/admin/registries", "admin:images", s.adminSaveRegistry)
 	ad("GET /v1/admin/registries/{key}", "admin:images", s.adminRegistry)
@@ -552,7 +566,7 @@ func (s *Server) sessionAction(w http.ResponseWriter, r *http.Request) {
 		var req api.ActionRequest
 		if err = readJSON(r, &req); err == nil {
 			var sess *api.Session
-			sess, err = s.App.Relaunch(r.Context(), act, n, req.UseNewer, action == "restart")
+			sess, err = s.App.Relaunch(r.Context(), act, n, req.UseNewer, req.Tag, action == "restart")
 			if err == nil {
 				writeJSON(w, 200, sess)
 				return
@@ -894,11 +908,16 @@ func (s *Server) adminSaveImage(w http.ResponseWriter, r *http.Request) {
 	if !create {
 		in.Name = r.PathValue("name")
 	}
-	if err := s.App.AdminSaveImage(r.Context(), actorFrom(r), in, create); err != nil {
+	im, err := s.App.AdminSaveImage(r.Context(), actorFrom(r), in, create)
+	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	st := http.StatusOK
+	if create {
+		st = http.StatusCreated
+	}
+	writeJSON(w, st, im)
 }
 
 func (s *Server) adminRegistries(w http.ResponseWriter, r *http.Request) {
@@ -997,9 +1016,158 @@ func (s *Server) adminDeleteTag(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// adminCheckImages runs discovery, the digest check and the EOL cleanup for all images: in the background, or
+// synchronously with ?wait=1 (returns the discovery results).
 func (s *Server) adminCheckImages(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("wait") == "1" {
+		writeJSON(w, 200, s.App.CheckImagesNow(r.Context()))
+		return
+	}
 	go s.App.CheckImagesNow(context.WithoutCancel(r.Context()))
 	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) adminImage(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminGetImage(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminDetect(w http.ResponseWriter, r *http.Request) {
+	var in app.DetectRequest
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v, err := s.App.AdminDetect(r.Context(), in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminCheckImage(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminCheckImage(r.Context(), actorFrom(r), r.PathValue("name"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminImageRules(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminImageRules(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminSaveImageRules(w http.ResponseWriter, r *http.Request) {
+	var in app.RulesInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v, err := s.App.AdminSaveImageRules(r.Context(), actorFrom(r), r.PathValue("name"), in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminDryRunRules(w http.ResponseWriter, r *http.Request) {
+	var in app.RulesInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v, err := s.App.AdminDryRunRules(r.Context(), r.PathValue("name"), in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminTagAction(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Tracked bool `json:"tracked"`
+	}
+	if r.ContentLength > 0 {
+		if err := readJSON(r, &in); err != nil {
+			writeErr(w, err)
+			return
+		}
+	}
+	action := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	if err := s.App.AdminTagAction(r.Context(), actorFrom(r), r.PathValue("name"), r.PathValue("tag"), action, in.Tracked); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminInbox(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminInbox(r.Context(), r.URL.Query().Get("registry"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminBulkTags(w http.ResponseWriter, r *http.Request) {
+	var in app.BulkTagRequest
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v, err := s.App.AdminBulkTags(r.Context(), actorFrom(r), in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminCatalogueActivity(w http.ResponseWriter, r *http.Request) {
+	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+	v, err := s.App.AdminCatalogueActivity(r.Context(), days)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminRuleDefaults(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminRuleDefaults(r.Context(), r.PathValue("key"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminSaveRuleDefaults(w http.ResponseWriter, r *http.Request) {
+	var in app.RulesInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v, err := s.App.AdminSaveRuleDefaults(r.Context(), actorFrom(r), r.PathValue("key"), in.Rules)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
 }
 
 func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {

@@ -59,6 +59,8 @@ type App struct {
 
 	// prefetching guards concurrent background pulls of the same image.
 	prefetching sync.Map
+	// cat holds tag discovery state (run lock, registry back-off after rate limits).
+	cat catalogueState
 }
 
 // Error is an application error with an HTTP status and a stable code.

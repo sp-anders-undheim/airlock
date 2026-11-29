@@ -49,16 +49,26 @@ type sessRow struct {
 	Steps                                      []byte
 	Error, ErrorRef, NewerDigest, NewerVersion string
 	NewerCreated                               sql.NullTime
+	TagDeprecated                              bool
+	TagEOL, NewestTag                          string
 }
 
 const sessionCols = `s.id, s.user_id, u.username, u.uid, u.display_name, u.roles, s.number, s.name, s.image, s.tag, s.repository,
  s.digest, s.version, s.state, s.generation, s.container_id, s.cpus, s.memory_mib, s.created_at, s.started_at, s.ended_at,
  s.ended_reason, s.ended_detail, s.notice_pending, s.attached, s.attach_id, s.attach_channel, s.attach_client, s.attach_ip,
  s.attached_at, s.detached_at, s.last_used_at, s.steps, s.error, s.error_ref, s.newer_digest, s.newer_version, s.newer_created,
- s.registry, s.path, s.custom`
+ s.registry, s.path, s.custom,
+ COALESCE(ct.deprecated, FALSE), COALESCE(to_char(ct.eol, 'YYYY-MM-DD'), ''),
+ CASE WHEN ct.deprecated THEN COALESCE((SELECT n.tag FROM image_tags n WHERE n.image_id=ct.image_id AND n.state='approved'
+   AND NOT n.deprecated AND (n.eol IS NULL OR n.eol >= current_date) ORDER BY n.published_at DESC NULLS LAST, n.position LIMIT 1), '') ELSE '' END`
+
+// sessionFrom joins the session's catalogue tag (deprecation shown on running sessions, Q41).
+const sessionFrom = ` FROM sessions s JOIN users u ON u.id=s.user_id
+ LEFT JOIN LATERAL (SELECT t.image_id, t.deprecated, t.eol FROM images i JOIN image_tags t ON t.image_id=i.id
+   WHERE NOT s.custom AND i.name=s.image AND t.tag=s.tag AND t.state='approved' LIMIT 1) ct ON TRUE`
 
 func (a *App) querySessions(ctx context.Context, where string, args ...any) ([]sessRow, error) {
-	rows, err := a.DB.QueryContext(ctx, `SELECT `+sessionCols+` FROM sessions s JOIN users u ON u.id=s.user_id WHERE `+where+` ORDER BY s.user_id, s.number`, args...)
+	rows, err := a.DB.QueryContext(ctx, `SELECT `+sessionCols+sessionFrom+` WHERE `+where+` ORDER BY s.user_id, s.number`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +80,8 @@ func (a *App) querySessions(ctx context.Context, where string, args ...any) ([]s
 			&r.Tag, &r.Repository, &r.Digest, &r.Version, &r.State, &r.Generation, &r.ContainerID, &r.CPUs, &r.MemoryMiB,
 			&r.CreatedAt, &r.StartedAt, &r.EndedAt, &r.EndedReason, &r.EndedDetail, &r.NoticePending, &r.Attached, &r.AttachID,
 			&r.AttachChannel, &r.AttachClient, &r.AttachIP, &r.AttachedAt, &r.DetachedAt, &r.LastUsedAt, &r.Steps, &r.Error,
-			&r.ErrorRef, &r.NewerDigest, &r.NewerVersion, &r.NewerCreated, &r.Registry, &r.Path, &r.Custom); err != nil {
+			&r.ErrorRef, &r.NewerDigest, &r.NewerVersion, &r.NewerCreated, &r.Registry, &r.Path, &r.Custom,
+			&r.TagDeprecated, &r.TagEOL, &r.NewestTag); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -107,6 +118,10 @@ func (r *sessRow) toAPI(pol api.Policy, now time.Time) api.Session {
 	}
 	if r.State == api.StateRunning && r.NewerDigest != "" && r.NewerDigest != r.Digest {
 		s.NewerDigest, s.NewerVersion, s.NewerCreated = r.NewerDigest, r.NewerVersion, nullTime(r.NewerCreated)
+	}
+	s.TagDeprecated, s.TagEOL = r.TagDeprecated, r.TagEOL
+	if r.NewestTag != r.Tag {
+		s.NewestTag = r.NewestTag
 	}
 	if r.State == api.StateRunning && !r.Attached && pol.IdlePolicy == settings.PolicyIdleTimeout {
 		base := r.DetachedAt
@@ -200,7 +215,7 @@ func (a *App) resolveImage(ctx context.Context, act *Actor, image, tag string) (
 		return nil, errf(http.StatusForbidden, "image_restricted", "image %q is restricted to other roles", image)
 	}
 	var eol sql.NullTime
-	err = a.DB.QueryRowContext(ctx, `SELECT eol FROM image_tags WHERE image_id=$1 AND tag=$2 AND approved`, id, tag).Scan(&eol)
+	err = a.DB.QueryRowContext(ctx, `SELECT eol FROM image_tags WHERE image_id=$1 AND tag=$2 AND state='approved'`, id, tag).Scan(&eol)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errf(http.StatusNotFound, "unknown_tag", "%s has no approved tag %q", image, tag)
 	}
@@ -666,7 +681,7 @@ func (a *App) checkNewer(ctx context.Context, r *sessRow) string {
 
 // Relaunch restarts a running session or recreates an ended one (UX §1). When the tag has moved and useNewer is
 // nil, a 409 "newer_available" error carries the versions so the UI can ask.
-func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bool, restart bool) (*api.Session, error) {
+func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bool, tag string, restart bool) (*api.Session, error) {
 	r, err := a.getSession(ctx, act.UserID, number)
 	if err != nil {
 		return nil, err
@@ -701,6 +716,19 @@ func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bo
 	src := r.Repository
 	if !r.Custom {
 		src = r.Image
+	}
+	if tag != "" && tag != r.Tag {
+		// Switch to another tag of the catalogue image (e.g. the newest one after a deprecation).
+		if r.Custom {
+			return nil, errf(http.StatusBadRequest, "bad_tag", "the tag of a custom image session can't be changed")
+		}
+		if _, err := a.resolveImage(ctx, act, src, tag); err != nil {
+			return nil, err
+		}
+		if _, err := a.DB.ExecContext(ctx, `UPDATE sessions SET tag=$2, digest='', version='', newer_digest='', newer_version='', newer_created=NULL WHERE id=$1`, r.ID, tag); err != nil {
+			return nil, err
+		}
+		r.Tag, r.Digest, r.Version, r.NewerDigest = tag, "", "", ""
 	}
 	img, err := a.resolveImage(ctx, act, src, r.Tag)
 	if e := (*Error)(nil); !r.Custom && errors.As(err, &e) && e.Code == "unknown_image" && act.ID.Has("image:custom") {

@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
-	"database/sql"
+	"encoding/json"
 	"strconv"
 	"time"
 
 	"airlock/internal/api"
+	"airlock/internal/core/catalogue"
+	"airlock/internal/core/registry"
 	"airlock/internal/core/runtime"
 	"airlock/internal/core/settings"
 )
@@ -15,7 +17,7 @@ import (
 func (a *App) RunReconciler(ctx context.Context) {
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
-	var lastSlow, lastImages time.Time
+	var lastSlow, lastImages, lastDiscovery time.Time
 	runtimeDown := false
 	for {
 		if err := a.reconcileContainers(ctx); err != nil {
@@ -43,6 +45,12 @@ func (a *App) RunReconciler(ctx context.Context) {
 		if !runtimeDown && time.Since(lastImages) > 60*time.Second {
 			lastImages = time.Now()
 			a.checkImages(ctx)
+			a.processEOL(ctx)
+		}
+		if time.Since(lastDiscovery) > 30*time.Second {
+			lastDiscovery = time.Now()
+			// Discovery can take a while (registry round trips): off the loop, one run at a time.
+			go a.maybeDiscover(ctx)
 		}
 		select {
 		case <-ctx.Done():
@@ -204,28 +212,35 @@ func (a *App) cleanupWebSessions(ctx context.Context) {
 	_, _ = a.DB.ExecContext(ctx, `DELETE FROM web_sessions WHERE expires_at < now()`)
 }
 
-// checkImages refreshes catalogue tag digests through the registry client (prefetching moved tags) and flags running
-// sessions whose tag moved. The outcome per registry is recorded as its connection status.
+// checkImages refreshes the digests of approved tags through the registry client (HEAD), reads the image config of
+// tags that moved (version, labels, created time: no pull needed), prefetches moved tags that are still usable and
+// flags running sessions whose tag moved. The outcome per registry is recorded as its connection status.
 func (a *App) checkImages(ctx context.Context) {
-	rows, err := a.DB.QueryContext(ctx, `SELECT t.id, i.registry, i.path, t.tag, t.digest FROM image_tags t JOIN images i ON i.id=t.image_id
-		WHERE t.approved AND i.approved AND (t.eol IS NULL OR t.eol >= current_date)`)
+	rows, err := a.DB.QueryContext(ctx, `SELECT t.id, t.image_id, i.name, i.registry, i.path, t.tag, t.digest, t.version, t.deprecated FROM image_tags t
+		JOIN images i ON i.id=t.image_id WHERE t.state='approved' AND (t.eol IS NULL OR t.eol >= current_date)`)
 	if err != nil {
 		return
 	}
 	type tagRow struct {
-		id                     int64
-		key, path, tag, digest string
+		id, imageID                  int64
+		name, key, path, tag, digest string
+		version                      string
+		deprecated                   bool
 	}
 	var tags []tagRow
 	for rows.Next() {
 		var t tagRow
-		if rows.Scan(&t.id, &t.key, &t.path, &t.tag, &t.digest) == nil {
+		if rows.Scan(&t.id, &t.imageID, &t.name, &t.key, &t.path, &t.tag, &t.digest, &t.version, &t.deprecated) == nil {
 			tags = append(tags, t)
 		}
 	}
 	rows.Close()
 	status := map[string]error{}
+	moved := map[int64]bool{}
 	for _, t := range tags {
+		if a.cat.blocked(t.key) {
+			continue
+		}
 		c, err := a.registryClient(ctx, t.key)
 		if err != nil {
 			continue
@@ -233,6 +248,7 @@ func (a *App) checkImages(ctx context.Context) {
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		d, err := c.Digest(cctx, t.path, t.tag)
 		cancel()
+		a.cat.noteRateLimit(t.key, err)
 		if prev, seen := status[t.key]; !seen || prev != nil {
 			status[t.key] = err
 		}
@@ -243,26 +259,49 @@ func (a *App) checkImages(ctx context.Context) {
 			_, _ = a.DB.ExecContext(ctx, `UPDATE image_tags SET checked_at=now() WHERE id=$1`, t.id)
 			continue
 		}
-		auth, err := a.pullAuth(ctx, t.key)
-		if err != nil {
-			continue
-		}
-		ref := c.Endpoint().Reference(t.path)
-		pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		info, err := a.RT.Pull(pctx, ref, t.tag, auth, nil)
+		cctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		cfg, err := c.ImageConfig(cctx, t.path, t.tag, registry.DefaultPlatform)
 		cancel()
+		a.cat.noteRateLimit(t.key, err)
 		if err != nil {
-			a.Log.Warn("prefetch failed", "image", ref+":"+t.tag, "error", err.Error())
+			a.Log.Warn("image config", "registry", t.key, "path", t.path, "tag", t.tag, "error", err.Error())
 			continue
 		}
-		var pub any
-		if !info.Created.IsZero() {
-			pub = info.Created
+		labels := catalogue.ContractLabels(cfg.Labels)
+		lb, _ := json.Marshal(labels)
+		var created any
+		if !cfg.Created.IsZero() {
+			created = cfg.Created
 		}
-		_, _ = a.DB.ExecContext(ctx, `UPDATE image_tags SET digest=$2, version=$3, published_at=$4, checked_at=now() WHERE id=$1`, t.id, d, info.Version, pub)
+		now := time.Now()
+		_, _ = a.DB.ExecContext(ctx, `UPDATE image_tags SET digest=$2, version=$3, labels=$4, created_at=$5, published_at=$6, moved_at=now(),
+			checked_at=now() WHERE id=$1`, t.id, d, catalogue.Detect(labels).Version, lb, created, catalogue.PushTime(cfg.Created, now, now))
+		moved[t.imageID] = true
+		prefetched := false
+		if !t.deprecated {
+			if auth, err := a.pullAuth(ctx, t.key); err == nil {
+				ref := c.Endpoint().Reference(t.path)
+				pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+				_, err = a.RT.Pull(pctx, ref, t.tag, auth, nil)
+				cancel()
+				if err != nil {
+					a.Log.Warn("prefetch failed", "image", ref+":"+t.tag, "error", err.Error())
+				}
+				prefetched = err == nil
+			}
+		}
+		if t.digest != "" {
+			a.Audit.Emit(ctx, auditSys("image.tag_moved", "", map[string]any{"image": t.name, "tag": t.tag, "from_version": t.version,
+				"to_version": catalogue.Detect(labels).Version, "digest": d, "prefetched": prefetched}))
+		}
 	}
 	for key, err := range status {
 		a.setRegistryStatus(ctx, key, err)
+	}
+	for id := range moved {
+		if list, err := a.listImageInfos(ctx, `id=$1`, id); err == nil && len(list) == 1 {
+			a.refreshMetadata(ctx, list[0])
+		}
 	}
 	// Flag running sessions whose tag now points to a different digest.
 	_, _ = a.DB.ExecContext(ctx, `UPDATE sessions s SET newer_digest=t.digest, newer_version=t.version, newer_created=t.published_at
@@ -273,7 +312,3 @@ func (a *App) checkImages(ctx context.Context) {
 		WHERE s.state='running' AND i.registry=s.registry AND i.path=s.path AND t.tag=s.tag AND t.digest=s.digest AND s.newer_digest<>''`)
 }
 
-// CheckImagesNow runs an image check immediately (used by the admin UI).
-func (a *App) CheckImagesNow(ctx context.Context) { a.checkImages(ctx) }
-
-var _ = sql.ErrNoRows

@@ -94,6 +94,11 @@ type Session struct {
 	NewerDigest   string     `json:"newer_digest,omitempty"`
 	NewerVersion  string     `json:"newer_version,omitempty"`
 	NewerCreated  *time.Time `json:"newer_created,omitempty"`
+	// TagDeprecated / TagEOL: the catalogue deprecated the session's tag (Q41: the session keeps running);
+	// NewestTag is the newest usable approved tag of the image, offered on restart (set only when deprecated).
+	TagDeprecated bool   `json:"tag_deprecated,omitempty"`
+	TagEOL        string `json:"tag_eol,omitempty"`
+	NewestTag     string `json:"newest_tag,omitempty"`
 	Steps         []Step     `json:"steps,omitempty"`
 	Error         string     `json:"error,omitempty"`
 	ErrorRef      string     `json:"error_ref,omitempty"`
@@ -169,7 +174,8 @@ type CatalogueTag struct {
 	Deprecated  bool       `json:"deprecated"`
 	EOL         string     `json:"eol,omitempty"`
 	EndOfLife   bool       `json:"end_of_life"`
-	PublishedAt *time.Time `json:"published_at,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"` // push time; tags are listed newest first
+	Moving      bool       `json:"moving,omitempty"`       // tracked moving tag (e.g. latest)
 }
 
 // CatalogueImage is one approved image visible to the user.
@@ -179,6 +185,10 @@ type CatalogueImage struct {
 	Repository  string         `json:"repository"` // full reference without tag, e.g. registry:5000/airlock/base
 	Description string         `json:"description"`
 	Tools       []string       `json:"tools"`
+	Group       string         `json:"group,omitempty"`
+	Version     string         `json:"version,omitempty"`
+	SourceURL   string         `json:"source_url,omitempty"`
+	DocsURL     string         `json:"docs_url,omitempty"`
 	Favourite   bool           `json:"favourite"`
 	Tags        []CatalogueTag `json:"tags"`
 }
@@ -213,6 +223,9 @@ type CreateSessionRequest struct {
 // ActionRequest is used by restart and recreate. UseNewer=nil means "ask" (the Core answers 409 newer_available).
 type ActionRequest struct {
 	UseNewer *bool `json:"use_newer,omitempty"`
+	// Tag switches a catalogue session to another approved tag of its image (e.g. the newest one when its tag
+	// was deprecated, Q41). Empty = keep the tag.
+	Tag string `json:"tag,omitempty"`
 }
 
 // RenameRequest renames a session.

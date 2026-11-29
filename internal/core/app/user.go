@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	"airlock/internal/api"
+	"airlock/internal/core/catalogue"
 	"airlock/internal/prefix"
 	"airlock/internal/sshkeys"
 )
@@ -160,29 +161,35 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// Catalogue returns the approved images visible to the caller, favourites first.
+// Catalogue returns the approved images visible to the caller, favourites first. Only approved tags are listed
+// (discovered and ignored tags never reach users), newest first by push time; on equal times moving tags come first,
+// so the first three are the "3 newest approved tags" of the Start session modal (UX §4).
 func (a *App) Catalogue(ctx context.Context, act *Actor) ([]api.CatalogueImage, error) {
 	prefs, err := a.Prefs(ctx, act)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.DB.QueryContext(ctx, `SELECT i.name, i.registry, i.path, i.description, i.tools, i.roles, t.tag, t.version, t.deprecated, t.eol, t.published_at
-		FROM images i JOIN image_tags t ON t.image_id=i.id WHERE i.approved AND t.approved ORDER BY i.name, t.position, t.tag`)
+	rows, err := a.DB.QueryContext(ctx, `SELECT i.name, i.registry, i.path, i.description, i.tools, i.roles, i.group_name, i.version, i.source_url,
+		i.docs_url, i.rules, t.tag, t.version, t.deprecated, t.eol, t.published_at, t.source
+		FROM images i JOIN image_tags t ON t.image_id=i.id WHERE i.approved AND t.state='approved'
+		ORDER BY i.name, t.published_at DESC NULLS LAST, t.position, t.tag`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []api.CatalogueImage
 	idx := map[string]int{}
+	rules := map[string]*catalogue.Rules{}
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	for rows.Next() {
 		var im api.CatalogueImage
 		var roles []string
 		var t api.CatalogueTag
 		var eol, pub sql.NullTime
-		var path string
-		if err := rows.Scan(&im.Name, &im.Registry, &path, &im.Description, pq.Array(&im.Tools), pq.Array(&roles), &t.Tag, &t.Version,
-			&t.Deprecated, &eol, &pub); err != nil {
+		var path, source string
+		var rb []byte
+		if err := rows.Scan(&im.Name, &im.Registry, &path, &im.Description, pq.Array(&im.Tools), pq.Array(&roles), &im.Group, &im.Version,
+			&im.SourceURL, &im.DocsURL, &rb, &t.Tag, &t.Version, &t.Deprecated, &eol, &pub, &source); err != nil {
 			return nil, err
 		}
 		if len(roles) > 0 && !intersects(roles, act.ID.Roles) {
@@ -197,14 +204,32 @@ func (a *App) Catalogue(ctx context.Context, act *Actor) ([]api.CatalogueImage, 
 		if !ok {
 			im.Favourite = contains(prefs.Favourites, im.Name)
 			im.Repository = a.imageRef(ctx, im.Registry, path)
+			rules[im.Name], _ = catalogue.ParseRules(rb)
 			out = append(out, im)
 			i = len(out) - 1
 			idx[im.Name] = i
 		}
+		t.Moving = source == catalogue.SourceTracked || rules[im.Name].IsTracked(t.Tag)
 		out[i].Tags = append(out[i].Tags, t)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		tags := out[i].Tags
+		sort.SliceStable(tags, func(x, y int) bool {
+			px, py := tags[x].PublishedAt, tags[y].PublishedAt
+			switch {
+			case px != nil && py != nil && !px.Equal(*py):
+				return px.After(*py)
+			case (px == nil) != (py == nil):
+				return px != nil
+			}
+			return tags[x].Moving && !tags[y].Moving
+		})
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Favourite && !out[j].Favourite })
-	return out, rows.Err()
+	return out, nil
 }
 
 // SetFavourite marks or unmarks an image as favourite.

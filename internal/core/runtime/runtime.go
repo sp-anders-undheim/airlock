@@ -82,6 +82,9 @@ type Driver interface {
 	List(ctx context.Context) ([]Container, error)
 	Inspect(ctx context.Context, id string) (*Container, error)
 	Exec(ctx context.Context, id string, uid int, cmd, env []string) (Stream, error)
+	// RemoveImage removes a local image reference (repo:tag or repo@digest) without force, for the end-of-life
+	// cleanup. A missing reference is not an error; an image a container still uses is refused by the runtime.
+	RemoveImage(ctx context.Context, ref string) error
 }
 
 // Label keys put on every session container.

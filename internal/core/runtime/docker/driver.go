@@ -212,6 +212,14 @@ func UpsertEntry(file []byte, name string, id int, line string) []byte {
 	return out.Bytes()
 }
 
+// RemoveImage removes a local image reference (not forced: the daemon refuses while a container uses the image).
+func (d *Driver) RemoveImage(ctx context.Context, ref string) error {
+	if err := d.C.ImageRemove(ctx, ref); err != nil && !IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
 func (d *Driver) Start(ctx context.Context, id string) error { return d.C.ContainerStart(ctx, id) }
 
 func (d *Driver) Stop(ctx context.Context, id string) error {

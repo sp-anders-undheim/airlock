@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	"airlock/internal/core/audit"
+	"airlock/internal/core/catalogue"
 	"airlock/internal/core/auth"
 	"airlock/internal/core/config"
 	"airlock/internal/core/settings"
@@ -173,15 +174,35 @@ func (a *App) ApplyConfig(ctx context.Context, f *config.File) error {
 		return err
 	}
 
-	// --- images
+	// --- images (decision D1: config tags are pinned; discovered and rule-approved tags stay in the DB)
 	inCfg = map[string]bool{}
 	for _, im := range f.Images {
 		inCfg[im.Name] = true
+		var rules any
+		if im.ParsedRules != nil {
+			b, _ := json.Marshal(im.ParsedRules)
+			rules = b
+		}
+		// Values set in the file are the effective values (locked overrides); empty ones fall back to detection.
+		var ov catalogue.Overrides
+		if im.Description != "" {
+			ov.Description = &im.Description
+		}
+		if len(im.Tools) > 0 {
+			ov.Tools = &im.Tools
+		}
+		if im.Group != "" {
+			ov.Group = &im.Group
+		}
+		ovb, _ := json.Marshal(ov)
 		var id int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO images (name, registry, path, description, tools, roles, approved, managed_by)
-			VALUES ($1,$2,$3,$4,$5,$6,TRUE,'config')
-			ON CONFLICT (name) DO UPDATE SET registry=$2, path=$3, description=$4, tools=$5, roles=$6, approved=TRUE, managed_by='config'
-			RETURNING id`, im.Name, im.Registry, im.Path, im.Description, pq.Array(nonNil(im.Tools)), pq.Array(nonNil(im.Roles))).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO images (name, registry, path, roles, approved, managed_by, overrides, rules, created_by)
+			VALUES ($1,$2,$3,$4,TRUE,'config',$5,$6,'config')
+			ON CONFLICT (name) DO UPDATE SET registry=$2, path=$3, roles=$4, approved=TRUE, managed_by='config', overrides=$5, rules=$6
+			RETURNING id`, im.Name, im.Registry, im.Path, pq.Array(nonNil(im.Roles)), ovb, rules).Scan(&id); err != nil {
+			return err
+		}
+		if err := applyEffective(ctx, tx, id); err != nil {
 			return err
 		}
 		var tags []string
@@ -191,12 +212,21 @@ func (a *App) ApplyConfig(ctx context.Context, f *config.File) error {
 			if t.EOL != "" {
 				eol = t.EOL
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO image_tags (image_id, tag, position, approved, deprecated, eol) VALUES ($1,$2,$3,TRUE,$4,$5)
-				ON CONFLICT (image_id, tag) DO UPDATE SET position=$3, approved=TRUE, deprecated=$4, eol=$5`, id, t.Tag, i, t.Deprecated, eol); err != nil {
+			depSrc := ""
+			if t.Deprecated {
+				depSrc = catalogue.SourceConfig
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO image_tags (image_id, tag, position, state, source, deprecated, eol, deprecated_source, deprecated_at)
+				VALUES ($1,$2,$3,'approved','config',$4,$5,$6,CASE WHEN $4 THEN now() END)
+				ON CONFLICT (image_id, tag) DO UPDATE SET position=$3, state='approved', source='config', source_detail='',
+				  state_at=CASE WHEN image_tags.state='approved' AND image_tags.source='config' THEN image_tags.state_at ELSE now() END,
+				  deprecated=$4, eol=$5, deprecated_source=$6,
+				  deprecated_at=CASE WHEN $4 AND NOT image_tags.deprecated THEN now() WHEN $4 THEN image_tags.deprecated_at END`,
+				id, t.Tag, i, t.Deprecated, eol, depSrc); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM image_tags WHERE image_id=$1 AND NOT (tag = ANY($2))`, id, pq.Array(tags)); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM image_tags WHERE image_id=$1 AND source='config' AND NOT (tag = ANY($2))`, id, pq.Array(tags)); err != nil {
 			return err
 		}
 	}

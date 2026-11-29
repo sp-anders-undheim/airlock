@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -245,6 +246,18 @@ func syncRegistries(ctx context.Context, tx *sql.Tx, f *config.File, ev func(str
 			    registries.catalog, registries.allow_custom, registries.managed_by) IS DISTINCT FROM ($2,$3,$4,$5,$6,$7,$8,'config')
 			    THEN now() ELSE registries.updated_at END`,
 			r.Key, r.URL, r.Auth, r.Username, r.PasswordFile, r.CAFile, r.CatalogOn(), r.AllowCustomOn()); err != nil {
+			return err
+		}
+		// Rule defaults set in the file are locked (decision D7); removed from the file they become UI-managed.
+		if r.Defaults != nil {
+			b, _ := json.Marshal(r.Defaults)
+			if _, err := tx.ExecContext(ctx, `INSERT INTO registry_rule_defaults (registry, rules, managed_by, updated_by) VALUES ($1,$2,'config','config')
+				ON CONFLICT (registry) DO UPDATE SET rules=$2, managed_by='config', updated_by='config',
+				  updated_at=CASE WHEN registry_rule_defaults.rules IS DISTINCT FROM $2::jsonb THEN now() ELSE registry_rule_defaults.updated_at END`,
+				r.Key, b); err != nil {
+				return err
+			}
+		} else if _, err := tx.ExecContext(ctx, `UPDATE registry_rule_defaults SET managed_by='ui' WHERE registry=$1 AND managed_by='config'`, r.Key); err != nil {
 			return err
 		}
 	}

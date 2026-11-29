@@ -51,7 +51,11 @@ var defs = []Def{
 	{Key: KeyAccessRequests, Kind: "bool", Default: `true`, Label: "Access requests", Group: "auth"},
 	{Key: KeySCIMGroupRoles, Kind: "json", Default: `[]`, Label: "SCIM group → roles", Group: "auth"},
 	{Key: KeyLDAPSyncInterval, Kind: "duration", Default: `"15m"`, Min: 0, Max: 7 * 86400, Label: "Directory sync interval (0 = off)", Group: "auth"},
+	{Key: KeyDiscoveryInterval, Kind: "duration", Default: `"15m"`, Min: 0, Max: 7 * 86400, Label: "Tag discovery interval (0 = off)", Group: "catalogue"},
 }
+
+// KeyDiscoveryInterval is how often the Core lists the tags of catalogue images (stage C4, decision D3).
+const KeyDiscoveryInterval = "catalogue.discovery_interval"
 
 // Defs returns the static definitions.
 func Defs() []Def { return defs }
