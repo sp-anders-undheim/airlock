@@ -1,6 +1,6 @@
 # Stage C — Image catalogue (backend and frontend)
 
-> Status: **Draft v0.2** · Stage status: **planned** · Index: [README.md](README.md) · Includes the scope of the former stage **D** (merged 2026-11-28). v0.2: C5 web mockups approved ([mockups/web/image-catalogue/APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md)); image logos are out.
+> Status: **Draft v0.3** · Stage status: **in-progress** (v3) · Index: [README.md](README.md) · Includes the scope of the former stage **D** (merged 2026-11-28). v0.2: C5 web mockups approved ([mockups/web/image-catalogue/APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md)); image logos are out. v0.3: stage started as **v3**; split into work items 06–08; Q40–Q42 decided; C1/C2 built in work item 06.
 
 ## Goal
 
@@ -26,14 +26,14 @@ Make the catalogue work with several real registries and many images, with less 
 
 - A registry gets a **key** (e.g. `proget-ops`), a base URL including the feed path (e.g. `proget.example.com/docker-ops/`), an auth type, credentials and TLS options (custom CA).
 - Auth types to support: anonymous, basic (username + password/token), and the Docker **token flow** (`WWW-Authenticate: Bearer realm=…`), which Docker Hub, Harbor, JFrog and ProGet use. Credentials are picked **by registry key**, not by host, so feeds on one host can differ.
-- Registries come from the config file (as today). With a config flag (e.g. `registry.ui_managed: true`), admins can also **add registries in the UI**. UI-entered credentials are stored **encrypted in PostgreSQL** with a key read from a file (Core only). Key handling and rotation is Q42.
-- `registry.allow[]` (custom image paths, C6) is derived from or replaced by the registry list. Migration of the v1 config is part of the work item.
+- Registries come from the config file (hot reload). With `registry.ui_managed: true`, admins can also **add registries in the UI**. UI-entered credentials are stored **encrypted in PostgreSQL** with a key read from a file (Core only; Q42 decided, Arch §6.1).
+- `registry.allow[]` is replaced by the registry list: custom image paths (C6) must lie under a registry with `allow_custom` (default on). v1 was never released, so the old keys are simply gone (decided 2026-11-29).
 
 ### C2 Image = registry key + path
 
 - An image record stores `registry` (key) + `path` (e.g. `airlock/ansible`) instead of the full `repository`. The admin form offers a **registry dropdown** and a path field (with suggestions from the registry's catalogue API where it is available).
 - Moving an image to another registry (a mirror) changes the key, not every tag.
-- v1 data is migrated (repository prefix matched against the registry list).
+- No v1 data migration (never released): old local data is wiped with `make reset`.
 
 ### C3 Auto-detect metadata
 
@@ -88,9 +88,9 @@ Make the catalogue work with several real registries and many images, with less 
 
 | # | Question |
 |---|----------|
-| Q40 | Auto-approve rule shape: a tag pattern (e.g. `^\d+\.\d+\.\d+$`), tracked moving tags, both, or something else? Per image or per registry? *Mockup proposal:* per image, a release-tag pattern + tracked moving tags + an ignore pattern, starting from per-registry defaults. |
-| Q41 | Auto-deprecation rule: keep newest N, deprecate by age, or both? Default EOL grace period? What happens to sessions on a tag that becomes deprecated? *Mockup proposal:* keep newest N (default 4), optional *older than X days*, EOL 30 days later, moving tags never deprecated, running sessions continue, dry run before saving. |
-| Q42 | Encryption key for UI-entered registry credentials: where it lives (file, K8s Secret), how it is rotated, what happens when it is lost. |
+| Q40 | **Decided** (2026-11-29): per image, a release-tag pattern + tracked moving tags + an ignore pattern, starting from per-registry defaults (the mockup proposal). |
+| Q41 | **Decided** (2026-11-29): keep newest N (default 4), optional *older than X days*, EOL 30 days after deprecation, moving tags never deprecated, running sessions continue, dry run before saving (the mockup proposal). |
+| Q42 | **Decided** (2026-11-29): AES-256-GCM with a Core-only key file; rotation through a list of key files (first encrypts, all decrypt, re-encrypt at start-up); a lost key means *credentials unreadable, re-enter*, the Core still starts. See [Arch §6.1](../03-architecture.md#61-registries). |
 
 ## Acceptance criteria
 
@@ -101,9 +101,11 @@ Make the catalogue work with several real registries and many images, with less 
 - The approved mockups are implemented; the catalogue stays usable with 50 seeded images.
 - `make test` and `make e2e` pass.
 
-## Candidate work items
+## Work items
 
-1. ~~Web mockup rounds: user catalogue, admin catalogue, add-image flow~~ (done, approved 2026-11-29; the optional CLI picker round is still open).
-2. Registry client (v2 API, token flow), named registries, encrypted credentials, image = key + path, migration.
-3. Metadata auto-detection, tag discovery, auto-approve and auto-deprecation rules, EOL image cleanup.
-4. Catalogue UI implementation (web + SSH search).
+| Work item | Scope | Status |
+|-----------|-------|--------|
+| (mockups) | Web mockup rounds: user catalogue, admin catalogue, add-image flow, registries | done (approved 2026-11-29); the optional CLI picker round is still open |
+| [`work/06-registry-client`](../../work/06-registry-client/) | C1 + C2: named registries (config, UI-managed with encrypted credentials), own Registry v2 client, credentials by key, image = key + path, registry admin API, dev stack with two feeds on one host. v1 was never released, so no data migration (old local data is wiped) | in progress |
+| `work/07-tag-discovery` | C3 + C4: label detection with overrides, tag discovery, auto-approve / auto-deprecate rules (Q40/Q41) with dry run and per-registry defaults, audit, EOL image cleanup | planned |
+| `work/08-catalogue-ui` | C5: the approved mockup (user catalogue, Start session modal, admin catalogue, add-image flow, registries modal), SSH picker search, reuse in the workspace New session modal | planned |

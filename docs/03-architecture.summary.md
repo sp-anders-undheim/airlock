@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.9** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.10** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -61,6 +61,21 @@ flowchart TD
 - Web adds need a **fresh login**. Successful logins update *last used* and put the fingerprint in the audit log.
 - Config-defined break-glass users can still carry bootstrap keys in the config file. Self-service keys never go there.
 
+## Registries (stage C, work item 06)
+```mermaid
+flowchart LR
+  img[image ansible<br/>= proget-ops + airlock/ansible] --> reg[registry proget-ops<br/>proget.example.com/docker-ops<br/>token flow, own login]
+  core[Core registry client] -->|tags, digests, labels| reg
+  core -->|credential by key, per pull| rt[runtime pull]
+  ui[Admin UI] -->|password, write-only| core -->|AES-256-GCM| db[(PostgreSQL)]
+```
+- **Named registries:** key + URL with feed path + auth (anonymous, basic, token flow) + optional custom CA. Images are **registry key + path**; credentials are picked **by key**, so two ProGet feeds on one host can have different logins.
+- The Core has its **own registry client** (standard library): token flow, pagination, digests, labels. No more asking the Docker daemon, which Kubernetes doesn't have anyway.
+- Registries come from the config file (hot reload, read-only in the UI) and, with `registry.ui_managed`, from the admin UI.
+- **Credentials never leave the Core.** The API says *set* (or shows the password *file path*), never the secret.
+- **Q42:** UI-entered passwords are AES-256-GCM-encrypted with a key file only the Core reads. Rotate by putting the new key first; lose it and admins re-type the passwords (status *key_missing*), but nothing falls over.
+- A custom CA must also be trusted by whatever pulls (DinD / the nodes). We don't push CAs around.
+
 ## Runtimes
 - **DinD = dev/PoC only.** One Docker Compose stack, easy, and not for production.
 - **Kubernetes = every production deployment**, including single-host (single-node k3s). Any flavour; we test on RKE2/k3s.
@@ -90,6 +105,7 @@ flowchart LR
 - **Go**, standard library first. FIPS 140-3 built in, static binaries, AI writes it well.
 - Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** (`x/sys/cpu` tags along inside `x/crypto`; we don't call it.) No Docker SDK, no `client-go`, our own WebSocket, our own TUI. Everything is vendored.
 - Stage B adds **`go-ldap/ldap/v3`** (Q35, approved) and its three hangers-on: `asn1-ber`, `go-ntlmssp`, `google/uuid`. Core only. OIDC and SCIM are standard library.
+- Stage C's registry client and credential encryption: standard library too. Zero new modules.
 - **Web:** vanilla HTML/CSS/JS, no build step, plus xterm.js 6.0.0 and its fit addon. Your `node_modules` folder stays a myth.
 - **Four images, one repo, one version tag:** `airlock-core`, `airlock-ssh-gateway`, `airlock-web-gateway` and `airlock-init`, on `scratch` or distroless static.
 - **Supply chain:** `govulncheck` in CI, an SBOM per image, signed images.
@@ -106,7 +122,7 @@ flowchart TD
   L -->|removed from file| R[Shadowed UI value returns<br/>or built-in default]
 ```
 - The config file is **JSON with comments** and hot-reloads. Environment variables are for bootstrap only.
-- Except the `auth` and `server` sections: they point at secret files, so they're read at start-up. Change them, restart the Core.
+- Except the `auth` and `server` sections and `registry.ui_managed` / the credentials key files: read at start-up. Change them, restart the Core. The registry list itself hot-reloads.
 
 ## Things you need to decide / look at
 - What happens to *objects* removed from the config file (Q7a)?

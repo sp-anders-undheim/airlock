@@ -1,6 +1,6 @@
 # Stage C — Image catalogue (the short version)
 
-> Status: **Draft v0.2** · Human edition · Planned · Full version: [C-image-catalogue.md](C-image-catalogue.md) · Former stage **D** lives here now.
+> Status: **Draft v0.3** · Human edition · **In progress (v3)** · Full version: [C-image-catalogue.md](C-image-catalogue.md) · Former stage **D** lives here now.
 
 ## What you get
 - **Named registries:** `proget-ops`, `jfrog-dba`, `harbor`, `dockerhub`… each with its own login. Two feeds on one ProGet host? Fine.
@@ -29,7 +29,18 @@ flowchart LR
 ## Not in C
 - Building or scanning images (still never), cosign signatures.
 
+## How it's being built
+| Work item | What | Status |
+|-----------|------|--------|
+| 06 registry-client | named registries, own registry client, encrypted UI credentials, image = registry + path | 🚧 |
+| 07 tag-discovery | labels → metadata, discovered tags, approve/deprecate rules, EOL cleanup | planned |
+| 08 catalogue-ui | the approved mockup, SSH picker search | planned |
+
+## Decided (2026-11-29)
+- **Q40:** per image: release-tag pattern + tracked moving tags + ignore pattern, from per-registry defaults.
+- **Q41:** keep newest 4, end of life 30 days later, moving tags never deprecated, running sessions keep going, dry run first.
+- **Q42:** AES-256-GCM, key file only the Core reads, rotation via a key list, lost key = re-enter the passwords.
+- No v1 migration: v1 never shipped, so `make reset` and move on.
+
 ## Things you need to decide / look at
-- **Q40:** what does an auto-approve rule look like? The mockup proposes pattern + tracked tags + ignore pattern, per image.
-- **Q41:** auto-deprecation. The mockup proposes keep newest 4, end of life 30 days later, and a dry run.
-- **Q42:** where the encryption key for UI-entered registry passwords lives, and what happens when someone loses it.
+- Nothing blocking right now. The optional CLI round for the SSH picker search is still open; say if you want one before 08.

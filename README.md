@@ -24,10 +24,11 @@ flowchart LR
   core -->|Unix socket only| dind[dind]
   dind --> s1[[session containers]]
   dind --> reg[(registry:5000)]
+  core -->|registry API: tags, digests| reg
   s1 -.->|onward SSH| target[demo-target]
 ```
 
-Only the Core can reach Postgres and the Docker API. The Docker API is a **Unix socket in a shared volume**, mounted only into `core` (and the image seeding helper). There is no TCP port 2375. Session containers live inside DinD on a network without Postgres or the Core, so they can't reach either. The local registry needs credentials for every pull and push; only the Core and the seeding helper have them, so a session can't replace an image for everyone.
+Only the Core can reach Postgres and the Docker API. The Docker API is a **Unix socket in a shared volume**, mounted only into `core` (and the image seeding helper). There is no TCP port 2375. Session containers live inside DinD on a network without Postgres or the Core, so they can't reach either. The local registry needs credentials for every pull and push; only the Core and the seeding helper have them, so a session can't replace an image for everyone. The Core also talks to the registry directly (its own registry client, for tag digests) over an internal network that sessions can't reach.
 
 ## Prerequisites
 
@@ -285,7 +286,8 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 |------|-----|----------|
 | Users & roles | Create a user `carol` with a password; Edit roles; Disable; Reset password; Delete | Works for carol. `admin`, `alice`, `bob` show **Managed by config** and their buttons are disabled. A disabled user can't log in (SSH or web) |
 | Login & keys | Set *Max SSH keys per user* to 2, Save | Users see `SSH keys (n/2)` and *Key limit reached* when full |
-| Image catalogue | On *base*: buttons are disabled (**Managed by config**). Add a new image `tools` with repository `registry:5000/airlock/net-tools`, then add tag `1.0`, Deprecate it with an end-of-life date in the past and *Save EOL* | Users see `tools` in the picker; the deprecated tag is flagged and, past its EOL, struck through and refused (*reached its end of life*) |
+| Image catalogue | On *base*: buttons are disabled (**Managed by config**). Add a new image `tools` with registry `local` and path `net-tools`, then add tag `1.0`, Deprecate it with an end-of-life date in the past and *Save EOL* | Users see `tools` in the picker; the deprecated tag is flagged and, past its EOL, struck through and refused (*reached its end of life*) |
+| Registries (API only until work item 08) | `GET /api/admin/registries` in the browser's dev tools, or see *Registries* below | `local` and `local-dev` (same host, different logins) and `dockerhub`; credentials show as `set` with their file path, never the password |
 | Quotas | Defaults; per-role and per-user overrides. Set alice's *Home size* to 1 (GiB) with ✓ | Alice's meter shows `/ 1 GiB` (that's how you resize a home). bob's home size shows **Managed by config** |
 | Statistics | | Active sessions (with an admin **Stop**), usage per image, storage per user, a logins-over-time chart |
 | Session policy | Idle policy, timeout and retention | All three are **Managed by config** in the demo config (locked). See *Config-locked and shadowed values* below |
@@ -308,7 +310,15 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 - Precedence: **the config file wins** and locks the setting in the admin UI; a value set in the UI earlier is kept as *shadowed* and comes back when you remove the key from the file. Objects (users, roles, images) removed from the file are kept and become UI-managed.
 - **Idle policy:** the demo uses `"session.idle_timeout": "5m"`. Change it to `"8h"` (the production default), or set `"session.idle_policy"` to `"keep-running"` or `"stop-on-disconnect"`. Remove the lines to manage them in the admin UI instead.
 - Environment variables (in [compose.yaml](compose.yaml)) are bootstrap-only: DB connection, listen address, file paths. Changing them needs `docker compose up -d`.
-- Runtime, storage pool, registry, `server` and `auth` sections are read at start-up: `docker compose restart core` after changing them. The `auth` section references secret **files** (bind password, CA bundle); only the Core reads them.
+- Runtime, storage pool, `registry.ui_managed` / `registry.credentials_key_files`, `server` and `auth` are read at start-up: `docker compose restart core` after changing them. The registry list (`registry.registries`) hot-reloads. The `auth` section references secret **files** (bind password, CA bundle); only the Core reads them.
+
+## Registries (stage C, work item 06)
+
+- Images are a **registry key + path**: `{ "name": "base", "registry": "local", "path": "base" }`. Registries are defined in `registry.registries` ([config/airlock.jsonc](config/airlock.jsonc)): `local` = `http://registry:5000/airlock` (user `airlock`), `local-dev` = `http://registry:5000/dev` (user `airlock-dev`, a second login on the same host; the image `base-dev` comes from it), `dockerhub` = anonymous.
+- Credentials are picked **by registry key** and only the Core reads them (password files in `.secrets`). The demo config sets `"ui_managed": true`, so admins may add registries through the API (`POST /api/admin/registries` with `key`, `url`, `auth`, `username`, `password`); those credentials are stored AES-256-GCM-encrypted with `.secrets/registry_credentials_key`. The API never returns a password.
+- *Test connection*: `POST /api/admin/registries/<key>/test` (status `ok`, `auth_failed`, `tls_error`, …, plus a log). Path suggestions: `GET /api/admin/registries/<key>/catalog?q=…`.
+- **Key rotation:** add a new key file **first** in `credentials_key_files` (keep the old one listed), restart the Core (it re-encrypts), then remove the old file. **Lost key:** the Core still starts; affected registries show `key_missing` and need their credential re-entered.
+- **Upgrading from an older checkout:** the database schema changed (images are key + path now) and v1 was never released, so run `make reset && make up`.
 
 ## Logs and audit events
 

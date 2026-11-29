@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.12** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.13** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -24,6 +24,8 @@
 - **Q46 (SCIM):** users + groups → roles; leavers lose sessions at once; DELETE is a soft delete that keeps the home.
 - **Q47 (directory sync):** LDAP leavers get disabled every 15 min, with a guard against "oops, wrong `base_dn`". Plus UPN mapping, honest messages for weird usernames, and sign-out at the IdP.
 - **Q48 (SAML):** not happening. OIDC broker if a SAML-only IdP ever shows up.
+- **Q40 / Q41 (tag rules, stage C):** per image: release-tag pattern + tracked moving tags + ignore pattern, from per-registry defaults; keep the newest 4, end of life 30 days later, moving tags never deprecated, dry run first.
+- **Q42 (registry password key):** AES-256-GCM with a key file only the Core sees. Rotate by listing a new key first. Lose it and admins re-type the passwords; nothing crashes.
 
 ## ❓ Open, and needed fairly soon
 | # | Question |
@@ -51,9 +53,6 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 ## 🗺️ Open, from the [roadmap](roadmap/README.summary.md)
 | # | Stage | Question |
 |---|-------|----------|
-| Q40 | C | Auto-approve rule: tag pattern, tracked tags, both? (mockup proposes: all of it + an ignore pattern) |
-| Q41 | C | Auto-deprecation: keep newest N, by age, grace period? (mockup proposes: newest 4, EOL +30 days) |
-| Q42 | C | Where the key for encrypted registry passwords lives |
 | Q43 | X | VM isolation when nodes are a mix of bare metal and VMs |
 
 ## 📌 Pinned for later

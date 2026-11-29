@@ -1,6 +1,6 @@
 # Airlock — Architecture (conceptual)
 
-> Status: **Draft v0.9**. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39). v0.7 (work item 03): the provider set and the LDAP provider as built (§3), key logins for every provider (§3.1), auth audit events (§8), the bootstrap-only `auth`/`server` sections (§9) and the LDAP client modules (§10.2). v0.8 (work item 04): the OIDC provider and the gateway/Core split of the redirect flow (§3), SAML not planned (§10.2, pending the human). v0.9 (work item 05): provisioning (§3.2: auto-provisioning rules, access-request switch, SCIM 2.0, LDAP directory sync, username mapping, RP-initiated logout), the new audit events (§8) and settings (§9), SAML dropped (§10.2, decided).
+> Status: **Draft v0.10**. v0.10 (work item 06, stage C1/C2): named registries and the Core's own registry client (§6.1), credential encryption (Q42), C6 and the registry config (§9), §10.2 rows. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39). v0.7 (work item 03): the provider set and the LDAP provider as built (§3), key logins for every provider (§3.1), auth audit events (§8), the bootstrap-only `auth`/`server` sections (§9) and the LDAP client modules (§10.2). v0.8 (work item 04): the OIDC provider and the gateway/Core split of the redirect flow (§3), SAML not planned (§10.2, pending the human). v0.9 (work item 05): provisioning (§3.2: auto-provisioning rules, access-request switch, SCIM 2.0, LDAP directory sync, username mapping, RP-initiated logout), the new audit events (§8) and settings (§9), SAML dropped (§10.2, decided).
 
 ## 1. Component overview
 
@@ -209,12 +209,29 @@ Any image in the catalogue, including custom images, must follow this contract s
 | C3 | No required `ENTRYPOINT`/`CMD` behaviour. Airlock overrides it with its own init. |
 | C4 | Doesn't write outside `/home/<user>` and `/tmp` at runtime, so it works with a read-only root filesystem. |
 | C5 | Labels: `airlock.image=true`, `airlock.description`, `airlock.tools` (a list), and `airlock.root=optional` if it is an opt-in sudo image. |
-| C6 | Pushed to an **approved internal registry**. Custom paths outside it require the `image:custom` permission. |
+| C6 | Pushed to one of the **named registries** (§6.1). A catalogue image is a registry key + a path. Users with the `image:custom` permission may start other paths, but only under a registry that allows custom paths. |
 | C7 | Built and patched regularly by an **image pipeline outside Airlock**. Tags are immutable, and the pipeline moves `latest`. |
 | C8 | Includes the OpenSSH **client**. It must **not** run an SSH server. |
 | C9 | `ping` (and similar tools) must work **without** file capabilities or setuid. In a container with all capabilities dropped, a binary with file capabilities fails to run. |
 
 **Root:** there is no root by default. Selected *opt-in* images may allow `sudo` **inside** the container. The container is still unprivileged, and the extra permission is granted per role.
+
+### 6.1 Registries
+
+Stage C1/C2 (work item 06). Airlock pulls from **named registries**; registries in use are ProGet, JFrog Artifactory, Harbor and Docker Hub, often with several feeds per host.
+
+| Concept | Meaning |
+|---------|---------|
+| **Registry** | A named connection: **key** (`proget-ops`), **URL** = `[http(s)://]host[:port][/feed/path]` (https by default; `http://` only for dev registries), **auth** (`anonymous`, `basic`, `token`), credentials, optional custom CA (PEM, on top of the system pool), *catalogue API* flag (`_catalog` for path suggestions; off for Docker Hub) and *allow custom* flag (default on). |
+| **Image** | Registry **key + path** (`proget-ops` + `airlock/ansible`). The full reference is computed: `proget.example.com/docker-ops/airlock/ansible`. Moving an image to a mirror changes the key, not its tags. `docker.io` references use the API host `registry-1.docker.io`, and one-segment paths get `library/`. |
+| **Reference prefix** | `host[:port]/feed/path/`; unique per registry, so a custom reference maps to exactly one registry (longest prefix wins). |
+
+- **Credentials are picked by registry key, not by host**, so two feeds on one host can use different logins. The Core resolves them per use and hands them to the runtime **per pull** (Docker: `X-Registry-Auth` per request; Kubernetes: `imagePullSecrets`, stage E). They never leave the Core: not in API responses (the API shows *set* / *not set*, and the `password_file` path for config registries), not to the gateways, not in logs or audit data.
+- **Registry client** (`internal/core/registry`, Core only, standard library): `/v2/` ping, Docker **token flow** (`WWW-Authenticate: Bearer realm,service,scope` → token request with Basic credentials, cached per scope until it expires; the realm must be https unless the registry itself is http), Basic and anonymous access, `tags/list` and `_catalog` with `Link` pagination (same origin only, bounded), manifest digests (HEAD with a GET fallback), and image config blobs through the manifest (OCI index / Docker manifest list → the runtime's platform, `linux/amd64` by default; blobs verified by digest). Redirects to another host (CDN, S3) never carry the credentials. Errors are classified (`auth_failed`, `not_found`, `rate_limited`, `tls_error`, `unreachable`, `bad_response`, `credentials_unavailable`, `key_missing`) and shown as the registry's connection status.
+- **Digest checks** for moving tags use this client (no longer the Docker daemon's `/distribution` endpoint), so they work the same on Kubernetes.
+- **Sources:** registries come from the config file (`managed_by: config`, read-only in the UI, hot reload) and, when `registry.ui_managed` is on, from the admin UI (`managed_by: ui`). A config registry removed from the file stays and becomes UI-managed (Q7a default), keeping its password file until an admin replaces the credential.
+- **UI-entered credentials (Q42):** stored in PostgreSQL sealed with **AES-256-GCM** (ciphertext = version, key id, nonce, sealed data; the registry key is bound as additional data). The key comes from a Core-only file (`registry.credentials_key_files`, base64 of 32 random bytes; a Compose secret or a Kubernetes Secret). **Rotation:** the first file encrypts and every listed file decrypts; at start-up the Core re-encrypts rows sealed with an older key (`registry.credentials_rekeyed`), then the old file can be removed. **Lost key:** the Core starts anyway; affected registries get status `key_missing` (*credentials unreadable, re-enter*), pulls from them fail with a clear error, `registry.credentials_unreadable` is audited, and an admin re-enters the credential. There is no recovery path.
+- **Custom CA and the runtime:** the Core's client trusts the registry's custom CA, but the runtime that pulls must trust it too (DinD: `/etc/docker/certs.d/<host>/ca.crt`; Kubernetes: the nodes' containerd). Airlock does not distribute CAs to the runtime.
 
 ## 7. Storage layout inside a session
 
@@ -295,7 +312,7 @@ v1 events, all structured and forwarded to the SIEM:
 - SSH key added and deleted (user, channel, source IP, key type, fingerprint, title)
 - Session create, attach, detach, takeover, stop, restart, recreate, end (with reason) and remove (user, image@tag, session id)
 - **Outbound connections** (user, session, destination IP:port, time). These come from the container network layer (for example conntrack or flow logs on the session network), so users can't bypass them.
-- Admin actions (user, role, quota and catalogue changes)
+- Admin actions (user, role, quota and catalogue changes); registries (§6.1): `registry.created`, `registry.updated` (changed field names, never values of secrets), `registry.deleted`, `registry.tested` (status), and from the Core `registry.credentials_rekeyed` / `registry.credentials_unreadable` (Q42); `config.applied` counts registries
 
 Later: full session recording (asciicast) and file transfer logging.
 
@@ -323,7 +340,22 @@ Open: what happens to *objects* (not settings) that are removed from the config 
 
 Secrets in the config file, such as an LDAP bind password, should be **references** to secret files or Kubernetes Secrets, not inline values.
 
-**Bootstrap-only sections:** `runtime`, `storage`, `registry` credentials, `server` (name, `web_url` = the public web address used in SSH login messages) and `auth` (the external provider, Q39) are read at start-up. A hot reload that changes `auth` or `server` is logged and ignored until the Core restarts, because `auth` references secret files (bind password, CA bundle) that only the Core reads. Providers are config-file only and shown read-only in the admin UI. The same applies to `auth.scim` (token file), `username_mapping`, `idp_logout` and `post_logout_redirect_url`. The **provisioning policy** is in ordinary settings instead (UI-editable, lockable from the config file's `settings` section, hot reload): `auth.auto_provision` and `scim.group_roles` (JSON values validated by the Core), `auth.access_requests` (bool) and `auth.ldap_sync.interval` (duration, `"0"` = off) (§3.2).
+**Registries** (`registry.registries[]`, §6.1) **hot-reload**: password files are read per use, so registries (and images that reference them) can be added without a restart. Example:
+
+```jsonc
+"registry": {
+  "ui_managed": true,                                        // admins may add registries in the UI (bootstrap)
+  "credentials_key_files": ["/secrets/registry_credentials_key"], // Q42, bootstrap, Core only
+  "registries": [
+    { "key": "proget-ops", "url": "proget.example.com/docker-ops", "auth": "token",
+      "username": "airlock-ops", "password_file": "/secrets/proget_ops_token" },
+    { "key": "dockerhub", "url": "docker.io", "auth": "anonymous" }
+  ]
+},
+"images": [{ "name": "ansible", "registry": "proget-ops", "path": "airlock/ansible", "tags": [{ "tag": "latest" }] }]
+```
+
+**Bootstrap-only sections:** `runtime`, `storage`, `registry.ui_managed` and `registry.credentials_key_files`, `server` (name, `web_url` = the public web address used in SSH login messages) and `auth` (the external provider, Q39) are read at start-up. A hot reload that changes `auth` or `server` is logged and ignored until the Core restarts, because `auth` references secret files (bind password, CA bundle) that only the Core reads. Providers are config-file only and shown read-only in the admin UI. The same applies to `auth.scim` (token file), `username_mapping`, `idp_logout` and `post_logout_redirect_url`. The **provisioning policy** is in ordinary settings instead (UI-editable, lockable from the config file's `settings` section, hot reload): `auth.auto_provision` and `scim.group_roles` (JSON values validated by the Core), `auth.access_requests` (bool) and `auth.ldap_sync.interval` (duration, `"0"` = off) (§3.2).
 
 The config file is **JSON with comments**: `//` line comments and `/* */` block comments are allowed and stripped by Airlock's own small pre-parser (string-aware) before `encoding/json` parses it. No YAML (it would need a third-party parser, §10.2). Trailing commas are not allowed.
 
@@ -361,6 +393,8 @@ Rejected alternatives:
 | Kubernetes API (Core only) | **No `client-go`.** Own REST client for the few resources we need (Pod, PVC, Secret, Node, watch), in-cluster service account auth, exec and attach over WebSocket (`v5.channel.k8s.io`) | v1 |
 | WebSocket (web gateway, and the Kubernetes exec client) | **Own implementation** of RFC 6455 | v1 |
 | Config file comments | Own string-aware comment stripper in front of `encoding/json` | v1 |
+| Registry v2 / OCI distribution client (Core only) | **Own code** on `net/http` (token flow, pagination, manifests, config blobs; §6.1). No `go-containerregistry` | v3 (stage C, work item 06) |
+| Encryption of UI-entered registry credentials (Core only) | Standard library `crypto/aes` + `crypto/cipher` (AES-256-GCM; Q42) | v3 (stage C, work item 06) |
 | TUI (SSH menu) | **Own code**, writing ANSI escape sequences directly (no curses or TUI framework) | v1 |
 | SFTP | `github.com/pkg/sftp` is the candidate | Later (Q32) |
 | LDAP (Core only) | `github.com/go-ldap/ldap/v3` v3.4.15 (Q35): search, bind, StartTLS, LDAPS, filter escaping. Writing our own BER/LDAP client was rejected. Maintained by the go-ldap community (MIT) | v2 (stage B) |
@@ -376,7 +410,7 @@ One Go module, one repository and **one version tag**, but a separate binary and
 
 | Image | Binary (`cmd/…`) | Contains | Reaches | Holds secrets |
 |-------|------------------|----------|---------|---------------|
-| `airlock-core` | `airlock-core` | API, reconciler, auth modules, storage and runtime drivers, PostgreSQL driver | PostgreSQL, runtime API, storage | DB password, runtime credentials |
+| `airlock-core` | `airlock-core` | API, reconciler, auth modules, storage and runtime drivers, PostgreSQL driver, registry client | PostgreSQL, runtime API, storage, registries | DB password, runtime credentials, registry credentials and the credentials key |
 | `airlock-ssh-gateway` | `airlock-ssh-gateway` | SSH server, TUI, Core API client | Core only | SSH host key |
 | `airlock-web-gateway` | `airlock-web-gateway` | HTTP/WebSocket server, embedded web UI, Core API client | Core only | TLS certificate |
 | `airlock-init` | `airlock-init` | PID 1 and terminal multiplexer for session containers | nothing | nothing |
