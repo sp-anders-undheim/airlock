@@ -306,6 +306,14 @@ logs() {
 
 down() {
   if kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+    # Homes first, so TopoLVM removes their LVs; a deleted cluster would leave them in airlock-vg.
+    log "deleting session pods and homes"
+    timeout 60 kubectl --context "$CTX" -n airlock-sessions delete pods --all --grace-period=0 --wait=true >/dev/null 2>&1 || true
+    timeout 120 kubectl --context "$CTX" -n airlock-sessions delete pvc --all --wait=true >/dev/null 2>&1 || true
+    for _ in $(seq 1 30); do  # the CSI driver deletes the LV after the PVC (reclaim policy Delete)
+      kubectl --context "$CTX" get pv -o jsonpath='{.items[*].spec.storageClassName}' 2>/dev/null | grep -q topolvm || break
+      sleep 2
+    done
     log "deleting kind cluster $CLUSTER"
     kind delete cluster --name "$CLUSTER"
   fi

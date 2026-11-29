@@ -5,7 +5,7 @@
 ## TL;DR
 - DinD/Compose are gone. Airlock runs on **kind** (`kind-airlock`: 1 control-plane + 1 worker) with **TopoLVM** homes, installed by a minimal **Helm chart** (`deploy/helm/airlock`) plus dev tools in `deploy/dev/`. `make` target names are unchanged.
 - New Core code: `internal/core/kube` (own Kubernetes client: REST, watch, exec over WebSocket v5), `internal/core/runtime/kubernetes` (pod per session, "restricted" validator, init containers, pull Secrets), `internal/core/storage` (PVC `home-u<uid>`, prepare-home helper pod, resize, usage).
-- **E2E on kind: default 36/36, LDAP 49/49, OIDC see "Current state"** (baselines on DinD: 35/48/54; one check was added to each suite in work item 08 and one isolation check changed). `make test` green (incl. `helm lint`/`template`).
+- **E2E on kind: default 36/36 (also from a clean `make down && make up`), LDAP 49/49, OIDC 55/55** (baselines on DinD: 35/48/54; one check was added to each suite in work item 08 and one isolation check changed). `make test` green (incl. `helm lint`/`template`).
 - TopoLVM spike **passed**; no fallback needed.
 - Next (work item 11): run all suites repeatedly from `make down && make up`, the stage E acceptance items not yet covered by E2E (see "Next steps"), then Q56.
 
@@ -17,8 +17,8 @@ STATUS.md checklist: all items done. Test results (logs in `work/10-kind-convers
 | `make test` (vet, unit, helm lint + 2 templates) | green | `unit-3.log` |
 | default (`make up && make e2e`) | 35/36 first run (restart race, fixed), then **36/36** | `e2e-1-default.log`, `e2e-3-default.log` |
 | LDAP (`make up-ldap && make e2e`) | **49/49** | `e2e-4-ldap.log` |
-| OIDC (`make up-oidc && make e2e`) | see the final section "Final runs" below | `e2e-5-oidc.log` |
-| clean `make down && make up && make e2e` | see "Final runs" | `e2e-6-clean.log` |
+| OIDC (`make up-oidc && make e2e`) | 54/55 (IdP-down check: kind resets instead of refusing; harness fixed), then **55/55** | `e2e-5-oidc.log`, `e2e-7-oidc.log` |
+| clean `make down && make up && make e2e` | **36/36** twice (the second with the final code; `make down` left 0 LVs) | `e2e-6-clean.log`, `e2e-8-final.log` |
 
 Not covered by E2E yet (acceptance criteria of stage E, for work item 11): hard quota and online PVC growth through Airlock (only proven in the spike), *Pull failed* from a kubelet pull error, two-worker placement and the cordoned-node message, two SSH gateway replicas sharing the host key, admin UI node/pull state (not built).
 
@@ -127,6 +127,8 @@ Always pass `--context kind-airlock` (kind switches the current context, but don
 ## Plan changes
 - No in-cluster seeding Job (H1), no gen-secrets Job (H3).
 - Fixed during E2E: `Relaunch` stopped the old pod before switching the session to `starting`; the pod watch nudged the reconciler, which ended the session as an outage → restart returned 409. Now the DB switches first, then the old pod is stopped in the launch goroutine.
+- `make down` deletes homes before the cluster (leaked LV found after the first clean run).
+- OIDC IdP-down check: the test browser treats a connection reset like a refused connection (kind's port forwarder accepts and resets when Keycloak has no pod).
 - E2E adaptations: the DinD-restart check became "deleting a session pod ends the session with outage and leaves no pods"; the isolation check targets the Core/PostgreSQL Services and pod IPs, also checks for no ServiceAccount token, uses https (`curl -k`) to the registry ClusterIP and pod IP, and in auth modes also Samba 636 and Keycloak 9000; the EOL check verifies the image on the node with `crictl inspecti repo@digest` and asserts that **no** local removal is recorded (kubelet GC); the lost-key check scales the Core to 0, re-syncs the Secret from `.secrets/`, scales to 1; Compose logs → `kubectl logs`; psql → `kubectl exec airlock-postgresql-0`.
 
 ## Known issues / gotchas
@@ -134,7 +136,7 @@ Always pass `--context kind-airlock` (kind switches the current context, but don
 2. **Leftover helper pods** after a Core crash during `prepare-home` are only removed by the next `Ensure` for that user (no reconciler sweep yet).
 3. **Resize failures** are logged and audited (`volume.resize_failed`) but not shown in the admin UI.
 4. **One worker, one VG.** A second worker needs its own VG (work item 09 next step 4) and its own lvmd device class; the kind config has the label `airlock.dev/storage=topolvm` for that.
-5. `make down` deletes the cluster; TopoLVM LVs in `airlock-vg` go with their PVs only if the cluster deleted them first. After a `kind delete` with live PVCs, LVs stay in the VG: check `sudo vgs; sudo lvs airlock-vg` and remove leftovers with `sudo lvremove` (homes are gone anyway). The script calls `host-storage.sh attach` (tidy) only if sudo needs no password.
+5. `make down` now deletes the session pods and PVCs first and waits for the TopoLVM PVs to go, so the LVs are removed (verified: 0 LVs after `make down`). Before this fix a `kind delete` with live PVCs left LVs in `airlock-vg` (one was found and removed with `lvremove` inside the worker). If a cluster dies otherwise: `sudo lvs airlock-vg`, then `sudo lvremove airlock-vg/<lv>`. The script calls `host-storage.sh attach` (tidy) only if sudo needs no password.
 6. **`.secrets` from the Compose era** are reused if present (gen-secrets never overwrites); the ssh host key now lives in `.secrets/ssh/`, the registry htpasswd in `.secrets/registry/`.
 7. NetworkPolicy relies on kindnet's enforcement (works on kind v0.33). A CNI without NetworkPolicy removes the boundary (operator guide must say so).
 8. Gateways become Ready before the Core (their healthcheck is local); `make up` therefore waits for a login round trip.
