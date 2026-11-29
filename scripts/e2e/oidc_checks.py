@@ -47,6 +47,9 @@ class Browser:
             return e.geturl(), e.read().decode("utf-8", "replace")
         except urllib.error.URLError as e:
             return (self.rec.seen[-1] if self.rec.seen else url), "UNREACHABLE: " + str(e.reason)
+        except OSError as e:
+            # kind's port mapping accepts the connection and resets it when Keycloak has no pod (Compose refused it).
+            return (self.rec.seen[-1] if self.rec.seen else url), "UNREACHABLE: " + str(e)
 
     def cookie(self, name):
         return next((c.value for c in self.jar if c.name == name), None)

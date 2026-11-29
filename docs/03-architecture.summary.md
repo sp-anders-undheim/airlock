@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.13** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.14** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -113,7 +113,7 @@ flowchart LR
 - v1: **one pool**. Airlock creates, resizes and deletes *volumes*, never pools.
 - **CSI is the "S3 API" of Kubernetes storage.** Swap TopoLVM for Longhorn, Ceph or Dell PowerScale by changing the StorageClass, no code changes.
 - A compatible StorageClass needs: dynamic provisioning, **RWO** (RWX optional), **enforced** sizes, online expansion. All your sessions live on your home's node; other users spread out.
-- **TopoLVM** runs on kind too, so dev = prod storage. ⚠️ Not replicated: **backups (Q11) are required before production.**
+- **TopoLVM** runs on kind too, so dev = prod storage (the spike in work item 10 passed: hard limit + online resize on kind). The runtime driver no longer "pulls": the Core asks the registry for the digest and the kubelet pulls. ⚠️ Not replicated: **backups (Q11) are required before production.**
 - A tiny chown-only helper prepares each new home once. Encryption at rest = the storage layer's job.
 - **Home is the only persistent storage. Scratch is gone.** Home is now 10 GiB by default.
 

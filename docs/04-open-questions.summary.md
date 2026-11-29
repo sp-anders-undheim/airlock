@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.15** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.16** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -8,7 +8,7 @@
 - **Q7:** the config file wins. UI values are kept as "shadowed" and come back when the config key is removed. The file is **JSON with comments**.
 - **Q12:** ping and traceroute work without extra capabilities. No tcpdump in v1.
 - **Q13:** no serial. **Q14:** no HA on a single host. On Kubernetes, sessions survive gateway restarts.
-- **Q18:** storage = **any compatible CSI StorageClass**, now with **RWO** as the baseline and **TopoLVM** as the reference (re-decided in stage E; Longhorn is out). ⚠️ Not replicated, so backups (Q11) are **required before production**.
+- **Q18:** storage = **any compatible CSI StorageClass**, now with **RWO** as the baseline and **TopoLVM** as the reference (re-decided in stage E; Longhorn is out; the TopoLVM spike passed in work item 10). ⚠️ Not replicated, so backups (Q11) are **required before production**.
 - **Storage words:** backend / driver / pool (= one connection, one in v1) / volume.
 - **Home is the only persistent thing.** Scratch is dead, long live 10 GiB homes.
 - **Sessions:** `starting → running → ended`. Outages and idle timeouts end sessions, and nothing is auto-recreated. You get a *Recreate* button.

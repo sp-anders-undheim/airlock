@@ -1,6 +1,6 @@
 # Stage E — Kubernetes (the short version)
 
-> Status: **Draft v0.3** · Human edition · **In progress** on branch `stage-e` · v4 · Full version: [E-kubernetes.md](E-kubernetes.md)
+> Status: **Draft v0.4** · Human edition · **In progress** on branch `stage-e` · v4 · Full version: [E-kubernetes.md](E-kubernetes.md)
 
 ## The big moves
 - ⚠️ **DinD is gone.** Compose, DinD and the Docker drivers are deleted on `stage-e`. The last DinD state lives on as the tag **`dind-edition`**.
@@ -12,7 +12,13 @@
 - **RWO instead of RWX.** A home attaches to one node at a time; all your sessions live on that node; different users spread out.
 - **TopoLVM** (local LVM volumes) is the reference: hard limits, online resize, runs on kind → **dev = prod storage**. Longhorn is out.
 - ⚠️ **Not replicated.** Node down = its users wait. Disk dead = homes gone. **Backups (Q11) are required before production.**
-- Fallbacks if TopoLVM on WSL2 sulks: OpenEBS LVM, then plain local-path with soft limits.
+- Fallbacks if TopoLVM on WSL2 sulks: OpenEBS LVM, then plain local-path with soft limits. **Not needed: the TopoLVM spike passed** (work item 10: hard limit, online resize, all on a loop file).
+
+## As built in work item 10 (your three calls)
+- **Sample images:** built on your host with `docker build`, pushed into the kind registry by a throwaway `crane` container. No in-cluster builder (H1).
+- **Kubeconfig:** the Core reads JSON kubeconfigs only (no YAML parser). In-cluster it uses its ServiceAccount anyway (H2).
+- **Dev secrets:** made on the host into `.secrets/`, then turned into Kubernetes Secrets; the chart only takes `existingSecret` (H3).
+- The runtime interface lost `Pull`: the Core asks the registry for the digest, the kubelet pulls. Starts show five steps.
 
 ```mermaid
 flowchart LR

@@ -1,6 +1,8 @@
 # Stage E — Kubernetes runtime and storage drivers
 
-> Status: **Draft v0.3** · Stage status: **in-progress** (branch `stage-e`) · Version: **v4** · Index: [README.md](README.md)
+> Status: **Draft v0.4** · Stage status: **in-progress** (branch `stage-e`) · Version: **v4** · Index: [README.md](README.md)
+>
+> v0.4 (2026-11-29, work item 10 as built): TopoLVM spike passed (reference backend confirmed, §E4); sample images are built on the host and pushed with `crane` instead of an in-cluster seeding Job (human decision H1, §E1); the Core reads JSON kubeconfigs only (H2, §E2); dev secrets are generated on the host and the chart only takes `existingSecret` (H3, §E7); the `runtime.Driver` reshape is recorded in §E3; make targets settled (§E1).
 >
 > v0.3 (2026-11-29, decisions by the human): Q49–Q56 decided, Q18 re-decided (RWO baseline, TopoLVM reference), Q11 required before production. **DinD, Docker Compose and the Docker runtime/storage drivers are removed**; all development and CI move to **kind**, including the dev tools (Samba AD, Keycloak, registry). The last DinD state is the git tag `dind-edition`. Stage E is developed on the branch `stage-e` and merged to `main` only when the E2E suite passes on kind.
 > v0.2: environment tiers, Helm chart for air-gapped installs, driver mapping, NetworkPolicy and pod hardening in scope. v0.1: first scope.
@@ -45,14 +47,14 @@ Replace the Docker runtime with a `kubernetes` runtime driver and a `kubernetes`
 | **Production** | Any conformant cluster | Any compatible StorageClass (§E4) | Hard | Real use |
 
 - **Documentation claims only kind** as tested until the production validation work item has passed on a distribution (Q54). OpenShift is not claimed.
-- Dev tools run **inside kind** too, from `deploy/dev/` (never in the released chart): Samba AD DC (runs unprivileged today), Keycloak, the local registry (TLS with a **dev CA**, to exercise the air-gap CA path), `demo-target`, an image-seeding Job (replaces the `seed-images` Compose service) and the dev CA itself.
+- Dev tools run **inside kind** too, from `deploy/dev/` (never in the released chart): Samba AD DC (runs unprivileged today), Keycloak, the local registry (TLS with a **dev CA**, to exercise the air-gap CA path), `demo-target`, the dev CA itself, and image seeding. **As built (work item 10, H1):** the sample images are built on the host with `docker build` and pushed into the in-cluster registry by a throwaway `crane` container on the `kind` Docker network (`make seed-images`, `make publish`, `make publish-tag`); no in-cluster builder and nothing privileged.
 - Host ports stay the same through kind `extraPortMappings`: web `localhost:8080`, SSH `localhost:2222`, Keycloak `localhost:8180`.
 - Host prerequisites (bootstrap, work item 09): Docker, `kind`, `kubectl`, `helm` (pinned versions, checksums), `lvm2` and a loop-backed volume group for TopoLVM (one-time, needs `sudo`). The WSL2 kernel (6.18, checked 2026-11-29) has device-mapper, loop devices and XFS.
-- Make targets (proposal, settled in work item 10): `make up` (create/refresh the kind cluster, build and load images, install `deploy/dev` + the chart), `make up-ldap` / `make up-oidc` (same, other config), `make down` (delete the cluster, keep nothing), `make e2e`, `make test` (adds `helm lint`/`helm template`). Every target bounded by `timeout`.
+- Make targets (settled in work item 10; logic in `scripts/dev/kind.sh`): `make up` (create/refresh the kind cluster, build and load images, install `deploy/dev` + the chart), `make up-ldap` / `make up-oidc` (same, other config), `make down` (delete the cluster, keep nothing), `make e2e`, `make test` (adds `helm lint`/`helm template`). Every target bounded by `timeout`.
 
 ## E2. Kubernetes API client
 
-- **Auth:** in-cluster service account (projected token re-read on rotation, CA from `/var/run/secrets/kubernetes.io/serviceaccount/`), and an out-of-cluster **kubeconfig subset** for development (one context; client cert/key or token; `certificate-authority(-data)`; no exec plugins).
+- **Auth:** in-cluster service account (projected token re-read on rotation, CA from `/var/run/secrets/kubernetes.io/serviceaccount/`), and an out-of-cluster **kubeconfig subset** for development (one context; client cert/key or token; `certificate-authority(-data)`; no exec plugins). **JSON only** (no YAML parser, Arch §10.2; human decision H2): `kubectl config view --raw --minify --flatten -o json`.
 - **Resources:** Pod, PVC, Secret (pull secrets), Event (pull errors), optionally Node and StorageClass (read-only, §E6).
 - **Watch** pods by label selector with `resourceVersion` and bookmarks; on `410 Gone` relist. Polling fallback; the reconciler must not depend on a watch staying open.
 - **Exec/attach:** WebSocket `v5.channel.k8s.io` (v5 adds the stdin close signal → `Stream.CloseWrite`). No SPDY fallback; version floor 1.31 (Q54).
@@ -72,7 +74,7 @@ Replace the Docker runtime with a `kubernetes` runtime driver and a `kubernetes`
 | `RemoveImage` | Not implemented (kubelet image GC) |
 | Prefetch on tag move | No-op in E (logged once); pre-pulling is a later optimisation |
 
-The `runtime.Driver` interface may be reshaped now that Docker is gone (e.g. `Pull` → `Resolve`, `Create`+`Start` → `Run`); that is the implementer's call, recorded in the work item.
+The `runtime.Driver` interface may be reshaped now that Docker is gone; that is the implementer's call, recorded in the work item. **As built (work item 10):** `Pull` is gone (the Core resolves digest and version with its registry client before creating the pod); `Create` creates the pod and `Start(id, progress)` waits for `Running`, reporting *Pulling* from pod events and returning a classified `StartError` (`pull`, `unschedulable_home`, …); `EnsurePullSecret`/`PrunePullSecrets` manage the Q55 Secrets; `Exec(id, uid, cmd)` has no env (the attach ID travels in the mux hello frame); `RemoveImage` stays and returns `ErrNotImplemented`. The start shows five steps: quota, resolve, home, pull, start.
 
 **Pod spec** (one Pod per session, created directly, `restartPolicy: Never`):
 
@@ -108,7 +110,7 @@ Image volumes (`volumes[].image`, on by default since 1.35, GA 1.36) can replace
 - Hard limit (the LV size), online expansion, capacity-aware scheduling (new users land on nodes with free space), no NFS or iSCSI. Red Hat's OpenShift LVM Storage (LVMS) is built on it.
 - Runs on kind with loop devices (TopoLVM's own demo). **Dev and production use the same storage.**
 - **Not replicated:** a node down → its users can't start sessions; a lost disk → those homes are lost. Hence **backups (Q11) are required before production**.
-- Spike at the start of work item 10: TopoLVM on kind under WSL2 (lvmd mode, loop-backed VG from work item 09, privileged node plugin).
+- Spike at the start of work item 10: TopoLVM on kind under WSL2 (lvmd mode, loop-backed VG from work item 09, privileged node plugin). **Result: passed** (chart 17.3.1 / app 0.42.1, lvmd DaemonSet, custom kind node image with `lvm2` and udev off, worker with `/dev` mounted, webhooks off so no cert-manager): PVC bound in 5 s, writes stop with `ENOSPC` at the size, online expansion 1 → 2 GiB works, the LV goes with the PVC. Fallbacks not needed.
 - Fallbacks, in order: OpenEBS LVM LocalPV (same model); then `local-path-provisioner` with **soft** quotas (the Core measures usage, warns, blocks new sessions; pool flag `hard_quota: false`, dev-only, a warning at start-up).
 - Upgrade path for replication later: Longhorn in RWO mode or an enterprise array (PowerScale). No Airlock code change; placement rules above cover both.
 - Rejected: Longhorn as the default (can't run on kind, NFS share-manager pod per RWX volume), OpenEBS Hostpath with XFS quotas (no resize), Piraeus/LINSTOR (DRBD kernel module in an air gap), Mayastor (hugepages, dedicated cores), Rook-Ceph (too heavy at this size), `csi-driver-nfs` (no enforced size).
@@ -168,7 +170,7 @@ One chart, `deploy/helm/airlock`, versioned with the release; `helm template` fo
 | Pull secrets for Airlock's own images | `global.imagePullSecrets` | Never reused for session images (Q55) |
 | `airlock-init` for session pods | rendered into the Core config (`runtime.kubernetes.init_image`) | |
 | CA bundle for the Core's outbound TLS | `global.caBundle.existingConfigMap` / `.existingSecret` / inline | Mounted and added via `SSL_CERT_DIR` next to the system CAs |
-| Secrets | `existingSecret` for each: DB password, per-gateway API secrets (Q56), SSH host key, registry credentials key (Q42), web TLS, LDAP bind password, OIDC client secret, SCIM token | Dev-only generation via a Job running `airlock-core gen-secrets`; no `lookup` |
+| Secrets | `existingSecret` for each: DB password, per-gateway API secrets (Q56), SSH host key, registry credentials key (Q42), web TLS, LDAP bind password, OIDC client secret, SCIM token | **As built (H3):** one `secrets.existingSecret` with the Core's files (gateways mount only `core_api_secret`) and `sshGateway.hostKey.existingSecret`; dev secrets are generated on the host (`airlock-core gen-secrets` in a container) and created with kubectl. The in-chart generation Job is deferred; no `lookup` |
 | Airlock config | `config` (object → JSON ConfigMap) or `existingConfigMap` | Mounted without `subPath` (hot reload) |
 | Exposure | SSH Service (type, port, IP, annotations, `externalTrafficPolicy`); web via Ingress **or** Gateway API `HTTPRoute` | ingress-nginx was retired in March 2026 |
 | PostgreSQL (Q51, decided) | external by default (`database.*`); `postgresql.enabled: true` deploys a single-instance StatefulSet for test and single-host installs | Bundled one: no backups, no HA, documented as such |
@@ -199,7 +201,7 @@ One chart, `deploy/helm/airlock`, versioned with the release; `helm template` fo
 
 | # | Decision |
 |---|----------|
-| Q18 | Re-decided: RWO baseline (RWX optional), TopoLVM reference backend (pending the spike), OpenEBS LVM / local-path fallbacks, Longhorn RWO or PowerScale for replication later |
+| Q18 | Re-decided: RWO baseline (RWX optional), TopoLVM reference backend (spike passed in work item 10), OpenEBS LVM / local-path fallbacks, Longhorn RWO or PowerScale for replication later |
 | Q49 | All dev and CI on kind; DinD, Compose and the Docker drivers removed; tag `dind-edition`, branch `stage-e`; dev tools inside kind, never in the chart |
 | Q50 | Helm only |
 | Q51 | PostgreSQL external by default, optional bundled StatefulSet |
