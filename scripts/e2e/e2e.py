@@ -399,6 +399,9 @@ def main():
     import catalogue_checks
     catalogue_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp, admin_pw=admin_pw,
                                                user=USER, password=PASSWORD))
+    import catalogue_ui_checks
+    catalogue_ui_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, Web=Web, Session=Session, ROOT=ROOT, WEB=WEB, admin_pw=admin_pw,
+                                                  user=USER, password=PASSWORD, pwfile=pwfile))
 
     # cleanup
     try:

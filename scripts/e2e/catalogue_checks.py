@@ -219,6 +219,11 @@ def run(c):
         assert sh(inspect).returncode == 0, "local image removed while a session uses it"
         assert not tags_of(image())["1.0"].get("local_removed_at"), "marked removed while in use"
         assert audit("image.tag_eol"), "image.tag_eol not audited"
+        # Q41 / work item 08 (E4): restart offers the newest tag; the restart request switches the session to it.
+        newest = s["newest_tag"]
+        user.api("POST", f"/sessions/{n}/restart", {"tag": newest, "use_newer": True}, ok=(200, 202))
+        s = user.wait_state(n, "running", timeout=240)
+        assert s["tag"] == newest and not s.get("tag_deprecated"), s
         user.api("POST", f"/sessions/{n}/stop", ok=(200, 202, 204))
         user.wait_state(n, "ended", timeout=60)
         api("POST", "/admin/images/check?wait=1")
@@ -227,8 +232,8 @@ def run(c):
         assert sh(inspect).returncode != 0, "local image still present after the EOL cleanup"
         ev = audit("image.local_removed")
         assert ev and f"{repo}:1.0" in ev[0]["data"]["refs"], ev
-    check("EOL: running session keeps going (shows deprecated + newest tag), no new sessions; local image removed only "
-          "once unused; audited", eol_cleanup)
+    check("EOL: running session keeps going (shows deprecated + newest tag), no new sessions; restart switches to the newest "
+          "tag; local image removed only once unused; audited", eol_cleanup)
 
     # k
     def audit_no_secrets():
