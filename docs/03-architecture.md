@@ -1,6 +1,6 @@
 # Airlock — Architecture (conceptual)
 
-> Status: **Draft v0.10**. v0.10 (work item 06, stage C1/C2): named registries and the Core's own registry client (§6.1), credential encryption (Q42), C6 and the registry config (§9), §10.2 rows. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39). v0.7 (work item 03): the provider set and the LDAP provider as built (§3), key logins for every provider (§3.1), auth audit events (§8), the bootstrap-only `auth`/`server` sections (§9) and the LDAP client modules (§10.2). v0.8 (work item 04): the OIDC provider and the gateway/Core split of the redirect flow (§3), SAML not planned (§10.2, pending the human). v0.9 (work item 05): provisioning (§3.2: auto-provisioning rules, access-request switch, SCIM 2.0, LDAP directory sync, username mapping, RP-initiated logout), the new audit events (§8) and settings (§9), SAML dropped (§10.2, decided).
+> Status: **Draft v0.11**. v0.11 (work item 07, stage C3/C4): OCI labels in the image contract (C5), metadata detection, tag discovery and rules (§6.2), the EOL cleanup (§2, §4 `RemoveImage`), catalogue audit events (§8), `catalogue.discovery_interval` and the config keys `rules`, `group`, `rule_defaults` (§9). v0.10 (work item 06, stage C1/C2): named registries and the Core's own registry client (§6.1), credential encryption (Q42), C6 and the registry config (§9), §10.2 rows. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39). v0.7 (work item 03): the provider set and the LDAP provider as built (§3), key logins for every provider (§3.1), auth audit events (§8), the bootstrap-only `auth`/`server` sections (§9) and the LDAP client modules (§10.2). v0.8 (work item 04): the OIDC provider and the gateway/Core split of the redirect flow (§3), SAML not planned (§10.2, pending the human). v0.9 (work item 05): provisioning (§3.2: auto-provisioning rules, access-request switch, SCIM 2.0, LDAP directory sync, username mapping, RP-initiated logout), the new audit events (§8) and settings (§9), SAML dropped (§10.2, decided).
 
 ## 1. Component overview
 
@@ -115,7 +115,7 @@ One interface, two implementations. **Both are first-class in the code**, but th
 
 ```
 RuntimeDriver
-  create(session_spec) · start · stop · remove · attach(tty) · exec · list · stats · pull
+  create(session_spec) · start · stop · remove · attach(tty) · exec · list · stats · pull · remove_image (EOL cleanup, §6.2)
 session_spec = { image@digest, user uid/gid, cpu, memory, mounts[home, shared…], env, labels }
 ```
 
@@ -208,7 +208,7 @@ Any image in the catalogue, including custom images, must follow this contract s
 | C2 | Works with an **arbitrary non-root UID/GID** injected at runtime. Airlock creates the passwd entry and sets `HOME=/home/<user>`. |
 | C3 | No required `ENTRYPOINT`/`CMD` behaviour. Airlock overrides it with its own init. |
 | C4 | Doesn't write outside `/home/<user>` and `/tmp` at runtime, so it works with a read-only root filesystem. |
-| C5 | Labels: `airlock.image=true`, `airlock.description`, `airlock.tools` (a list), and `airlock.root=optional` if it is an opt-in sudo image. |
+| C5 | Labels: `airlock.image=true`, `airlock.description`, `airlock.tools` (comma-separated, or a JSON array starting with `[`), `airlock.version`, and `airlock.root=optional` if it is an opt-in sudo image. **Recommended** next to them (stage C3): the OCI labels `org.opencontainers.image.description`, `org.opencontainers.image.version`, `org.opencontainers.image.source` and `org.opencontainers.image.documentation` (http(s) links). Optional: `airlock.group`. The Core reads them from the registry (§6.2) and pre-fills the catalogue entry; `airlock.*` wins over the OCI label where both exist. |
 | C6 | Pushed to one of the **named registries** (§6.1). A catalogue image is a registry key + a path. Users with the `image:custom` permission may start other paths, but only under a registry that allows custom paths. |
 | C7 | Built and patched regularly by an **image pipeline outside Airlock**. Tags are immutable, and the pipeline moves `latest`. |
 | C8 | Includes the OpenSSH **client**. It must **not** run an SSH server. |
@@ -232,6 +232,40 @@ Stage C1/C2 (work item 06). Airlock pulls from **named registries**; registries 
 - **Sources:** registries come from the config file (`managed_by: config`, read-only in the UI, hot reload) and, when `registry.ui_managed` is on, from the admin UI (`managed_by: ui`). A config registry removed from the file stays and becomes UI-managed (Q7a default), keeping its password file until an admin replaces the credential.
 - **UI-entered credentials (Q42):** stored in PostgreSQL sealed with **AES-256-GCM** (ciphertext = version, key id, nonce, sealed data; the registry key is bound as additional data). The key comes from a Core-only file (`registry.credentials_key_files`, base64 of 32 random bytes; a Compose secret or a Kubernetes Secret). **Rotation:** the first file encrypts and every listed file decrypts; at start-up the Core re-encrypts rows sealed with an older key (`registry.credentials_rekeyed`), then the old file can be removed. **Lost key:** the Core starts anyway; affected registries get status `key_missing` (*credentials unreadable, re-enter*), pulls from them fail with a clear error, `registry.credentials_unreadable` is audited, and an admin re-enters the credential. There is no recovery path.
 - **Custom CA and the runtime:** the Core's client trusts the registry's custom CA, but the runtime that pulls must trust it too (DinD: `/etc/docker/certs.d/<host>/ca.crt`; Kubernetes: the nodes' containerd). Airlock does not distribute CAs to the runtime.
+
+### 6.2 Metadata detection, tag discovery and rules
+
+Stage C3/C4 (work item 07). Pure logic in `internal/core/catalogue` (no database access), state in `images` / `image_tags` / `registry_rule_defaults` (migration 0006).
+
+**Metadata (C3).** The Core reads the image config blob through the registry client (manifest → config, `linux/amd64` for multi-arch images; no pull) and detects: description (`airlock.description`, else `org.opencontainers.image.description`), tools (`airlock.tools`), version (`airlock.version`, else `org.opencontainers.image.version`; also per tag), source and docs links (`org.opencontainers.image.source|documentation`, http(s) only), group (`airlock.group`). Label values are untrusted and length-limited. Detected values are defaults; each field can be **overridden**, and an override **sticks** when later tags bring different labels. A field the admin fills in while nothing was detected counts as overridden (*manual*); the description is required. The reconciler refreshes the detected values from the **newest approved tag**. Config-file values (`description`, `tools`, `group`) are locked overrides.
+
+**Tag states.** `approved` · `discovered` (seen in the registry, waiting) · `ignored` (matches the ignore pattern, or ignored by an admin); plus `deprecated` and an end-of-life date as before. Every tag stores **how** it got its state (`config`, `admin`, `rule`, `tracked`, `discovery`) with the rule text or admin name, and who deprecated it (`config`, `admin`, `rule` + reason), so the admin UI shows hints such as *auto-approved by rule `^\d+\.\d+$`* or *auto-deprecated: keep newest 4*. Users only ever see approved tags.
+
+**Newest** (work item 07, D2): the push time is the image config's `created` when plausible (2000-01-01 … now + 1 day), else the first time Airlock saw the digest; ties: moving tags first, then version-aware tag order. The user catalogue lists tags newest first.
+
+**Rules (Q40/Q41), per image, JSON:**
+
+```jsonc
+{ "release_preset": "x.y",            // x.y | x.y.z | YYYY.MM | custom (+ "release_pattern": Go regexp, anchored, ≤ 200 chars)
+  "auto_approve": true,               // approve discovered tags matching the release pattern
+  "tracked": ["latest", "production"],// tracked moving tags: approved, never deprecated
+  "ignore_pattern": "^sha-|^pr-",     // searched (not anchored): matching tags never reach the inbox
+  "keep_newest": 4,                   // keep the newest N approved release tags, deprecate older ones (0 = off)
+  "older_than_days": 0,               // also deprecate release tags older than X days (never the newest; 0 = off)
+  "eol_days": 30 }                    // end of life = deprecation date + N days
+```
+
+- Auto-deprecation never touches tracked tags, config-pinned tags, tags whose push time is unknown yet, or tags with an admin decision on deprecation (an admin *undeprecate* sticks).
+- New images start from the registry's **rule defaults** (`registry_rule_defaults`; locked when set in the config file, decision D7), else the **built-in defaults** (work item 07, D6): preset `x.y.z`, auto-approve **off**, track `latest`, ignore `^sha-|^pr-`, keep newest 4, EOL 30 days.
+- The **dry run** evaluates proposed rules on the image's stored tags with the same function the save and the reconciler use; saving applies exactly that plan.
+
+**Discovery (C4).** Every `catalogue.discovery_interval` (default 15 min, `0` = off; Docker Hub at most hourly) and on *Check now*, per image: `tags/list` (paginated) → new tags matching the ignore pattern are stored as `ignored` without further requests; the others get their config read (≤ 20 per image and run, ≤ 5 on Docker Hub; the rest next run) and are stored as `discovered` → the rules run → detected metadata is refreshed. A `429` backs the registry off for `Retry-After` (default 15 min) for discovery and digest checks. One run at a time per Core.
+
+**Config images** (work item 07, D1): discovery runs only for config images that carry `rules`; their listed tags are pinned (never auto-deprecated, `deprecated`/`eol` from the file); discovered and rule-approved tags live in the state store and are read-only in the UI.
+
+**Digest checks** (every minute, approved tags): `HEAD` the manifest; when a tag moved, read version, labels and created time from the config blob, prefetch the image (unless deprecated), flag running sessions as *newer available* and audit `image.tag_moved`.
+
+**End of life** (§2): a tag past its EOL date can't start sessions; running sessions continue and show *deprecated* with the newest usable tag (restart/recreate may switch to it). Once **no non-ended session** uses the tag (by tag or digest), the reconciler removes the local image (`repo:tag`, and `repo@digest` unless a live tag shares the digest) through `RuntimeDriver.RemoveImage` (Docker: not forced, a container still using it blocks it; Kubernetes: not implemented, the kubelet's image GC applies). Work item 07, D4: immediately, no extra grace.
 
 ## 7. Storage layout inside a session
 
@@ -312,6 +346,7 @@ v1 events, all structured and forwarded to the SIEM:
 - SSH key added and deleted (user, channel, source IP, key type, fingerprint, title)
 - Session create, attach, detach, takeover, stop, restart, recreate, end (with reason) and remove (user, image@tag, session id)
 - **Outbound connections** (user, session, destination IP:port, time). These come from the container network layer (for example conntrack or flow logs on the session network), so users can't bypass them.
+- Catalogue automation (§6.2, Core, channel `system`, never credentials): `image.tag_discovered` (one per image and run: new tags, ignored count), `image.tag_auto_approved` (`by` rule or tracked, the rule), `image.tag_auto_ignored` / `image.tag_auto_unignored`, `image.tag_auto_deprecated` (reason, EOL), `image.tag_moved` (versions, prefetched), `image.tag_eol`, `image.local_removed` (refs), `image.metadata_detected` (changed fields, which of them stay overridden), `image.check_failed` (on a new error kind). Each carries `trigger` (`schedule`, `check`, `created`, `rules_saved`). Admin: `admin.image.saved` (overrides, rules, approved tags), `admin.image.rules_saved`, `admin.image.tag_approved` (`tracked`), `admin.image.tag_ignored`, `admin.image.tag_saved|tag_deleted|deleted|checked`, `admin.registry.rule_defaults_saved`
 - Admin actions (user, role, quota and catalogue changes); registries (§6.1): `admin.registry.created`, `admin.registry.updated` (changed field names, never values of secrets), `admin.registry.deleted`, `admin.registry.tested` (status), and from the Core `registry.credentials_rekeyed` / `registry.credentials_unreadable` (Q42); `config.applied` counts registries
 
 Later: full session recording (asciicast) and file transfer logging.
@@ -353,6 +388,14 @@ Secrets in the config file, such as an LDAP bind password, should be **reference
   ]
 },
 "images": [{ "name": "ansible", "registry": "proget-ops", "path": "airlock/ansible", "tags": [{ "tag": "latest" }] }]
+```
+
+**Catalogue** (§6.2): `catalogue.discovery_interval` is an ordinary setting (duration, default `15m`, `"0"` = off; UI-editable, lockable from `settings`). Images may carry `group` and `rules` (discovery for a config image needs `rules`); registries may carry `rule_defaults` (locked in the UI). Example:
+
+```jsonc
+{ "key": "proget-ops", "url": "proget.example.com/docker-ops", "auth": "token", "username": "airlock-ops",
+  "password_file": "/secrets/proget_ops_token",
+  "rule_defaults": { "release_preset": "x.y", "auto_approve": true, "tracked": ["latest"], "keep_newest": 4, "eol_days": 30 } }
 ```
 
 **Bootstrap-only sections:** `runtime`, `storage`, `registry.ui_managed` and `registry.credentials_key_files`, `server` (name, `web_url` = the public web address used in SSH login messages) and `auth` (the external provider, Q39) are read at start-up. A hot reload that changes `auth` or `server` is logged and ignored until the Core restarts, because `auth` references secret files (bind password, CA bundle) that only the Core reads. Providers are config-file only and shown read-only in the admin UI. The same applies to `auth.scim` (token file), `username_mapping`, `idp_logout` and `post_logout_redirect_url`. The **provisioning policy** is in ordinary settings instead (UI-editable, lockable from the config file's `settings` section, hot reload): `auth.auto_provision` and `scim.group_roles` (JSON values validated by the Core), `auth.access_requests` (bool) and `auth.ldap_sync.interval` (duration, `"0"` = off) (§3.2).

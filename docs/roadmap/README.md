@@ -1,6 +1,6 @@
 # Airlock — Roadmap
 
-> Status: **Draft v0.5**. v0.5: stage C started as **v3** (work items 06–08). Lists the planned stages after the v1 PoC. Each stage is described briefly in its own file; the detailed design is written when the stage starts (in a work item `PLAN.md` and, where needed, the design docs). v0.2: stage B started as **v2**. v0.3: stage B **done** (work items 03 and 04). v0.4: stage B extended with provisioning (B7–B9, work item 05), back to in-progress, then done again (work item 05 finished).
+> Status: **Draft v0.6**. v0.6: work items 06 and 07 of stage C done. v0.5: stage C started as **v3** (work items 06–08). Lists the planned stages after the v1 PoC. Each stage is described briefly in its own file; the detailed design is written when the stage starts (in a work item `PLAN.md` and, where needed, the design docs). v0.2: stage B started as **v2**. v0.3: stage B **done** (work items 03 and 04). v0.4: stage B extended with provisioning (B7–B9, work item 05), back to in-progress, then done again (work item 05 finished).
 
 ## 1. Stages, versions and work items
 
@@ -24,7 +24,7 @@ Rules:
 |-------|-------|--------|---------|------------|------------|------|
 | A | v1 proof of concept | done | v1 | — | `work/01-airlock-v1-poc` | — |
 | B | Auth providers (LDAP, OIDC, provisioning/SCIM; SAML dropped) | **done** | **v2** | — | `work/02-auth-mockups` ✅, `work/03-auth-ldap-requests` ✅, `work/04-auth-oidc` ✅, `work/05-auth-provisioning` ✅ | [B-auth-providers.md](B-auth-providers.md) |
-| C | Image catalogue: registries, tags, auto-detection, UI | **in-progress** | **v3** | — (D's scope merged in) | `work/06-registry-client` 🚧, `work/07-tag-discovery` (planned), `work/08-catalogue-ui` (planned) | [C-image-catalogue.md](C-image-catalogue.md) |
+| C | Image catalogue: registries, tags, auto-detection, UI | **in-progress** | **v3** | — (D's scope merged in) | `work/06-registry-client` ✅, `work/07-tag-discovery` ✅, `work/08-catalogue-ui` (planned) | [C-image-catalogue.md](C-image-catalogue.md) |
 | D | *Image catalogue frontend* | **merged into C** | — | — | — | see [C](C-image-catalogue.md) |
 | E | Kubernetes runtime and storage drivers | planned | — | — | — | [E-kubernetes.md](E-kubernetes.md) |
 | F | Users and roles UI at scale | planned | — | B (access requests, provider column) | — | [F-users-roles-ui.md](F-users-roles-ui.md) |

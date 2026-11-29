@@ -1,6 +1,6 @@
 # Stage C — Image catalogue (backend and frontend)
 
-> Status: **Draft v0.3** · Stage status: **in-progress** (v3) · Index: [README.md](README.md) · Includes the scope of the former stage **D** (merged 2026-11-28). v0.2: C5 web mockups approved ([mockups/web/image-catalogue/APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md)); image logos are out. v0.3: stage started as **v3**; split into work items 06–08; Q40–Q42 decided; C1/C2 built in work item 06.
+> Status: **Draft v0.4** · Stage status: **in-progress** (v3) · Index: [README.md](README.md) · Includes the scope of the former stage **D** (merged 2026-11-28). v0.2: C5 web mockups approved ([mockups/web/image-catalogue/APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md)); image logos are out. v0.3: stage started as **v3**; split into work items 06–08; Q40–Q42 decided; C1/C2 built in work item 06. v0.4: C3/C4 built in work item 07 (backend + API; details in [Arch §6.2](../03-architecture.md#62-metadata-detection-tag-discovery-and-rules)).
 
 ## Goal
 
@@ -106,6 +106,6 @@ Make the catalogue work with several real registries and many images, with less 
 | Work item | Scope | Status |
 |-----------|-------|--------|
 | (mockups) | Web mockup rounds: user catalogue, admin catalogue, add-image flow, registries | done (approved 2026-11-29); the optional CLI picker round is still open |
-| [`work/06-registry-client`](../../work/06-registry-client/) | C1 + C2: named registries (config, UI-managed with encrypted credentials), own Registry v2 client, credentials by key, image = key + path, registry admin API, dev stack with two feeds on one host. v1 was never released, so no data migration (old local data is wiped) | in progress |
-| `work/07-tag-discovery` | C3 + C4: label detection with overrides, tag discovery, auto-approve / auto-deprecate rules (Q40/Q41) with dry run and per-registry defaults, audit, EOL image cleanup | planned |
+| [`work/06-registry-client`](../../work/06-registry-client/) | C1 + C2: named registries (config, UI-managed with encrypted credentials), own Registry v2 client, credentials by key, image = key + path, registry admin API, dev stack with two feeds on one host. v1 was never released, so no data migration (old local data is wiped) | done |
+| [`work/07-tag-discovery`](../../work/07-tag-discovery/) | C3 + C4: label detection with overrides, tag discovery, auto-approve / auto-deprecate rules (Q40/Q41) with dry run and per-registry defaults, audit, EOL image cleanup. Backend + API + a minimal admin UI; human decisions D1–D7 (config images need `rules`, newest = created else first seen, 15 min / Docker Hub hourly, immediate EOL cleanup, tools as CSV or JSON, built-in defaults with auto-approve off, config `rule_defaults` locked) | done |
 | `work/08-catalogue-ui` | C5: the approved mockup (user catalogue, Start session modal, admin catalogue, add-image flow, registries modal), SSH picker search, reuse in the workspace New session modal | planned |

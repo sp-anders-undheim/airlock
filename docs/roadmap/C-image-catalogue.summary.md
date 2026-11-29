@@ -1,6 +1,6 @@
 # Stage C — Image catalogue (the short version)
 
-> Status: **Draft v0.3** · Human edition · **In progress (v3)** · Full version: [C-image-catalogue.md](C-image-catalogue.md) · Former stage **D** lives here now.
+> Status: **Draft v0.4** · Human edition · **In progress (v3)** · Full version: [C-image-catalogue.md](C-image-catalogue.md) · Former stage **D** lives here now.
 
 ## What you get
 - **Named registries:** `proget-ops`, `jfrog-dba`, `harbor`, `dockerhub`… each with its own login. Two feeds on one ProGet host? Fine.
@@ -32,8 +32,8 @@ flowchart LR
 ## How it's being built
 | Work item | What | Status |
 |-----------|------|--------|
-| 06 registry-client | named registries, own registry client, encrypted UI credentials, image = registry + path | 🚧 |
-| 07 tag-discovery | labels → metadata, discovered tags, approve/deprecate rules, EOL cleanup | planned |
+| 06 registry-client | named registries, own registry client, encrypted UI credentials, image = registry + path | ✅ |
+| 07 tag-discovery | labels → metadata, discovered tags, approve/deprecate rules, EOL cleanup (backend + API) | ✅ |
 | 08 catalogue-ui | the approved mockup, SSH picker search | planned |
 
 ## Decided (2026-11-29)

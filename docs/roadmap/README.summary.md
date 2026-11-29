@@ -1,6 +1,6 @@
 # Airlock — Roadmap (the short version)
 
-> Status: **Draft v0.5** · Human edition · Full version: [README.md](README.md)
+> Status: **Draft v0.6** · Human edition · Full version: [README.md](README.md)
 
 ## How the naming works
 - **Letters** (A, B, C…) = stages. They only identify a stage, they don't set the order. No more "step 1.1.3-final-v2".
@@ -14,7 +14,7 @@
 |-|-------|--------|
 | A | v1 PoC | ✅ done (v1) |
 | B | Auth providers: LDAP **or** OIDC, provisioning (SCIM, auto-provisioning, directory sync) | ✅ **done (v2)**: LDAP, OIDC, access requests, provisioning (SCIM, auto-provisioning, directory sync); SAML dropped |
-| C | Image catalogue: registries, tags, auto-detect, UI (**D merged in**) | 🚧 **in progress (v3)**: 06 registry client, then 07 tag discovery, 08 catalogue UI |
+| C | Image catalogue: registries, tags, auto-detect, UI (**D merged in**) | 🚧 **in progress (v3)**: 06 registry client ✅, 07 tag discovery ✅, next 08 catalogue UI |
 | D | ~~Catalogue frontend~~ → merged into C | merged |
 | E | Kubernetes runtime + storage (the production blocker) | planned |
 | F | Users & roles UI for 100+ users | planned |

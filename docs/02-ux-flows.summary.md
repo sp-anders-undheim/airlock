@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.12** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.13** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -115,6 +115,8 @@ flowchart LR
 - Every row has a bright **▶** button → **Start session** modal with the 3 newest approved tags and *Show all*. Deprecated = warning, end of life = struck through.
 - **Admins:** image table + inbox of discovered tags, image page with rules and a dry run, and **Add image** = registry dropdown + path → labels pre-fill the rest (override anything).
 - **Registries:** grouped by host, add/edit/view in one modal, credentials write-only. Config ones are read-only. Lost encryption key → *credentials unreadable, re-enter* (Q42).
+- **"Newest"** = when the image was built (or first seen, if the builder lied about the date). Sessions on a deprecated tag keep running, say so, and offer the newest tag on restart.
+- Discovered and ignored tags **never** reach users. *Unapprove* = ignore, so the rule doesn't sneak it back in.
 - **No logos.** No changelog either (for now).
 
 ```mermaid

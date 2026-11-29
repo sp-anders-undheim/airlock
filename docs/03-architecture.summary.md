@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.10** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.11** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -76,6 +76,20 @@ flowchart LR
 - **Q42:** UI-entered passwords are AES-256-GCM-encrypted with a key file only the Core reads. Rotate by putting the new key first; lose it and admins re-type the passwords (status *key_missing*), but nothing falls over.
 - A custom CA must also be trusted by whatever pulls (DinD / the nodes). We don't push CAs around.
 
+## Tag discovery and rules (stage C, work item 07)
+```mermaid
+flowchart LR
+  pipe[image pipeline] -->|push 2.19, sha-1a2b| reg[(registry)]
+  rec[Core reconciler<br/>every 15 min / Check now] -->|tags/list + config blob| reg
+  rec --> ign[sha-… → ignored]
+  rec --> disc[2.19 → discovered] -->|rule x.y| ok[approved]
+  ok -->|keep newest 4| dep[2.14 deprecated<br/>EOL +30 d] -->|EOL passed, nobody uses it| rm[local image removed]
+```
+- **Labels fill in the catalogue:** `airlock.*` first, else the OCI labels (`org.opencontainers.image.description|version|source|documentation`). Admins can override any field, and an override **sticks** when the next tag says something else.
+- **Rules per image (Q40/Q41):** release pattern (x.y, x.y.z, YYYY.MM or your own regex) + tracked moving tags + an ignore pattern for CI junk; keep the newest N, optionally *older than X days*, end of life 30 days later. Moving tags are never deprecated. The **dry run** is literally the same function as saving.
+- New images start from the **registry's rule defaults**; without them, auto-approve is **off** (inbox only). Config images get discovery only if the file gives them `rules`.
+- Every automatic change is **audited** and the reason is kept on the tag (*auto-approved by rule …*). Users only ever see approved tags, newest first.
+
 ## Runtimes
 - **DinD = dev/PoC only.** One Docker Compose stack, easy, and not for production.
 - **Kubernetes = every production deployment**, including single-host (single-node k3s). Any flavour; we test on RKE2/k3s.
@@ -122,6 +136,7 @@ flowchart TD
   L -->|removed from file| R[Shadowed UI value returns<br/>or built-in default]
 ```
 - The config file is **JSON with comments** and hot-reloads. Environment variables are for bootstrap only.
+- New setting `catalogue.discovery_interval` (15 min, `0` = off; Docker Hub never more than hourly, it bites).
 - Except the `auth` and `server` sections and `registry.ui_managed` / the credentials key files: read at start-up. Change them, restart the Core. The registry list itself hot-reloads.
 
 ## Things you need to decide / look at

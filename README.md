@@ -286,7 +286,7 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 |------|-----|----------|
 | Users & roles | Create a user `carol` with a password; Edit roles; Disable; Reset password; Delete | Works for carol. `admin`, `alice`, `bob` show **Managed by config** and their buttons are disabled. A disabled user can't log in (SSH or web) |
 | Login & keys | Set *Max SSH keys per user* to 2, Save | Users see `SSH keys (n/2)` and *Key limit reached* when full |
-| Image catalogue | On *base*: buttons are disabled (**Managed by config**). Add a new image `tools` with registry `local` and path `net-tools`, then add tag `1.0`, Deprecate it with an end-of-life date in the past and *Save EOL* | Users see `tools` in the picker; the deprecated tag is flagged and, past its EOL, struck through and refused (*reached its end of life*) |
+| Image catalogue | On *base*: buttons are disabled (**Managed by config**). *Add image* `tools`, registry `local`, path `net-tools`, click *Detect labels and tags* (description and tools fill in from the labels), Save. Then Deprecate a tag, set an end-of-life date in the past and *Save EOL* | Users see `tools` in the picker; the deprecated tag is flagged and, past its EOL, struck through and refused (*reached its end of life*). See *Tag discovery and rules* below for the automatic part |
 | Registries (API only until work item 08) | `GET /api/admin/registries` in the browser's dev tools, or see *Registries* below | `local` and `local-dev` (same host, different logins) and `dockerhub`; credentials show as `set` with their file path, never the password |
 | Quotas | Defaults; per-role and per-user overrides. Set alice's *Home size* to 1 (GiB) with ✓ | Alice's meter shows `/ 1 GiB` (that's how you resize a home). bob's home size shows **Managed by config** |
 | Statistics | | Active sessions (with an admin **Stop**), usage per image, storage per user, a logins-over-time chart |
@@ -320,6 +320,23 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 - **Key rotation:** add a new key file **first** in `credentials_key_files` (keep the old one listed), restart the Core (it re-encrypts), then remove the old file. **Lost key:** the Core still starts; affected registries show `key_missing` and need their credential re-entered.
 - **Upgrading from an older checkout:** the database schema changed (images are key + path now) and v1 was never released, so run `make reset && make up`.
 
+## Tag discovery and rules (stage C, work item 07)
+
+The Core lists the tags of catalogue images every `catalogue.discovery_interval` (default 15 min; *Admin › Image catalogue › Check now* runs it at once), reads the labels from the registry (no pull) and applies per-image rules. Design: [Arch §6.2](docs/03-architecture.md#62-metadata-detection-tag-discovery-and-rules).
+
+| Try | Expected |
+|-----|----------|
+| `make publish IMAGE=ansible VERSION=1.1`, then *Check now* on `ansible` | `1.1` appears as **approved** with *auto-approved by rule `^\d+\.\d+$`*: the config gives `ansible` rules (x.y, track `latest`, keep 4). Its rows are read-only (🔒 config) |
+| `make publish-tag IMAGE=base DEST=demo TAGS=1.0,latest`, then *Add image* `demo` (registry `local`, path `demo`) | Description, tools, version, source/docs links are pre-filled from the labels; `latest` and `1.0` are approved by `local`'s rule defaults |
+| `make publish-tag IMAGE=base DEST=demo TAGS=sha-1a2b3c` and `... TAGS=1.1-rc1`, *Check now* | `sha-…` is **ignored** (only counted); `1.1-rc1` is **discovered** (*doesn't match …*) with *Approve · Approve as tracked · Ignore* |
+| Push `TAGS=1.2`, `1.3`, `1.4`, `1.5` the same way (add `DESCRIPTION="New text"` to one), *Check now* | New releases are approved, the oldest beyond *keep newest 4* get **deprecated** with end of life +30 days (*auto-deprecated: keep newest 4*). The detected description changes; an overridden one stays |
+| *Rules…* on `demo`: change *keep newest* to 1, *Dry run*, then *Save rules* | The dry run lists exactly what saving then does |
+| Set a deprecated tag's EOL to yesterday (*Save EOL*), *Check now* | No new sessions on it; once no session uses it, its local image is removed (`image.local_removed` in the audit log) |
+
+- API (through the web gateway, admin session): `POST /api/admin/images/detect`, `GET|PUT /api/admin/images/<name>/rules`, `POST …/rules/dry-run`, `POST …/tags/<tag>/approve|ignore`, `GET /api/admin/discovered`, `POST /api/admin/discovered/bulk`, `GET /api/admin/catalogue/activity`, `GET|PUT /api/admin/registries/<key>/rule-defaults`, `POST /api/admin/images/<name>/check`. Shapes: [work/07-tag-discovery/HANDOVER.md](work/07-tag-discovery/HANDOVER.md).
+- Every automatic change is audited (`image.tag_discovered`, `image.tag_auto_approved`, `image.tag_auto_deprecated`, `image.tag_eol`, `image.local_removed`, …) and the reason is stored on the tag.
+- **Upgrading from an older checkout:** the schema changed again (migration 0006); run `make reset && make up`.
+
 ## Logs and audit events
 
 - Every component logs structured JSON to stdout: `docker compose logs -f core` (or `make logs`). Requests carry an `X-Request-ID` across gateway → Core, visible as `request_id`.
@@ -338,8 +355,9 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 | `make up-oidc` / `make reset-oidc` | Start in OIDC mode with the simulated IdP (Keycloak); re-create only Keycloak |
 | `make creds` | Print the demo passwords |
 | `make test` | `go vet` + unit tests, in `golang:1.27-alpine` |
-| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage; in OIDC mode SSO login, step-up, key + SSH, access request, bad state and an IdP outage |
+| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage; in OIDC mode SSO login, step-up, key + SSH, access request, bad state and an IdP outage; in every mode registries and the catalogue (detection, discovery, rules + dry run, overrides, inbox, EOL cleanup) |
 | `make publish IMAGE=base VERSION=1.2` | Publish a newer sample image and move `latest` |
+| `make publish-tag IMAGE=base DEST=demo TAGS=2.1,latest [VERSION=…] [DESCRIPTION=…]` | Build a sample image and push it as `registry:5000/airlock/<DEST>:<tag>` for each tag (tag discovery demos and E2E) |
 | `make vendor` | `go mod tidy` + `go mod vendor` |
 | `make reset` | Wipe all state |
 
