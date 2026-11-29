@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.13** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.14** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -40,6 +40,7 @@ flowchart LR
 - **Detach = `Ctrl-g` then `q`** (a prefix, changeable). `Ctrl-g Ctrl-g` sends `Ctrl-g` through.
 - **Themes:** Default, Solarized, Nord, Gruvbox, Dracula, Monochrome × Rich/Muted accents. `Enter` applies, `R` reverts, no live preview.
 - `Esc` and `q` both mean "back". On the intro, `q` quits.
+- **Image picker search** (stage C): just start typing (or `/`) and the list shrinks to matching names, descriptions and tools. `Esc` clears. Fifty images, zero scrolling marathons.
 - **Shortcuts for power users:** `ssh -t alice@airlock resume 2`, `… new ansible:2.15`, `… ls`
 - **No SFTP/SCP in v1.** SFTP to your home is pinned for later (Q32). Move files from inside the session.
 
@@ -115,7 +116,8 @@ flowchart LR
 - Every row has a bright **▶** button → **Start session** modal with the 3 newest approved tags and *Show all*. Deprecated = warning, end of life = struck through.
 - **Admins:** image table + inbox of discovered tags, image page with rules and a dry run, and **Add image** = registry dropdown + path → labels pre-fill the rest (override anything).
 - **Registries:** grouped by host, add/edit/view in one modal, credentials write-only. Config ones are read-only. Lost encryption key → *credentials unreadable, re-enter* (Q42).
-- **"Newest"** = when the image was built (or first seen, if the builder lied about the date). Sessions on a deprecated tag keep running, say so, and offer the newest tag on restart.
+- Your sort, columns, grouping and ★-first choice are **saved on the server**, so they follow you to the next browser. Groups go A–Z, the ungrouped huddle under *Other*.
+- **"Newest"** = when the image was built (or first seen, if the builder lied about the date). Sessions on a deprecated tag keep running, say so (*! deprecated*), and Restart asks *Use 2.18* / *Keep 2.14* — on the web and over SSH.
 - Discovered and ignored tags **never** reach users. *Unapprove* = ignore, so the rule doesn't sneak it back in.
 - **No logos.** No changelog either (for now).
 

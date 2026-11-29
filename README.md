@@ -286,8 +286,8 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 |------|-----|----------|
 | Users & roles | Create a user `carol` with a password; Edit roles; Disable; Reset password; Delete | Works for carol. `admin`, `alice`, `bob` show **Managed by config** and their buttons are disabled. A disabled user can't log in (SSH or web) |
 | Login & keys | Set *Max SSH keys per user* to 2, Save | Users see `SSH keys (n/2)` and *Key limit reached* when full |
-| Image catalogue | On *base*: buttons are disabled (**Managed by config**). *Add image* `tools`, registry `local`, path `net-tools`, click *Detect labels and tags* (description and tools fill in from the labels), Save. Then Deprecate a tag, set an end-of-life date in the past and *Save EOL* | Users see `tools` in the picker; the deprecated tag is flagged and, past its EOL, struck through and refused (*reached its end of life*). See *Tag discovery and rules* below for the automatic part |
-| Registries (API only until work item 08) | `GET /api/admin/registries` in the browser's dev tools, or see *Registries* below | `local` and `local-dev` (same host, different logins) and `dockerhub`; credentials show as `set` with their file path, never the password |
+| Image catalogue | The image table (chips *Discovered tags · Check problems · Manual metadata · 🔒 Config*). Click *base*: read-only (**Managed by config**). *+ Add image*, registry `local`, type `net` in *Path* and pick `net-tools` from the suggestions: description, tools, version and links are detected (● detected; *Override* any of them), tags are ticked by the rules; *Add image*. On the new image's page: *Deprecate…* a tag with an end-of-life date in the past | The preview row on top is exactly what users get. Users see the image in the catalogue; the deprecated tag is flagged and, past its EOL, struck through and refused (*reached its end of life*). See *Tag discovery and rules* below for the automatic part |
+| Registries (under *Image catalogue*) | Table grouped by host; *View* on `local`; *+ Add registry* `ui-test`, URL `http://registry:5000/uitest`, Basic, user `airlock`, a wrong password, *Save*, then *Test* | `local` and `local-dev` (same host, different logins) and `dockerhub` are read-only (🔒, credential shown as its file path). `ui-test` shows *● set · encrypted* and, after *Test*, **401 Unauthorized** with a banner and the test log; the password is never shown again. *Delete…* removes it |
 | Quotas | Defaults; per-role and per-user overrides. Set alice's *Home size* to 1 (GiB) with ✓ | Alice's meter shows `/ 1 GiB` (that's how you resize a home). bob's home size shows **Managed by config** |
 | Statistics | | Active sessions (with an admin **Stop**), usage per image, storage per user, a logins-over-time chart |
 | Session policy | Idle policy, timeout and retention | All three are **Managed by config** in the demo config (locked). See *Config-locked and shadowed values* below |
@@ -320,6 +320,21 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 - **Key rotation:** add a new key file **first** in `credentials_key_files` (keep the old one listed), restart the Core (it re-encrypts), then remove the old file. **Lost key:** the Core still starts; affected registries show `key_missing` and need their credential re-entered.
 - **Upgrading from an older checkout:** the database schema changed (images are key + path now) and v1 was never released, so run `make reset && make up`.
 
+## Image catalogue UI (stage C, work item 08)
+
+The approved design ([mockups/web/image-catalogue/APPROVED.md](mockups/web/image-catalogue/APPROVED.md)) for users and admins.
+
+| Try | Expected |
+|-----|----------|
+| `make seed-catalogue`, then log in as `alice` › avatar › *Image catalogue* | ~50 images in one dense table, grouped (A–Z, *Other* last), ★ favourites first. Search with `/` (names, descriptions, tools), *Tool* filter, *Group by* group · registry · none, *▥ Columns*, click *Image* to sort Z–A. Reload or use another browser: your view is kept (saved on the server) |
+| ▶ on a row (or `Enter`) | *Start session* modal: the 3 newest approved tags, *Show all*, About (tools, image, registry, links, your sessions), name, *Start* opens the workspace |
+| Workspace › *New session* | The same search, tool filter and 3-newest tag list |
+| SSH › *Your sessions* › `i` (or *New session*), type `net` | The image list filters as you type (*Images n/m*); `Esc` clears |
+| Admin: deprecate the tag of a running session, then *Restart* it (web or SSH) | *Use &lt;newest&gt;* / *Keep &lt;tag&gt;*; the session list shows *! deprecated* |
+| Admin › *Image catalogue* › *Discovered tags*, *Activity*, *Rule defaults*; an image › *Edit rules* | Inbox with bulk Approve/Ignore and the automatic changes; rules editor with a live dry run; per-registry defaults (🔒 when set in the config file) |
+
+`make unseed-catalogue` removes the sample images again.
+
 ## Tag discovery and rules (stage C, work item 07)
 
 The Core lists the tags of catalogue images every `catalogue.discovery_interval` (default 15 min; *Admin › Image catalogue › Check now* runs it at once), reads the labels from the registry (no pull) and applies per-image rules. Design: [Arch §6.2](docs/03-architecture.md#62-metadata-detection-tag-discovery-and-rules).
@@ -330,12 +345,12 @@ The Core lists the tags of catalogue images every `catalogue.discovery_interval`
 | `make publish-tag IMAGE=base DEST=demo TAGS=1.0,latest`, then *Add image* `demo` (registry `local`, path `demo`) | Description, tools, version, source/docs links are pre-filled from the labels; `latest` and `1.0` are approved by `local`'s rule defaults |
 | `make publish-tag IMAGE=base DEST=demo TAGS=sha-1a2b3c` and `... TAGS=1.1-rc1`, *Check now* | `sha-…` is **ignored** (only counted); `1.1-rc1` is **discovered** (*doesn't match …*) with *Approve · Approve as tracked · Ignore* |
 | Push `TAGS=1.2`, `1.3`, `1.4`, `1.5` the same way (add `DESCRIPTION="New text"` to one), *Check now* | New releases are approved, the oldest beyond *keep newest 4* get **deprecated** with end of life +30 days (*auto-deprecated: keep newest 4*). The detected description changes; an overridden one stays |
-| *Rules…* on `demo`: change *keep newest* to 1, *Dry run*, then *Save rules* | The dry run lists exactly what saving then does |
-| Set a deprecated tag's EOL to yesterday (*Save EOL*), *Check now* | No new sessions on it; once no session uses it, its local image is removed (`image.local_removed` in the audit log) |
+| *Edit rules* on `demo`: change *keep newest* to 1 | The dry run (updated as you type) lists exactly what *Save rules* then does |
+| Set a deprecated tag's end of life to yesterday (*EOL…*), *Check now* | No new sessions on it; once no session uses it, its local image is removed (`image.local_removed` in the audit log) |
 
 - API (through the web gateway, admin session): `POST /api/admin/images/detect`, `GET|PUT /api/admin/images/<name>/rules`, `POST …/rules/dry-run`, `POST …/tags/<tag>/approve|ignore`, `GET /api/admin/discovered`, `POST /api/admin/discovered/bulk`, `GET /api/admin/catalogue/activity`, `GET|PUT /api/admin/registries/<key>/rule-defaults`, `POST /api/admin/images/<name>/check`. Shapes: [work/07-tag-discovery/HANDOVER.md](work/07-tag-discovery/HANDOVER.md).
 - Every automatic change is audited (`image.tag_discovered`, `image.tag_auto_approved`, `image.tag_auto_deprecated`, `image.tag_eol`, `image.local_removed`, …) and the reason is stored on the tag.
-- **Upgrading from an older checkout:** the schema changed again (migration 0006); run `make reset && make up`.
+- **Upgrading from an older checkout:** the schema changed again (migration 0006); run `make reset && make up`. Work item 08 adds migration 0007 (`prefs.catalogue_view`), which applies on top.
 
 ## Logs and audit events
 
@@ -355,9 +370,10 @@ The Core lists the tags of catalogue images every `catalogue.discovery_interval`
 | `make up-oidc` / `make reset-oidc` | Start in OIDC mode with the simulated IdP (Keycloak); re-create only Keycloak |
 | `make creds` | Print the demo passwords |
 | `make test` | `go vet` + unit tests, in `golang:1.27-alpine` |
-| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage; in OIDC mode SSO login, step-up, key + SSH, access request, bad state and an IdP outage; in every mode registries and the catalogue (detection, discovery, rules + dry run, overrides, inbox, EOL cleanup) |
+| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage; in OIDC mode SSO login, step-up, key + SSH, access request, bad state and an IdP outage; in every mode registries and the catalogue (detection, discovery, rules + dry run, overrides, inbox, EOL cleanup, restart on the newest tag) and the catalogue UI (pages and scripts, saved view, SSH picker search) |
 | `make publish IMAGE=base VERSION=1.2` | Publish a newer sample image and move `latest` |
 | `make publish-tag IMAGE=base DEST=demo TAGS=2.1,latest [VERSION=…] [DESCRIPTION=…]` | Build a sample image and push it as `registry:5000/airlock/<DEST>:<tag>` for each tag (tag discovery demos and E2E) |
+| `make seed-catalogue` / `make unseed-catalogue` | Add / remove ~50 sample catalogue images (through the admin API, on the local sample paths) to try the catalogue with many images |
 | `make vendor` | `go mod tidy` + `go mod vendor` |
 | `make reset` | Wipe all state |
 

@@ -6,7 +6,6 @@ Core (pages and scripts served, the per-user catalogue view, the SSH picker sear
 flow is covered in catalogue_checks.py (EOL check).
 """
 import os
-import re
 import signal
 import urllib.request
 
@@ -54,6 +53,10 @@ def run(c):
         cat = user.api("GET", "/catalogue")
         target = next((i for i in cat if i["name"] == "net-tools"), None)
         assert target, "net-tools is not in the catalogue"
+        # Ended-session notices from earlier checks would pop up over the menu at login.
+        for x in user.api("GET", "/sessions"):
+            if x.get("notice"):
+                user.api("POST", f"/sessions/{x['number']}/seen", ok=(200, 204))
         s = c.Session(c.user, None, password_file=c.pwfile, cols=110, rows=34)
         try:
             s.expect(r"Your sessions", 30)
@@ -63,8 +66,7 @@ def run(c):
             s.expect(r"Approved images", 20)
             s.clear()
             s.send("net-t")
-            s.expect(r"Images 1/" + str(len(cat)), 10)
-            s.expect(r"net-tools", 5)
+            s.expect(r"Images 1/" + str(len(cat)) + r".*net-tools", 10)
             s.clear()
             s.send("\x1b")  # clears the search
             s.expect(r"/ search", 10)
@@ -78,5 +80,4 @@ def run(c):
                 os.kill(s.pid, signal.SIGKILL)
             except OSError:
                 pass
-        assert re.search(r"net-tools", s.text())
     check("SSH picker: typing filters the image list (name, description, tools); Esc clears", ssh_picker_search)
