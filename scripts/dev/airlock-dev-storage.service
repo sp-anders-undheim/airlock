@@ -1,0 +1,16 @@
+[Unit]
+Description=Airlock dev: attach the loop-backed LVM volume group airlock-vg (work item 09)
+Documentation=file:///usr/local/sbin/airlock-dev-storage
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service
+Before=multi-user.target
+ConditionPathExists=/var/lib/airlock-dev/airlock-vg.img
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/airlock-dev-storage attach
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target
