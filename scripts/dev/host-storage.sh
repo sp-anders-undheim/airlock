@@ -29,6 +29,16 @@ loop_dev() { losetup -j "$IMG" -O NAME -n 2>/dev/null | head -n1; }
 
 vg_exists() { vgs --noheadings -o vg_name "$VG" >/dev/null 2>&1; }
 
+# LVM run inside a kind node (no udev, udev_sync=0) creates /dev nodes the host's udev never removes.
+# Drop stale /dev/mapper nodes and dangling /dev/$VG symlinks.
+tidy() {
+  timeout 30 dmsetup mknodes >/dev/null 2>&1 || true
+  if [[ -d /dev/$VG ]]; then
+    find "/dev/$VG" -maxdepth 1 -xtype l -delete
+    rmdir "/dev/$VG" 2>/dev/null || true
+  fi
+}
+
 attach() {
   [[ -f $IMG ]] || die "$IMG does not exist (run: $0 up)"
   local dev
@@ -42,6 +52,7 @@ attach() {
   if vg_exists; then
     timeout 30 vgchange -ay "$VG" >/dev/null
   fi
+  tidy
   printf '%s\n' "$dev"
 }
 
@@ -99,6 +110,7 @@ down() {
     systemctl daemon-reload
     log "removed $UNIT"
   fi
+  tidy
   rm -f "$SBIN" "$IMG"
   rmdir "$DIR" 2>/dev/null || true
   log "down: done"
