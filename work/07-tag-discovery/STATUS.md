@@ -1,11 +1,11 @@
 # STATUS — 07-tag-discovery
 
-**State:** planned
+**State:** in-progress
 **Last updated:** 2026-11-29 09:00 by Implementer
 
 ## Checklist
 - [x] Plan written
-- [ ] Questions answered (Decisions in PLAN.md)
+- [x] Questions answered (Decisions in PLAN.md)
 - [ ] registrytest fake + catalogue package (unit tests)
 - [ ] Migration 0006, config, setting
 - [ ] Discovery, rules, metadata, digest check from config blob
@@ -19,7 +19,8 @@
 - [ ] HANDOVER.md and SUMMARY.md updated
 
 ## Blockers
-- Waiting for the human's answers (PLAN.md "Questions for the human").
+- none
 
 ## Log
+- 2026-11-29 09:10 Human accepted all recommendations (D1–D7).
 - 2026-11-29 09:00 Plan written.

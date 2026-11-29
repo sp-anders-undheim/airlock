@@ -231,11 +231,21 @@ Per image panel: discovered tags with *Approve* / *Ignore* / *Approve as tracked
 - Tags removed from the registry stay approved in the DB and fail on pull; only recorded (`registry_tags` count), handled later.
 - Docker Hub anonymous limits: config fetches count as pulls; bounded per run plus interval floor (Q-C).
 
-## Decisions (human)
+## Decisions (human, 2026-11-29)
 
-_To be filled after the questions below are answered._
+All recommendations accepted, no further notes.
 
-## Questions for the human
+| # | Decision |
+|---|----------|
+| D1 (Q-A) | **(a)** Config images may carry `rules`; listed tags are pinned; discovered / rule-approved tags live in the DB, visible but read-only in the UI; a config image without `rules` gets no discovery. |
+| D2 (Q-B) | Newest = config blob `created` when plausible (≥ 2000-01-01, ≤ now + 1 day), else first time Airlock saw the digest. Same for moving tags. |
+| D3 (Q-C) | `catalogue.discovery_interval` default **15 min** (`0` = off); `docker.io` registries at most every **1 h** and ≤ **5** config fetches per image per run. |
+| D4 (Q-D) | EOL cleanup **immediately** once the EOL date has passed and no session uses the tag. |
+| D5 (Q-E) | `airlock.tools`: comma-separated, or a JSON array when the value starts with `[`. |
+| D6 (Q-F) | Built-in rule defaults: preset `x.y.z`, **auto-approve off**, track `latest`, ignore `^sha-|^pr-`, keep newest 4, older-than off, EOL 30 days. |
+| D7 (Q-G) | Rule defaults of config registries are UI-editable unless the file sets `rule_defaults` on that registry (then locked). |
+
+## Questions for the human (answered, see Decisions)
 
 - **Q-A Config-managed images** (recommend **a**): (a) the config file may carry `rules`; listed tags are pinned; discovered / rule-approved tags live in the DB and are visible but read-only in the UI; a config image without `rules` gets no discovery (v1 behaviour). (b) No discovery for config images. (c) Config `tags` are extra approved tags on top of rule results (UI actions allowed).
 - **Q-B "Newest"** (recommend): config blob `created` when plausible (after 2000-01-01, not more than 1 day in the future), else the first time Airlock saw the digest. Same rule for moving tags (a moved tag gets the new image's time).
