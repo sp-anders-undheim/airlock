@@ -2,9 +2,9 @@
 
 A container-based replacement for our shared Linux jump hosts. Users connect over SSH or the web and land in a personal, disposable container built from a curated tooling image, with a persistent home directory. They never get a shell on the host itself.
 
-This repository contains **Airlock v1 as a local proof of concept**: the whole thing runs on Docker Compose with Docker-in-Docker (DinD).
+This repository contains **Airlock as a local proof of concept on Kubernetes**: development and CI run on **kind** (Kubernetes in Docker), with TopoLVM for home volumes and a Helm chart for Airlock itself.
 
-> **Stage E in progress:** the branch `stage-e` replaces DinD and Compose with Kubernetes (kind for development). This README describes the DinD stack on `main`; the last DinD state is also kept as the tag `dind-edition`. See [docs/roadmap/E-kubernetes.md](docs/roadmap/E-kubernetes.md).
+> **Stage E (branch `stage-e`):** DinD and Docker Compose were replaced by Kubernetes on kind (work item 10). The last DinD state is the git tag `dind-edition`. See [docs/roadmap/E-kubernetes.md](docs/roadmap/E-kubernetes.md).
 
 - [Run it](#run-it) · [Demo credentials](#demo-credentials) · [LDAP mode](#ldap-mode-active-directory) · [OIDC mode](#oidc-mode-keycloak) · [Manual test checklist](#manual-test-checklist) · [Configuration](#configuration-hot-reload) · [Logs and audit](#logs-and-audit-events) · [Troubleshooting](#troubleshooting) · [Known limitations](#known-limitations-and-what-was-left-out)
 
@@ -12,9 +12,9 @@ This repository contains **Airlock v1 as a local proof of concept**: the whole t
 
 | It is | It isn't |
 |-------|----------|
-| The real Airlock code: Go, standard library first, own SSH TUI, own WebSocket, own Docker REST client | A production deployment. **DinD is for development and the PoC only**; production runs on Kubernetes (the driver is a stub for now) |
-| SSH (port 2222) and web (port 8080) front doors to the same sessions | Hardened: plain HTTP, demo passwords in files, a privileged DinD container |
-| Local users plus Active Directory (LDAP, [LDAP mode](#ldap-mode-active-directory)) **or** an OIDC IdP ([OIDC mode](#oidc-mode-keycloak)) with access requests, SSH key self-service, a curated image catalogue, quotas, idle policy, admin UI, audit log | SAML (researched, not planned), MFA inside Airlock, SFTP, file upload, shared directories, backups, egress policy (see [the list](#known-limitations-and-what-was-left-out)) |
+| The real Airlock code: Go, standard library first, own SSH TUI, own WebSocket, own Kubernetes REST client (no client-go) | A production deployment. Only **kind** is tested; k3s/RKE2 validation is a later work item (Q54) |
+| SSH (port 2222) and web (port 8080) front doors to the same sessions; one pod per session, Pod Security "restricted", read-only root filesystem, no ServiceAccount token | Hardened: plain HTTP, demo passwords in files, one gateway secret for both gateways (Q56 is next) |
+| Local users plus Active Directory (LDAP, [LDAP mode](#ldap-mode-active-directory)) **or** an OIDC IdP ([OIDC mode](#oidc-mode-keycloak)) with access requests, SSH key self-service, a curated image catalogue, **hard** home quotas (TopoLVM), idle policy, admin UI, audit log | SAML (researched, not planned), MFA inside Airlock, SFTP, file upload, shared directories, backups, egress policy (see [the list](#known-limitations-and-what-was-left-out)) |
 
 ```mermaid
 flowchart LR
@@ -22,44 +22,53 @@ flowchart LR
   sshc([ssh client]) -->|SSH :2222| ssh[ssh-gateway]
   web -->|internal API + secret| core[core]
   ssh -->|internal API + secret| core
-  core --> pg[(postgres)]
-  core -->|Unix socket only| dind[dind]
-  dind --> s1[[session containers]]
-  dind --> reg[(registry:5000)]
-  core -->|registry API: tags, digests| reg
+  core --> pg[(postgresql)]
+  core -->|Kubernetes API: pods, PVCs, exec| api[kube-apiserver]
+  api --> s1[[session pods<br/>airlock-sessions]]
+  s1 --- home[(home-u&lt;uid&gt; PVC<br/>TopoLVM)]
+  core -->|registry API: tags, digests| reg[(registry:5000<br/>airlock-dev)]
+  kubelet[kubelet] -->|pull with Core-managed Secret| reg
   s1 -.->|onward SSH| target[demo-target]
 ```
 
-Only the Core can reach Postgres and the Docker API. The Docker API is a **Unix socket in a shared volume**, mounted only into `core` (and the image seeding helper). There is no TCP port 2375. Session containers live inside DinD on a network without Postgres or the Core, so they can't reach either. The local registry needs credentials for every pull and push; only the Core and the seeding helper have them, so a session can't replace an image for everyone. The Core also talks to the registry directly (its own registry client, for tag digests) over an internal network that sessions can't reach.
+Namespaces: `airlock` (Core, gateways, bundled PostgreSQL), `airlock-sessions` (session pods, homes, the `prepare-home` helper, pull Secrets) and `airlock-dev` (dev tools only: registry, demo-target, Samba AD, Keycloak; never part of the chart). NetworkPolicies: only the gateways reach the Core, only the Core reaches PostgreSQL (and the simulated directory), and sessions accept no ingress. The Core reaches sessions only through the API server's `pods/exec`. The registry needs credentials for every pull and push; only the Core has them, and it hands them to the kubelet as a pull Secret per registry key (Q55), so a session can't replace an image for everyone.
 
 ## Prerequisites
 
-- Docker Engine with Docker Compose v2 (`docker compose`). Privileged containers must be allowed (DinD needs it).
-- Free ports **2222** (SSH) and **8080** (web).
-- About 3 GB of disk for images and DinD storage.
-- That's it: **no Go, no Node**. Go builds and tests run inside `golang:1.27-alpine`.
-- Optional, for `make e2e` and the SSH steps below: the OpenSSH client and Python 3.
+One-time host setup from [work/09-kind-bootstrap](work/09-kind-bootstrap/HANDOVER.md) (WSL2 / Linux):
+
+- Docker (Docker Desktop with WSL integration works), **kind v0.33.0**, **helm v4**, **kubectl** 1.35–1.37.
+- `lvm2` and the loop-backed volume group `airlock-vg` for TopoLVM: `make host-storage` (= `scripts/dev/host-storage.sh up`, needs `sudo` once).
+- `fs.inotify.max_user_instances` ≥ 8192 (see work item 09).
+- Free ports **2222** (SSH), **8080** (web) and **8180** (Keycloak, OIDC mode).
+- About 8 GB RAM for the cluster and ~5 GB disk for images.
+- **No Go, no Node**: Go builds and tests run inside `golang:1.27-alpine`. `make test` also runs `helm lint`/`helm template`.
+- For `make e2e` and the SSH steps below: the OpenSSH client and Python 3.
+
+`make host-check` checks all of it.
 
 ## Run it
 
 ```bash
-docker compose up -d --build        # or: make up
+make up
 ```
 
-The first run takes **about 3 to 6 minutes**: it builds the four Airlock images, pulls Postgres, DinD and the registry, then the `seed-images` helper builds three small sample images inside DinD and pushes them to the local registry. Later runs take seconds.
+The first run takes **about 5 to 10 minutes**: it builds the kind node image (with `lvm2`), the four Airlock images and the dev images, creates the kind cluster (`kind-airlock`: one control-plane, one worker), installs TopoLVM, generates `.secrets/` and a dev CA (`.dev/`), starts the dev registry and pushes three small sample images into it, and installs the Airlock chart ([deploy/helm/airlock](deploy/helm/airlock)) with [deploy/dev/values-dev.yaml](deploy/dev/values-dev.yaml). Later runs take about a minute (they rebuild and roll out changed images).
 
 Check that it's healthy:
 
 ```bash
-docker compose ps                   # or: make ps
+make ps                             # = kubectl --context kind-airlock get pods -A (Airlock parts only)
 ```
 
-`postgres`, `dind`, `registry`, `core`, `ssh-gateway` and `web-gateway` must show `(healthy)`, and `demo-target` `Up`. The one-shot helpers `secrets-init`, `init-bin` and `seed-images` exit with code 0 (`docker compose ps -a` shows them).
+Every pod in `airlock` and `airlock-dev` must be `Running` and `1/1`.
 
 Then:
 
 - Web: <http://localhost:8080>
 - SSH: `ssh -p 2222 alice@localhost`
+
+`make down` deletes the cluster (sessions, homes, the database and the registry are gone; `.secrets/` stays, so passwords don't change).
 
 ## Demo credentials
 
@@ -77,21 +86,22 @@ make creds                          # or: cat .secrets/alice_password
 
 All three are defined in [config/airlock.jsonc](config/airlock.jsonc), so they are **locked** in the admin UI. Users you create in the admin UI are editable.
 
-**Reset everything** (containers, volumes, sessions, homes, generated passwords):
+**Reset everything** (the cluster, sessions, homes, generated passwords, the dev CA):
 
 ```bash
-make reset                          # = docker compose down -v + delete .secrets/*
+make reset                          # = make down + delete .secrets/* and .dev/
 ```
 
 ## LDAP mode (Active Directory)
 
-A deployment runs **local accounts plus at most one external provider** (LDAP or OIDC). For development, the opt-in
-`auth-sim` compose profile adds a simulated Active Directory (Samba AD DC, realm `CORP.AIRLOCK.TEST`, LDAPS with its
-own CA), and [config/airlock.ldap.jsonc](config/airlock.ldap.jsonc) points the Core at it:
+A deployment runs **local accounts plus at most one external provider** (LDAP or OIDC). For development,
+`make up-ldap` adds the auth simulation to the kind cluster ([deploy/dev/auth-sim.yaml](deploy/dev/auth-sim.yaml): a
+Samba AD DC, realm `CORP.AIRLOCK.TEST`, LDAPS with a certificate from the dev CA, and Keycloak), and switches the Core
+to [config/airlock.ldap.jsonc](config/airlock.ldap.jsonc):
 
 ```bash
-make up-ldap        # = AIRLOCK_CONFIG_FILE=airlock.ldap.jsonc docker compose --profile auth-sim up -d --build
-make up             # back to local accounts only (samba keeps running until `make down`)
+make up-ldap        # = scripts/dev/kind.sh up ldap (Samba AD + Keycloak in airlock-dev, Core on airlock.ldap.jsonc)
+make up             # back to local accounts only (Samba and Keycloak keep running until `make down`)
 ```
 
 The first start provisions the domain (about a minute). Directory people share the password in
@@ -104,18 +114,18 @@ The first start provisions the domain (about a minute). Directory people share t
 | `mallory` | – | Disabled in AD: *Wrong username or password.* (the audit log says `directory_account_disabled`) |
 | `admin` | the **local** admin | The AD password never opens the local `admin` (Q39). `admin@corp.airlock.test` is refused with *This Active Directory account can't sign in to Airlock.* and audited as `auth.provider_mismatch` |
 
-`docker compose --profile auth-sim stop samba` simulates a directory outage: local accounts keep working, directory
+`kubectl --context kind-airlock -n airlock-dev scale deploy/samba --replicas=0` simulates a directory outage: local accounts keep working, directory
 users see *Can't reach Active Directory. Try again later.* (web and SSH). *Admin › Login & keys* shows the provider
 settings (secret **file paths** only) and whether the directory is reachable. `make e2e` notices LDAP mode and runs
 the LDAP checks as well. SSH login messages are auth banners: `ssh` hides them with `-o LogLevel=ERROR` or `-q`.
 
 ## OIDC mode (Keycloak)
 
-The same `auth-sim` profile also runs **Keycloak** (realm `airlock`, login pages at <http://localhost:8180>), and
+The same auth simulation also runs **Keycloak** (realm `airlock`, login pages at <http://localhost:8180>), and
 [config/airlock.oidc.jsonc](config/airlock.oidc.jsonc) makes it the external provider:
 
 ```bash
-make up-oidc        # = AIRLOCK_CONFIG_FILE=airlock.oidc.jsonc docker compose --profile auth-sim up -d --build
+make up-oidc        # = scripts/dev/kind.sh up oidc
 ```
 
 The login page now shows **Sign in with Keycloak** and a folded **Local account** form (for `admin`, `alice`, `bob`).
@@ -177,7 +187,7 @@ curl -s -H "Authorization: Bearer $T" -H 'Content-Type: application/scim+json' \
 **Directory sync** (LDAP mode, `auth.ldap_sync.interval`, default `15m`): disables accounts whose AD entry is gone
 or disabled (their SSH keys stop working too). It re-enables them when the entry is active again. A run that would
 disable more than max(5, 10 %) of the accounts is refused. Try it with
-`docker compose exec samba samba-tool user disable dave.olsen`, then *Run now*.
+`kubectl --context kind-airlock -n airlock-dev exec deploy/samba -- samba-tool user disable dave.olsen`, then *Run now*.
 
 **Usernames:** Airlock usernames are lower-case letters, digits, `.`, `-` and `_`, start with a letter, and are at
 most 32 characters long. UPNs like `carol@corp.example` need `username_mapping.strip_domains` in the provider
@@ -236,7 +246,7 @@ Work through these in order; each step lists what you should see. `PW` means the
 
 | Step | Expected |
 |------|----------|
-| With a running `base:latest` session, publish a new version: `make publish IMAGE=base VERSION=1.2` (or `docker compose run --rm seed-images publish base 1.2`) | Within about a minute the session shows **newer image** (SSH *Your sessions*, web sidebar badge, `↑` on the tab and on the Restart button) |
+| With a running `base:latest` session, publish a new version: `make publish IMAGE=base VERSION=1.2` (builds on the host, pushes with crane) | Within about a minute the session shows **newer image** (SSH *Your sessions*, web sidebar badge, `↑` on the tab and on the Restart button) |
 | Restart it (web ↻ or SSH `R`) | A dialog: *A newer base:latest is available (published …). Current: 1.1 sha256:… (this session) · Newer: 1.2 sha256:…* with **Use newer** / **Keep current version** |
 | Choose *Keep current version*, then `cat /etc/airlock-image` | `airlock/base 1.1` (pinned by digest). Restart again with *Use newer*: `airlock/base 1.2` |
 
@@ -277,10 +287,9 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 
 | Step | Expected |
 |------|----------|
-| `ssh -t -p 2222 bob@localhost new base`, then `fallocate -l 600M ~/big.bin` | Works (soft quota: writes aren't blocked) |
-| Wait ~30 s (usage is measured every 20 s), detach, look at the SSH footer and the web header | Red meter *Home 0.6 / 0.5 GiB ! 117% full*; web home shows a red banner, the workspace a quota toast with *Manage storage… / Remind me at 98%* |
-| Try a new session (SSH `n` or web) | Blocked: *Your home is full (0.6 GiB of 0.5 GiB). Free up space…* |
-| `rm ~/big.bin` in the running session, wait ~30 s | New sessions work again |
+| `ssh -t -p 2222 bob@localhost new base`, then `fallocate -l 600M ~/big.bin` | Fails with *No space left on device*: the home is a 0.5 GiB TopoLVM volume (hard quota) |
+| `fallocate -l 400M ~/big.bin`, wait ~30 s (usage is measured every 20 s inside running sessions) | The meter shows the usage; near the limit the web shows the quota banner/toast |
+| As `admin`: *Quotas* › bob's home size is config-locked; set alice's *Home size* to 12 GiB | alice's PVC `home-u<uid>` grows online (`kubectl -n airlock-sessions get pvc`); shrinking is refused (`volume.resize_failed` in the audit log) |
 
 ### 10. Admin UI (log in as `admin`, avatar › Admin)
 
@@ -289,7 +298,7 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 | Users & roles | Create a user `carol` with a password; Edit roles; Disable; Reset password; Delete | Works for carol. `admin`, `alice`, `bob` show **Managed by config** and their buttons are disabled. A disabled user can't log in (SSH or web) |
 | Login & keys | Set *Max SSH keys per user* to 2, Save | Users see `SSH keys (n/2)` and *Key limit reached* when full |
 | Image catalogue | The image table (chips *Discovered tags · Check problems · Manual metadata · 🔒 Config*). Click *base*: read-only (**Managed by config**). *+ Add image*, registry `local`, type `net` in *Path* and pick `net-tools` from the suggestions: description, tools, version and links are detected (● detected; *Override* any of them), tags are ticked by the rules; *Add image*. On the new image's page: *Deprecate…* a tag with an end-of-life date in the past | The preview row on top is exactly what users get. Users see the image in the catalogue; the deprecated tag is flagged and, past its EOL, struck through and refused (*reached its end of life*). See *Tag discovery and rules* below for the automatic part |
-| Registries (under *Image catalogue*) | Table grouped by host; *View* on `local`; *+ Add registry* `ui-test`, URL `http://registry:5000/uitest`, Basic, user `airlock`, a wrong password, *Save*, then *Test* | `local` and `local-dev` (same host, different logins) and `dockerhub` are read-only (🔒, credential shown as its file path). `ui-test` shows *● set · encrypted* and, after *Test*, **401 Unauthorized** with a banner and the test log; the password is never shown again. *Delete…* removes it |
+| Registries (under *Image catalogue*) | Table grouped by host; *View* on `local`; *+ Add registry* `ui-test`, URL `registry:5000/uitest`, Basic, user `airlock`, a wrong password, *Save*, then *Test* | `local` and `local-dev` (same host, different logins) and `dockerhub` are read-only (🔒, credential shown as its file path). `ui-test` shows *● set · encrypted* and, after *Test*, **401 Unauthorized** with a banner and the test log; the password is never shown again. *Delete…* removes it |
 | Quotas | Defaults; per-role and per-user overrides. Set alice's *Home size* to 1 (GiB) with ✓ | Alice's meter shows `/ 1 GiB` (that's how you resize a home). bob's home size shows **Managed by config** |
 | Statistics | | Active sessions (with an admin **Stop**), usage per image, storage per user, a logins-over-time chart |
 | Session policy | Idle policy, timeout and retention | All three are **Managed by config** in the demo config (locked). See *Config-locked and shadowed values* below |
@@ -302,21 +311,21 @@ The second warning (*This is your last way to log in over SSH…*) appears when 
 
 | Step | Expected |
 |------|----------|
-| With sessions running: `docker compose restart ssh-gateway web-gateway` | Attached terminals drop (the web shows *Connection lost — Reconnecting…* and reconnects). **The sessions keep running**: `resume` shows the same shell |
-| `docker compose restart dind` | Within ~10 s every session ends with reason **outage (host, node or runtime restart)**; the next login shows the ended notice. Leftover containers are removed. Recreate works |
+| With sessions running: `kubectl --context kind-airlock -n airlock rollout restart deploy/airlock-ssh-gateway deploy/airlock-web-gateway` | Attached terminals drop (the web shows *Connection lost — Reconnecting…* and reconnects). **The sessions keep running**: `resume` shows the same shell |
+| `kubectl --context kind-airlock -n airlock-sessions delete pod -l airlock.user=alice` | Within seconds the session ends with reason **outage**; the next login shows the ended notice. Recreate works and the home is still there |
 
 ## Configuration (hot reload)
 
-- The config file is [config/airlock.jsonc](config/airlock.jsonc): JSON with `//` and `/* */` comments, mounted read-only into the Core.
-- **Hot reload:** the Core checks the file every 3 s (and on `docker compose kill -s HUP core`). A file that doesn't parse is rejected and the previous config stays active (see `docker compose logs core`).
+- The config file is [config/airlock.jsonc](config/airlock.jsonc): JSON with `//` and `/* */` comments. `make up` puts `config/` into the ConfigMap `airlock-config`, mounted as a directory (no `subPath`) into the Core.
+- **Hot reload:** edit the file, then `make config`; the ConfigMap reaches the Core within about a minute and the Core picks it up within 3 s after that. A file that doesn't parse is rejected and the previous config stays active (see `make logs`).
 - Precedence: **the config file wins** and locks the setting in the admin UI; a value set in the UI earlier is kept as *shadowed* and comes back when you remove the key from the file. Objects (users, roles, images) removed from the file are kept and become UI-managed.
 - **Idle policy:** the demo uses `"session.idle_timeout": "5m"`. Change it to `"8h"` (the production default), or set `"session.idle_policy"` to `"keep-running"` or `"stop-on-disconnect"`. Remove the lines to manage them in the admin UI instead.
-- Environment variables (in [compose.yaml](compose.yaml)) are bootstrap-only: DB connection, listen address, file paths. Changing them needs `docker compose up -d`.
-- Runtime, storage pool, `registry.ui_managed` / `registry.credentials_key_files`, `server` and `auth` are read at start-up: `docker compose restart core` after changing them. The registry list (`registry.registries`) hot-reloads. The `auth` section references secret **files** (bind password, CA bundle); only the Core reads them.
+- Environment variables (rendered by the chart, [deploy/helm/airlock/templates/core.yaml](deploy/helm/airlock/templates/core.yaml)) are bootstrap-only: DB connection, listen address, file paths.
+- Runtime (`runtime.kubernetes`: session namespace, init image, DNS search, outage grace…), storage pool (`kubernetes.storage_class`, `access_mode`, `hard_quota`), `registry.ui_managed` / `registry.credentials_key_files`, `server` and `auth` are read at start-up: `kubectl --context kind-airlock -n airlock rollout restart deploy/airlock-core` after changing them. The registry list (`registry.registries`) hot-reloads. The `auth` section references secret **files** (bind password, CA bundle); only the Core reads them.
 
 ## Registries (stage C, work item 06)
 
-- Images are a **registry key + path**: `{ "name": "base", "registry": "local", "path": "base" }`. Registries are defined in `registry.registries` ([config/airlock.jsonc](config/airlock.jsonc)): `local` = `http://registry:5000/airlock` (user `airlock`), `local-dev` = `http://registry:5000/dev` (user `airlock-dev`, a second login on the same host; the image `base-dev` comes from it), `dockerhub` = anonymous.
+- Images are a **registry key + path**: `{ "name": "base", "registry": "local", "path": "base" }`. Registries are defined in `registry.registries` ([config/airlock.jsonc](config/airlock.jsonc)): `local` = `registry:5000/airlock` (user `airlock`; https with the dev CA), `local-dev` = `registry:5000/dev` (user `airlock-dev`, a second login on the same host; the image `base-dev` comes from it), `dockerhub` = anonymous.
 - Credentials are picked **by registry key** and only the Core reads them (password files in `.secrets`). The demo config sets `"ui_managed": true`, so admins may add registries through the API (`POST /api/admin/registries` with `key`, `url`, `auth`, `username`, `password`); those credentials are stored AES-256-GCM-encrypted with `.secrets/registry_credentials_key`. The API never returns a password.
 - *Test connection*: `POST /api/admin/registries/<key>/test` (status `ok`, `auth_failed`, `tls_error`, …, plus a log). Path suggestions: `GET /api/admin/registries/<key>/catalog?q=…`.
 - **Key rotation:** add a new key file **first** in `credentials_key_files` (keep the old one listed), restart the Core (it re-encrypts), then remove the old file. **Lost key:** the Core still starts; affected registries show `key_missing` and need their credential re-entered.
@@ -348,7 +357,7 @@ The Core lists the tags of catalogue images every `catalogue.discovery_interval`
 | `make publish-tag IMAGE=base DEST=demo TAGS=sha-1a2b3c` and `... TAGS=1.1-rc1`, *Check now* | `sha-…` is **ignored** (only counted); `1.1-rc1` is **discovered** (*doesn't match …*) with *Approve · Approve as tracked · Ignore* |
 | Push `TAGS=1.2`, `1.3`, `1.4`, `1.5` the same way (add `DESCRIPTION="New text"` to one), *Check now* | New releases are approved, the oldest beyond *keep newest 4* get **deprecated** with end of life +30 days (*auto-deprecated: keep newest 4*). The detected description changes; an overridden one stays |
 | *Edit rules* on `demo`: change *keep newest* to 1 | The dry run (updated as you type) lists exactly what *Save rules* then does |
-| Set a deprecated tag's end of life to yesterday (*EOL…*), *Check now* | No new sessions on it; once no session uses it, its local image is removed (`image.local_removed` in the audit log) |
+| Set a deprecated tag's end of life to yesterday (*EOL…*), *Check now* | No new sessions on it (`image.tag_eol` in the audit log). On Kubernetes the node's image is removed by the kubelet's image garbage collection, not by Airlock |
 
 - API (through the web gateway, admin session): `POST /api/admin/images/detect`, `GET|PUT /api/admin/images/<name>/rules`, `POST …/rules/dry-run`, `POST …/tags/<tag>/approve|ignore`, `GET /api/admin/discovered`, `POST /api/admin/discovered/bulk`, `GET /api/admin/catalogue/activity`, `GET|PUT /api/admin/registries/<key>/rule-defaults`, `POST /api/admin/images/<name>/check`. Shapes: [work/07-tag-discovery/HANDOVER.md](work/07-tag-discovery/HANDOVER.md).
 - Every automatic change is audited (`image.tag_discovered`, `image.tag_auto_approved`, `image.tag_auto_deprecated`, `image.tag_eol`, `image.local_removed`, …) and the reason is stored on the tag.
@@ -356,53 +365,56 @@ The Core lists the tags of catalogue images every `catalogue.discovery_interval`
 
 ## Logs and audit events
 
-- Every component logs structured JSON to stdout: `docker compose logs -f core` (or `make logs`). Requests carry an `X-Request-ID` across gateway → Core, visible as `request_id`.
+- Every component logs structured JSON to stdout: `make logs` (or `kubectl --context kind-airlock -n airlock logs -f deploy/airlock-core`). Requests carry an `X-Request-ID` across gateway → Core, visible as `request_id`.
 - **Audit events** (logins, key changes, session lifecycle, admin and config changes) go to three places, standing in for the SIEM forwarder:
-  - stdout of the Core: `docker compose logs core | grep '"msg":"audit"'`
-  - a JSON-lines file: `docker compose cp core:/var/log/airlock/audit.jsonl ./audit.jsonl`
+  - stdout of the Core: `kubectl --context kind-airlock -n airlock logs deploy/airlock-core | grep '"msg":"audit"'`
+  - a JSON-lines file in the Core pod: `kubectl --context kind-airlock -n airlock exec deploy/airlock-core -- cat /var/log/airlock/audit.jsonl` (an `emptyDir`: lost with the pod)
   - the `audit_events` table, shown in **Admin › Audit log** and used for the statistics
 
 ## Make targets
 
 | Target | Does |
 |--------|------|
-| `make up` / `make down` / `make ps` / `make logs` | Start (build), stop, status, follow logs for 60 s |
-| `make up-ldap` | Start in LDAP mode with the simulated Active Directory (`auth-sim` profile) |
-| `make reset-ldap` | Re-provision only the simulated Active Directory (new domain and CA; recreates the Core, keeps everything else) |
-| `make up-oidc` / `make reset-oidc` | Start in OIDC mode with the simulated IdP (Keycloak); re-create only Keycloak |
+| `make up` / `make down` / `make ps` / `make logs` | Create or refresh the kind cluster and install everything; delete the cluster; pod status; follow the Airlock logs for 60 s |
+| `make up-ldap` / `make up-oidc` | The same with the auth simulation (Samba AD and Keycloak in `airlock-dev`), Core in LDAP or OIDC mode |
+| `make reset-ldap` / `make reset-oidc` | Re-provision only the simulated Active Directory / re-create only Keycloak |
+| `make config` | Push `config/*.jsonc` into the `airlock-config` ConfigMap (hot reload) |
 | `make creds` | Print the demo passwords |
-| `make test` | `go vet` + unit tests, in `golang:1.27-alpine` |
-| `make e2e` | End-to-end smoke test against the running stack (needs `ssh` and `python3`): SSH and web login, sessions, takeover, isolation (incl. registry), keys, limits, restarts; in LDAP mode also directory logins, access requests, rejections and a directory outage; in OIDC mode SSO login, step-up, key + SSH, access request, bad state and an IdP outage; in every mode registries and the catalogue (detection, discovery, rules + dry run, overrides, inbox, EOL cleanup, restart on the newest tag) and the catalogue UI (pages and scripts, saved view, SSH picker search) |
-| `make publish IMAGE=base VERSION=1.2` | Publish a newer sample image and move `latest` |
+| `make host-check` / `make host-storage` | Check the host prerequisites; create the loop-backed volume group for TopoLVM (work item 09) |
+| `make test` | `helm lint` + `helm template`, `go vet` + unit tests (in `golang:1.27-alpine`) |
+| `make e2e` | End-to-end smoke test against the running cluster (needs `ssh`, `python3`, `kubectl`): SSH and web login, sessions (restricted pods, caps dropped, no-new-privs), takeover, isolation (NetworkPolicy, no token, registry), keys, limits, gateway restarts, a deleted session pod (outage); in LDAP mode also directory logins, access requests, rejections and a directory outage; in OIDC mode SSO login, step-up, key + SSH, access request, bad state and an IdP outage; in every mode registries and the catalogue (detection, discovery, rules + dry run, overrides, inbox, EOL, restart on the newest tag) and the catalogue UI |
+| `make publish IMAGE=base VERSION=1.2` | Build a newer sample image on the host and push it (crane) as `registry:5000/airlock/<IMAGE>:<VERSION>`, moving `latest` |
 | `make publish-tag IMAGE=base DEST=demo TAGS=2.1,latest [VERSION=…] [DESCRIPTION=…]` | Build a sample image and push it as `registry:5000/airlock/<DEST>:<tag>` for each tag (tag discovery demos and E2E) |
+| `make seed-images` | Push the sample images if missing (part of `make up`) |
 | `make seed-catalogue` / `make unseed-catalogue` | Add / remove ~50 sample catalogue images (through the admin API, on the local sample paths) to try the catalogue with many images |
 | `make vendor` | `go mod tidy` + `go mod vendor` |
-| `make reset` | Wipe all state |
+| `make reset` | Delete the cluster and wipe `.secrets/` and `.dev/` |
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---------|-----|
-| `port is already allocated` (2222 or 8080) | Free the port, or change the left side of `ports:` in [compose.yaml](compose.yaml) (e.g. `"2223:2222"`) and use that port |
-| `dind` keeps restarting / is unhealthy | DinD needs `privileged: true`. Rootless Docker, some corporate setups and Docker Desktop with enhanced isolation don't allow it. `docker compose logs dind` |
-| The first `up` is slow or `seed-images` fails | It pulls `alpine` and packages from the internet into DinD. Check `docker compose logs seed-images`, then run `docker compose up -d` again (seeding is idempotent) |
-| A new session hangs in *Pulling* | The registry or DinD is busy; `docker compose logs core`. The error card has a reference (`err-…`) that appears in the Core log |
-| SSH: `REMOTE HOST IDENTIFICATION HAS CHANGED` after `make reset` | The host key lives in a volume and was regenerated: `ssh-keygen -R "[localhost]:2222"` |
-| SSH menu times are in UTC | Start the stack with your zone: `TZ=Europe/Oslo docker compose up -d` (the SSH gateway uses `TZ`; the web uses your browser's zone) |
-| Web shows *not reachable* | `docker compose ps`: `core` must be healthy; the gateways only talk to the Core |
+| `port is already allocated` (2222, 8080 or 8180) | Another stack (e.g. an old Compose checkout) holds the port; stop it. The ports are kind `extraPortMappings` in [deploy/dev/kind/cluster.yaml](deploy/dev/kind/cluster.yaml) |
+| `make up` stops at the host check | Follow its hint; usually `make host-storage` (the volume group is gone after a fresh WSL install) |
+| TopoLVM pods not ready, PVCs `Pending` | `scripts/dev/host-storage.sh status`; `kubectl --context kind-airlock -n topolvm-system logs ds/topolvm-lvmd-0`. The worker needs the `/dev` mount (work item 09) |
+| The first `up` is slow | It pulls the kind node base, TopoLVM, PostgreSQL, the registry and Alpine packages from the internet. Run `make up` again; every step is idempotent |
+| A new session fails with *Pull failed* | The kubelet couldn't pull (registry down, wrong credentials, missing tag): `kubectl --context kind-airlock -n airlock-sessions get events`. The error card has a reference (`err-…`) that appears in the Core log |
+| *Your home is on a node that is unavailable or in maintenance* | The user's home volume lives on a node that is cordoned or down (TopoLVM volumes are node-local). `kubectl uncordon` it or wait |
+| SSH: `REMOTE HOST IDENTIFICATION HAS CHANGED` after `make reset` | The host key (`.secrets/ssh/`) was regenerated: `ssh-keygen -R "[localhost]:2222"` |
+| SSH menu times are in UTC | Set `sshGateway.tz` in [deploy/dev/values-dev.yaml](deploy/dev/values-dev.yaml) (e.g. `Europe/Oslo`) and `make up` (the web uses your browser's zone) |
+| Web shows *not reachable* | `make ps`: the Core must be `1/1`; the gateways only talk to the Core |
 | Start over | `make reset && make up` |
 
 ## Known limitations and what was left out
 
 Deliberate PoC limitations:
 
-- **DinD only.** The DinD container is privileged; storage is overlay on overlay; restarting DinD ends all sessions (by design: sessions end on outages and are never recreated automatically).
-- **Soft home quotas** (docker storage driver): usage is measured every 20 s and new sessions are blocked when home is full; writes are not blocked.
-- **Writable root filesystem** in sessions (Airlock writes the passwd entry before the container starts). The image contract allows a read-only root where the image supports it; not done in the PoC.
+- **kind only.** One worker, one loop-backed volume group; homes are node-local (TopoLVM, not replicated, no backups yet: Q11). Restarting the worker ends all sessions (sessions end on outages and are never recreated automatically).
+- The Core's audit file is an `emptyDir`; stdout and the database are the durable copies.
 - Re-attach replays the last 64 KiB of output instead of a full terminal emulator; full-screen programs redraw on resize.
 - Plain HTTP and demo passwords in files.
 
-Not built (later or out of scope for a DinD PoC): Kubernetes runtime and storage drivers (stubs that return "not implemented"), OIDC (work item 04), SAML and MFA, SFTP/SCP to home, in-browser editor and file upload/download, shared directories, multiple storage pools, backups, network egress policy, `NET_RAW` tools, extra idle conditions, SSH key expiry, opt-in root/sudo images, home expansion requests, **outbound connection logging**, session recording, a live admin session overview with kill (there is a simple *Stop* in Statistics), maintenance mode, HA, cosign signing, FIPS mode and CI. Details: [work/01-airlock-v1-poc/HANDOVER.md](work/01-airlock-v1-poc/HANDOVER.md).
+Not built (later or out of scope for the PoC): per-gateway secrets and SSH login tickets (Q56), the optional admission policy, production distributions (k3s/RKE2), image pre-pulling, SAML and MFA, SFTP/SCP to home, in-browser editor and file upload/download, shared directories, multiple storage pools, backups, network egress policy, `NET_RAW` tools, extra idle conditions, SSH key expiry, opt-in root/sudo images, home expansion requests, **outbound connection logging**, session recording, a live admin session overview with kill (there is a simple *Stop* in Statistics), maintenance mode, HA, cosign signing, FIPS mode and CI. Details: [work/01-airlock-v1-poc/HANDOVER.md](work/01-airlock-v1-poc/HANDOVER.md).
 
 ## Repository layout
 
@@ -412,12 +424,15 @@ Not built (later or out of scope for a DinD PoC): Kubernetes runtime and storage
 | [internal/](internal/) | Shared code. `core/…` is Core-only (DB, runtime, storage); the gateways only use `coreclient`, `api`, `ws`, `tui`, `prefix`, `sshkeys` (enforced by `internal/depcheck`) |
 | [internal/webgw/static/](internal/webgw/static/) | The web UI (vanilla HTML/CSS/JS, embedded), vendored xterm.js 6.0.0 + addon-fit 0.11.0 |
 | [config/airlock.jsonc](config/airlock.jsonc), [config/airlock.ldap.jsonc](config/airlock.ldap.jsonc), [config/airlock.oidc.jsonc](config/airlock.oidc.jsonc) | Demo configuration (local accounts; LDAP mode; OIDC mode) |
-| [images/](images/) | Sample tooling images and the seeding helper (stand-in for the external image pipeline); `samba-ad/` and `keycloak/` are the simulated Active Directory and IdP (dev only) |
-| [compose.yaml](compose.yaml), [Dockerfile](Dockerfile), [Makefile](Makefile) | Build and run |
-| [scripts/](scripts/) | `go.sh` (Go in a container), `e2e.sh` + `e2e/` (smoke test) |
+| [images/](images/) | Sample tooling images (stand-in for the external image pipeline); `samba-ad/` and `keycloak/` are the simulated Active Directory and IdP (dev only) |
+| [deploy/helm/airlock/](deploy/helm/airlock/) | The Helm chart (Core, gateways, optional PostgreSQL, RBAC, NetworkPolicies, session namespace) |
+| [deploy/dev/](deploy/dev/) | Dev only: kind cluster config and node image, TopoLVM values, dev values, registry, demo-target, Samba AD, Keycloak |
+| [Dockerfile](Dockerfile), [Makefile](Makefile) | Build and run |
+| [scripts/](scripts/) | `go.sh` (Go in a container), `dev/kind.sh` (the dev environment), `dev/host-storage.sh` (volume group), `e2e.sh` + `e2e/` (smoke test) |
 | [work/01-airlock-v1-poc/](work/01-airlock-v1-poc/) | Plan, status, handover and summary of this implementation |
 | [work/03-auth-ldap-requests/](work/03-auth-ldap-requests/) | Stage B part 1: provider set, LDAP, access requests, `auth-sim` |
 | [work/04-auth-oidc/](work/04-auth-oidc/) | Stage B part 2: OIDC, step-up, Keycloak, SAML research note |
+| [work/10-kind-conversion/](work/10-kind-conversion/) | Stage E: DinD/Compose → Kubernetes on kind |
 
 ## Design documents
 
@@ -441,7 +456,7 @@ This project is built mostly by AI agents.
   |-------|------|
   | **Web Designer** | HTML mockup variants of the web UI, in feedback rounds |
   | **CLI Designer** | Runnable throwaway TUI prototypes of the SSH interface, in feedback rounds |
-  | **Implementer** | Writes the real code, plans first, runs unit tests |
+  | **Implementer** | Writes the real code, plans first, runs unit tests and E2E itself |
   | **Tester** | Heavy/E2E testing in its own session, writes `TEST-REPORT.md` |
   | **Doc Writer** | Installation and user guides, once the product is stable |
 

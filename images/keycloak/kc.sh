@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs kcadm.sh against the auth-sim Keycloak as its bootstrap admin: bash /seed/kc.sh <kcadm args…>
-# Used by seed.sh and by the E2E (docker compose exec -T keycloak bash /seed/kc.sh …).
+# Used by seed.sh and by the E2E (kubectl -n airlock-dev exec -i deploy/keycloak -- bash /seed/kc.sh …).
 set -euo pipefail
 KC=/opt/keycloak/bin/kcadm.sh
 export HOME=/tmp/kcadm-home

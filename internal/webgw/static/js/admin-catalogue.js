@@ -934,7 +934,7 @@
       else credBox.append(pwIn, r.credential.set && !clearCred ? h('span', { class: 'dim', style: 'font-size:12px' }, ' empty = keep the current one') : null, clearCred ? h('span', { class: 'warn', style: 'font-size:12px' }, ' the stored credential is removed on save') : null);
       A.clear(caBox).append(h('div', { class: 'rowf' }, h('label', {}, sysCA, ' System CAs'), h('label', {}, custCA, ' Custom CA')),
         custCA.checked ? (r.ca_file ? h('div', { class: 'mono dim', style: 'margin-top:4px' }, A.icon('lock'), ' ' + r.ca_file) : caPem) : null,
-        custCA.checked ? h('div', { class: 'dim', style: 'font-size:12px' }, 'The runtime that pulls must trust it too (DinD certs.d / containerd on the nodes).') : null);
+        custCA.checked ? h('div', { class: 'dim', style: 'font-size:12px' }, 'The runtime that pulls must trust it too (containerd on the nodes).') : null);
       const [cls, txt] = M.regStatus(r.status);
       A.clear(testBox).append(h('div', { class: 'fgrid' }, h('label', {}, 'Last test'), h('div', {}, r.checked_at ? [h('span', { class: cls }, (r.status === 'ok' ? '✓ passed' : '✗ ' + txt)), ' ' + A.since(r.checked_at), r.status_detail ? h('div', { class: 'dim', style: 'font-size:12px' }, r.status_detail) : null] : h('span', { class: 'dim' }, isNew ? 'save first, then test' : 'not tested yet'))),
         r.test_log ? h('pre', { class: 'testlog' }, r.test_log) : null);

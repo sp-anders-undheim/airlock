@@ -278,7 +278,21 @@ up() {
     --set-string sshGateway.podAnnotations.airlock\\.dev/image="$(image_id airlock-ssh-gateway:dev)" \
     --set-string webGateway.podAnnotations.airlock\\.dev/image="$(image_id airlock-web-gateway:dev)" \
     --wait --timeout 300s >/dev/null
+  wait_web
   status
+}
+
+# Ready pods are not enough: a wrong-password login goes browser → web gateway → Core → PostgreSQL, so it answers
+# only once the whole path (incl. NetworkPolicy rules for the new pod IPs) works.
+wait_web() {
+  local end=$((SECONDS + 180))
+  while [ $SECONDS -lt $end ]; do
+    if curl -s -m 5 -o /dev/null -w '%{http_code}' -d 'username=nobody&password=x' http://localhost:8080/login | grep -q '^[23]'; then
+      return 0
+    fi
+    sleep 2
+  done
+  die "the web gateway on localhost:8080 does not answer logins (make logs)"
 }
 
 status() {

@@ -76,8 +76,10 @@ spec:
           command: [/bin/bash, /seed/start.sh]
           ports: [{containerPort: 8080}, {containerPort: 9000}]
           readinessProbe:
-            httpGet: {path: /health/ready, port: 9000}
+            # exec, not httpGet: the management port is closed by the NetworkPolicy below
+            exec: {command: [bash, -c, "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]}
             periodSeconds: 5
+            timeoutSeconds: 4
             failureThreshold: 60
           resources: {requests: {cpu: 50m, memory: 512Mi}}
           volumeMounts:
@@ -96,3 +98,26 @@ spec:
   type: NodePort
   selector: {app: keycloak}
   ports: [{name: http, port: 8080, targetPort: 8080, nodePort: 30180}]
+---
+# The directory answers only the Airlock Core (sessions must not reach it; stage E acceptance criteria).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: samba-from-core, namespace: airlock-dev}
+spec:
+  podSelector: {matchLabels: {app: samba}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: airlock}}
+          podSelector: {matchLabels: {app.kubernetes.io/component: core}}
+      ports: [{port: 389}, {port: 636}]
+---
+# Keycloak: the login pages (8080) for browsers, the Core and the seed Job; the management port (9000) for nobody.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: keycloak-http-only, namespace: airlock-dev}
+spec:
+  podSelector: {matchLabels: {app: keycloak}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 8080}]

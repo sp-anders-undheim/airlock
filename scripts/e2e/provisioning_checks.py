@@ -105,6 +105,8 @@ class Ctx:
         except Exception as e:  # noqa: BLE001
             self.t.log(f"provisioning cleanup (accounts) failed: {e}")
 
+import kube  # noqa: E402
+
 
 def run(t):
     c = Ctx(t)
@@ -141,7 +143,7 @@ def run_ldap(t, c):
     c.cleanups.append(lambda: ldap_cleanup(t, c, created_ad, containers, made_role))
 
     def samba(args, check=True):
-        r = t.sh("docker compose exec -T samba samba-tool " + args, timeout=60)
+        r = t.sh(kube.SAMBA_EXEC + " samba-tool " + args, timeout=60)
         if check and r.returncode != 0:
             raise AssertionError(f"samba-tool {args.split()[0:2]} failed: {r.stderr[-300:]}")
         return r
@@ -232,7 +234,7 @@ def run_ldap(t, c):
     def ou_rule():
         ctr = f"e2e{secrets.token_hex(3)}"
         dn = f"CN={ctr},{USERS_DN}"
-        r = t.sh(f"printf 'dn: {dn}\\nobjectClass: container\\n' | docker compose exec -T samba ldbadd -H /var/lib/samba/private/sam.ldb", timeout=60)
+        r = t.sh(f"printf 'dn: {dn}\\nobjectClass: container\\n' | {kube.SAMBA_EXEC} ldbadd -H /var/lib/samba/private/sam.ldb", timeout=60)
         assert r.returncode == 0, r.stderr[-300:]
         containers.append(dn)
         rules({"name": "E2E OU", "ldap_ou": dn.lower(), "roles": ["user"]})  # DN comparison is case-insensitive
@@ -327,9 +329,9 @@ def run_ldap(t, c):
 def ldap_cleanup(t, c, created_ad, containers, made_role):
     c.cleanup_accounts()
     for u in created_ad:
-        t.sh(f"docker compose exec -T samba samba-tool user delete {u}", timeout=60)
+        t.sh(f"{kube.SAMBA_EXEC} samba-tool user delete {u}", timeout=60)
     for dn in containers:
-        t.sh(f"docker compose exec -T samba ldbdel -H /var/lib/samba/private/sam.ldb '{dn}'", timeout=60)
+        t.sh(f"{kube.SAMBA_EXEC} ldbdel -H /var/lib/samba/private/sam.ldb '{dn}'", timeout=60)
     for r in made_role:
         c.admin().api("DELETE", f"/admin/roles/{r}", ok=(204, 404, 409))
 
@@ -349,7 +351,7 @@ class KC:
         self.created = []
 
     def kc(self, args, check=True):
-        r = self.t.sh("docker compose --profile auth-sim exec -T keycloak bash /seed/kc.sh " + args, timeout=120)
+        r = self.t.sh(kube.KEYCLOAK_EXEC + " bash /seed/kc.sh " + args, timeout=120)
         if check and r.returncode != 0:
             raise AssertionError(f"kcadm {args[:40]} failed: {r.stderr[-300:]}")
         return r

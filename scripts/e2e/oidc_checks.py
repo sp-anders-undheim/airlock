@@ -81,6 +81,8 @@ class Browser:
     def callback_urls(self):
         return [u for u in self.rec.seen if "/login/oidc/callback" in u]
 
+import kube  # noqa: E402
+
 
 def error_of(url):
     q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
@@ -100,7 +102,7 @@ def run(t):
         return t.Web("admin", open(os.path.join(t.ROOT, ".secrets/admin_password")).read().strip())
 
     def kc(args, check=True):
-        r = t.sh("docker compose --profile auth-sim exec -T keycloak bash /seed/kc.sh " + args, timeout=120)
+        r = t.sh(kube.KEYCLOAK_EXEC + " bash /seed/kc.sh " + args, timeout=120)
         if check and r.returncode != 0:
             raise AssertionError(f"kcadm {args[:40]} failed: {r.stderr[-300:]}")
         return r
@@ -271,8 +273,7 @@ def run(t):
         # Stopping Keycloak (start-dev, embedded H2) right after the logins above sometimes loses its users on the
         # next start (seen on fresh volumes); give it a moment to settle first. See TEST-REPORT 04 (F2).
         time.sleep(5)
-        r = t.sh("docker compose --profile auth-sim stop keycloak", timeout=120)
-        assert r.returncode == 0, r.stderr
+        kube.scale("keycloak", 0, ns=kube.DEV)
         try:
             assert admin().api("GET", "/me")["user"]["username"] == "admin"
             b = Browser(web)
@@ -284,14 +285,12 @@ def run(t):
                 (page.startswith("UNREACHABLE") and url.startswith("http://localhost:8180/")), (url, page[:100])
             assert not b.cookie("airlock_session")
         finally:
-            t.sh("docker compose --profile auth-sim start keycloak", timeout=120)
-            end = time.time() + 240
-            while time.time() < end and "healthy" not in t.sh("docker compose --profile auth-sim ps --format '{{.Health}}' keycloak").stdout:
-                time.sleep(3)
+            kube.scale("keycloak", 1, ns=kube.DEV, timeout=300)
             # Keycloak's H2 store has lost its users after a restart before (TEST-REPORT 04 F2): re-run the idempotent seed.
-            r = t.sh("docker compose --profile auth-sim run --rm keycloak-seed", timeout=180)
-            if r.returncode != 0:
-                t.log(f"keycloak-seed after the restart failed: {r.stderr[-300:]}")
+            try:
+                kube.keycloak_seed()
+            except AssertionError as e:
+                t.log(f"keycloak-seed after the restart failed: {e}")
         b = Browser(web)
         b.sso("olivia.oidc", kcpw)
         assert b.cookie("airlock_session"), "OIDC sign-in after the IdP restart"

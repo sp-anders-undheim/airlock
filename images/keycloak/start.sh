@@ -1,5 +1,5 @@
 #!/bin/bash
-# Keycloak for the opt-in auth-sim compose profile (dev and E2E only, Q36). Not part of Airlock.
+# Keycloak for the opt-in auth-sim dev tools in kind (deploy/dev/auth-sim.yaml; dev and E2E only, Q36). Not part of Airlock.
 # The browser reaches it at http://localhost:8180 (issuer and login pages); the Airlock Core reaches it at
 # http://keycloak:8080 on the internal network (discovery, token and JWKS endpoints: back-channel is dynamic).
 set -euo pipefail

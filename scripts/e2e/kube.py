@@ -104,3 +104,17 @@ def sync_secrets():
     assert r.returncode == 0, r.stderr
     r = kubectl(["apply", "-f", "-"], input=r.stdout)
     assert r.returncode == 0, r.stderr
+
+
+# Shell prefixes for the dev directory and IdP (used in t.sh(...) command strings by the auth checks).
+SAMBA_EXEC = f"kubectl --context {CTX} -n {DEV} exec -i deploy/samba --"
+KEYCLOAK_EXEC = f"kubectl --context {CTX} -n {DEV} exec -i deploy/keycloak --"
+
+
+def keycloak_seed(timeout=600):
+    """Re-run the Keycloak seed Job (deploy/dev/keycloak-seed-job.yaml) and wait for it."""
+    kubectl(["-n", DEV, "delete", "job", "keycloak-seed", "--ignore-not-found", "--wait=true"], timeout=120)
+    r = kubectl(["apply", "-f", "deploy/dev/keycloak-seed-job.yaml"])
+    assert r.returncode == 0, r.stderr
+    r = kubectl(["-n", DEV, "wait", "--for=condition=Complete", "job/keycloak-seed", f"--timeout={timeout}s"], timeout=timeout + 10)
+    assert r.returncode == 0, r.stderr

@@ -45,6 +45,8 @@ class Browser:
             raise AssertionError(f"{method} {path} -> {code} {text[:300]}")
         return code, (json.loads(text) if text.strip() else None)
 
+import kube  # noqa: E402
+
 
 def run(t):
     """t provides: check, log, sh, ssh_run, Web, ROOT, WEB, admin (Web), tmp."""
@@ -63,7 +65,7 @@ def run(t):
         return t.Web("admin", open(os.path.join(t.ROOT, ".secrets/admin_password")).read().strip())
 
     def samba(args, check=True):
-        r = t.sh("docker compose exec -T samba samba-tool " + args, timeout=60)
+        r = t.sh(kube.SAMBA_EXEC + " samba-tool " + args, timeout=60)
         if check and r.returncode != 0:
             raise AssertionError(f"samba-tool {args.split()[0:2]} failed: {r.stderr[-300:]}")
         return r
@@ -225,8 +227,7 @@ def run(t):
 
     # ------------------------------------------------------------------ directory down
     def directory_down():
-        r = t.sh("docker compose --profile auth-sim stop samba", timeout=120)
-        assert r.returncode == 0, r.stderr
+        kube.scale("samba", 0, ns=kube.DEV)
         try:
             b = admin()
             assert b.api("GET", "/me")["user"]["username"] == "admin"
@@ -237,10 +238,7 @@ def run(t):
             check = admin().api("GET", "/admin/providers/check")
             assert check and not check["ok"], check
         finally:
-            t.sh("docker compose --profile auth-sim start samba", timeout=120)
-            end = time.time() + 180
-            while time.time() < end and "healthy" not in t.sh("docker compose --profile auth-sim ps --format '{{.Health}}' samba").stdout:
-                time.sleep(2)
+            kube.scale("samba", 1, ns=kube.DEV, timeout=300)
         assert Browser(web, dave, adpw).cookie("airlock_session"), "directory login after the restart"
     t.check("LDAP: the local admin still logs in when Samba is stopped; directory users see 'can't reach'", directory_down)
 
