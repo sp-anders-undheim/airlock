@@ -44,6 +44,13 @@ type ImageInfo struct {
 	Created time.Time
 }
 
+// PullAuth is the pull credential of one registry key, resolved by the Core per pull (zero value: anonymous).
+type PullAuth struct {
+	ServerAddress string
+	Username      string
+	Password      string
+}
+
 // Container is a session container as found by its labels.
 type Container struct {
 	ID        string
@@ -64,10 +71,9 @@ type Stream interface {
 type Driver interface {
 	Name() string
 	Ping(ctx context.Context) error
-	// Pull pulls repo:tag, or repo@digest when ref starts with "sha256:".
-	Pull(ctx context.Context, repo, ref string, progress func(cur, total int64)) (ImageInfo, error)
-	// RemoteDigest returns the registry's current digest for repo:tag without pulling.
-	RemoteDigest(ctx context.Context, repo, tag string) (string, error)
+	// Pull pulls repo:tag, or repo@digest when ref starts with "sha256:", with the credential of the image's
+	// registry key. Digest checks without pulling use the Core's registry client, not the runtime.
+	Pull(ctx context.Context, repo, ref string, auth PullAuth, progress func(cur, total int64)) (ImageInfo, error)
 	// Create creates the container and sets up the user (passwd entry), without starting it.
 	Create(ctx context.Context, spec Spec) (string, error)
 	Start(ctx context.Context, id string) error

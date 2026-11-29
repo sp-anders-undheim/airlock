@@ -1,16 +1,20 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 const sample = `{
   // demo
-  "registry": {"allow": ["registry:5000/"]},
+  "registry": {"registries": [
+    {"key": "local", "url": "http://registry:5000/airlock", "username": "airlock", "password_file": "/x"},
+    {"key": "hub", "url": "docker.io"}]},
   "settings": {"session.idle_timeout": "300s", /* inline */ "motd": "hi // there"},
   "users": [{"username": "alice", "roles": ["user"], "password_file": "/x"}],
-  "images": [{"name": "base", "repository": "registry:5000/airlock/base",
+  "images": [{"name": "base", "registry": "local", "path": "base",
               "tags": [{"tag": "latest"}, {"tag": "1.0", "deprecated": true, "eol": "2027-01-31"}]}]
 }`
 
@@ -25,18 +29,36 @@ func TestParse(t *testing.T) {
 	if f.Runtime.Driver != "docker" || len(f.Storage.Pools) != 1 || f.Storage.Pools[0].Name != "main" {
 		t.Fatal("defaults")
 	}
+	loc, hub := f.FindRegistry("local"), f.FindRegistry("hub")
+	if loc.Auth != "basic" || loc.Endpoint.Reference("base") != "registry:5000/airlock/base" || !loc.CatalogOn() || !loc.AllowCustomOn() {
+		t.Errorf("local registry: %+v", loc)
+	}
+	if hub.Auth != "anonymous" || hub.CatalogOn() {
+		t.Errorf("docker hub defaults: %+v", hub)
+	}
 }
 
 func TestParseErrors(t *testing.T) {
+	const hub = `{"key":"h","url":"docker.io"}`
 	cases := map[string]string{
-		"unknown setting": `{"settings": {"nope": 1}}`,
-		"bad user":        `{"users": [{"username": "Al ice"}]}`,
-		"dup image":       `{"images": [{"name":"a","repository":"r/a"},{"name":"a","repository":"r/a"}]}`,
-		"registry":        `{"registry":{"allow":["registry:5000/"]},"images":[{"name":"a","repository":"docker.io/x"}]}`,
-		"repo with tag":   `{"images":[{"name":"a","repository":"r/a:1"}]}`,
-		"eol":             `{"images":[{"name":"a","repository":"r/a","tags":[{"tag":"1","eol":"31.12.2026"}]}]}`,
-		"unknown field":   `{"userz": []}`,
-		"two pools":       `{"storage":{"pools":[{"name":"a"},{"name":"b"}]}}`,
+		"unknown setting":   `{"settings": {"nope": 1}}`,
+		"bad user":          `{"users": [{"username": "Al ice"}]}`,
+		"dup image":         `{"registry":{"registries":[` + hub + `]},"images": [{"name":"a","registry":"h","path":"a"},{"name":"a","registry":"h","path":"a"}]}`,
+		"unknown registry":  `{"registry":{"registries":[` + hub + `]},"images":[{"name":"a","registry":"x","path":"a"}]}`,
+		"path with tag":     `{"registry":{"registries":[` + hub + `]},"images":[{"name":"a","registry":"h","path":"a:1"}]}`,
+		"eol":               `{"registry":{"registries":[` + hub + `]},"images":[{"name":"a","registry":"h","path":"a","tags":[{"tag":"1","eol":"31.12.2026"}]}]}`,
+		"v1 repository":     `{"images":[{"name":"a","repository":"r/a"}]}`,
+		"v1 allow":          `{"registry":{"allow":["registry:5000/"]}}`,
+		"dup key":           `{"registry":{"registries":[` + hub + `,` + hub + `]}}`,
+		"same url":          `{"registry":{"registries":[{"key":"a","url":"r.example.com/x"},{"key":"b","url":"https://r.example.com/x/"}]}}`,
+		"bad key":           `{"registry":{"registries":[{"key":"Hub","url":"docker.io"}]}}`,
+		"basic no user":     `{"registry":{"registries":[{"key":"a","url":"r.example.com","auth":"basic"}]}}`,
+		"user no file":      `{"registry":{"registries":[{"key":"a","url":"r.example.com","username":"u"}]}}`,
+		"anonymous creds":   `{"registry":{"registries":[{"key":"a","url":"r.example.com","auth":"anonymous","username":"u","password_file":"/x"}]}}`,
+		"bad auth":          `{"registry":{"registries":[{"key":"a","url":"r.example.com","auth":"ntlm"}]}}`,
+		"ui managed no key": `{"registry":{"ui_managed":true}}`,
+		"unknown field":     `{"userz": []}`,
+		"two pools":         `{"storage":{"pools":[{"name":"a"},{"name":"b"}]}}`,
 	}
 	for name, in := range cases {
 		if _, err := Parse([]byte(in)); err == nil {
@@ -174,5 +196,17 @@ func TestReservedUsernames(t *testing.T) {
 	}
 	if !ValidUsername("rootkit.fan") || !ValidUsername("carol.jensen") {
 		t.Error("ordinary names must stay valid")
+	}
+}
+
+func TestShippedConfigFilesParse(t *testing.T) {
+	for _, name := range []string{"airlock.jsonc", "airlock.ldap.jsonc", "airlock.oidc.jsonc"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "config", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse(b); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

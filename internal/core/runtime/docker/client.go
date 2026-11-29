@@ -247,24 +247,6 @@ func (c *Client) ImageRemove(ctx context.Context, ref string) error {
 	return c.jsonCall(ctx, http.MethodDelete, "/images/"+ref, nil, nil, nil)
 }
 
-// DistributionDigest asks the registry (through the daemon) for the current manifest digest of ref.
-func (c *Client) DistributionDigest(ctx context.Context, ref, auth string) (string, error) {
-	var out struct {
-		Descriptor struct {
-			Digest string `json:"digest"`
-		} `json:"Descriptor"`
-	}
-	resp, err := c.do(ctx, http.MethodGet, "/distribution/"+ref+"/json", nil, nil, authHeader(auth))
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return "", err
-	}
-	return out.Descriptor.Digest, nil
-}
-
 // ContainerConfig is the create body (subset).
 type ContainerConfig struct {
 	Hostname         string            `json:"Hostname,omitempty"`

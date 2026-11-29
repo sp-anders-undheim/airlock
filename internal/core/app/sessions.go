@@ -32,6 +32,8 @@ type sessRow struct {
 	Roles                                      []string
 	Number                                     int
 	Name, Image, Tag, Repository, Digest       string
+	Registry, Path                             string
+	Custom                                     bool
 	Version, State                             string
 	Generation                                 int
 	ContainerID                                string
@@ -52,7 +54,8 @@ type sessRow struct {
 const sessionCols = `s.id, s.user_id, u.username, u.uid, u.display_name, u.roles, s.number, s.name, s.image, s.tag, s.repository,
  s.digest, s.version, s.state, s.generation, s.container_id, s.cpus, s.memory_mib, s.created_at, s.started_at, s.ended_at,
  s.ended_reason, s.ended_detail, s.notice_pending, s.attached, s.attach_id, s.attach_channel, s.attach_client, s.attach_ip,
- s.attached_at, s.detached_at, s.last_used_at, s.steps, s.error, s.error_ref, s.newer_digest, s.newer_version, s.newer_created`
+ s.attached_at, s.detached_at, s.last_used_at, s.steps, s.error, s.error_ref, s.newer_digest, s.newer_version, s.newer_created,
+ s.registry, s.path, s.custom`
 
 func (a *App) querySessions(ctx context.Context, where string, args ...any) ([]sessRow, error) {
 	rows, err := a.DB.QueryContext(ctx, `SELECT `+sessionCols+` FROM sessions s JOIN users u ON u.id=s.user_id WHERE `+where+` ORDER BY s.user_id, s.number`, args...)
@@ -67,7 +70,7 @@ func (a *App) querySessions(ctx context.Context, where string, args ...any) ([]s
 			&r.Tag, &r.Repository, &r.Digest, &r.Version, &r.State, &r.Generation, &r.ContainerID, &r.CPUs, &r.MemoryMiB,
 			&r.CreatedAt, &r.StartedAt, &r.EndedAt, &r.EndedReason, &r.EndedDetail, &r.NoticePending, &r.Attached, &r.AttachID,
 			&r.AttachChannel, &r.AttachClient, &r.AttachIP, &r.AttachedAt, &r.DetachedAt, &r.LastUsedAt, &r.Steps, &r.Error,
-			&r.ErrorRef, &r.NewerDigest, &r.NewerVersion, &r.NewerCreated); err != nil {
+			&r.ErrorRef, &r.NewerDigest, &r.NewerVersion, &r.NewerCreated, &r.Registry, &r.Path, &r.Custom); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -155,7 +158,11 @@ func (a *App) GetSession(ctx context.Context, act *Actor, number int) (*api.Sess
 
 var sessionNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
 
-type imageChoice struct{ Name, Repository, Tag string }
+// imageChoice is what a new session runs: registry key + path, the full reference (without tag) and the tag.
+type imageChoice struct {
+	Name, Registry, Path, Repository, Tag string
+	Custom                                bool
+}
 
 // resolveImage checks that the caller may start image:tag (catalogue, roles, approval, end of life).
 func (a *App) resolveImage(ctx context.Context, act *Actor, image, tag string) (*imageChoice, error) {
@@ -170,16 +177,19 @@ func (a *App) resolveImage(ctx context.Context, act *Actor, image, tag string) (
 		if !act.ID.Has("image:custom") {
 			return nil, errf(http.StatusForbidden, "forbidden", "custom image paths need the image:custom permission")
 		}
-		cfg := a.Config()
-		if !config.ValidRepository(image) || (cfg != nil && !cfg.RegistryAllowed(image)) {
+		key, path, ok := "", "", config.ValidRepository(image)
+		if ok {
+			key, path, ok = a.registryForRef(ctx, image)
+		}
+		if !ok {
 			return nil, errf(http.StatusBadRequest, "bad_image", "image path %q is not in an approved registry", image)
 		}
-		return &imageChoice{Name: image[strings.LastIndex(image, "/")+1:], Repository: image, Tag: tag}, nil
+		return &imageChoice{Name: image[strings.LastIndex(image, "/")+1:], Registry: key, Path: path, Repository: a.imageRef(ctx, key, path), Tag: tag, Custom: true}, nil
 	}
 	var id int64
-	var repo string
+	var key, path string
 	var roles []string
-	err := a.DB.QueryRowContext(ctx, `SELECT id, repository, roles FROM images WHERE name=$1 AND approved`, image).Scan(&id, &repo, pq.Array(&roles))
+	err := a.DB.QueryRowContext(ctx, `SELECT id, registry, path, roles FROM images WHERE name=$1 AND approved`, image).Scan(&id, &key, &path, pq.Array(&roles))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errf(http.StatusNotFound, "unknown_image", "no approved image %q", image)
 	}
@@ -201,7 +211,11 @@ func (a *App) resolveImage(ctx context.Context, act *Actor, image, tag string) (
 		return nil, errf(http.StatusConflict, "end_of_life", "%s:%s reached its end of life on %s and can't be used for new sessions",
 			image, tag, eol.Time.Format("2006-01-02"))
 	}
-	return &imageChoice{Name: image, Repository: repo, Tag: tag}, nil
+	repo := a.imageRef(ctx, key, path)
+	if repo == "" {
+		return nil, errf(http.StatusBadGateway, "unknown_registry", "registry %q of image %s is not configured", key, image)
+	}
+	return &imageChoice{Name: image, Registry: key, Path: path, Repository: repo, Tag: tag}, nil
 }
 
 func intersects(a, b []string) bool {
@@ -279,9 +293,9 @@ func (a *App) CreateSession(ctx context.Context, act *Actor, req api.CreateSessi
 	num := sessions.LowestFreeNumber(numbers)
 	steps, _ := json.Marshal(initialSteps(img, act.ID.Username))
 	var id int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO sessions (user_id, number, name, image, tag, repository, state, cpus, memory_mib, steps)
-		VALUES ($1,$2,$3,$4,$5,$6,'starting',$7,$8,$9) RETURNING id`, act.UserID, num, name, img.Name, img.Tag, img.Repository,
-		lim.CPUs, lim.MemoryMiB, steps).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO sessions (user_id, number, name, image, tag, repository, registry, path, custom, state, cpus, memory_mib, steps)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'starting',$10,$11,$12) RETURNING id`, act.UserID, num, name, img.Name, img.Tag, img.Repository,
+		img.Registry, img.Path, img.Custom, lim.CPUs, lim.MemoryMiB, steps).Scan(&id); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -404,7 +418,12 @@ func (a *App) launch(ctx context.Context, id int64, gen int, pin string) {
 	}
 	steps[1].Status = "running"
 	save(true)
-	info, err := a.RT.Pull(ctx, r.Repository, ref, func(cur, total int64) {
+	auth, err := a.pullAuth(ctx, r.Registry)
+	if err != nil {
+		fail(1, fmt.Sprintf("Pull failed: %s. Nothing was created. Ask an administrator to check the registry.", cleanErr(err)), err)
+		return
+	}
+	info, err := a.RT.Pull(ctx, r.Repository, ref, auth, func(cur, total int64) {
 		mu.Lock()
 		steps[1].Current, steps[1].Total = cur, total
 		mu.Unlock()
@@ -630,7 +649,11 @@ func (a *App) checkNewer(ctx context.Context, r *sessRow) string {
 	}
 	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	d, err := a.RT.RemoteDigest(cctx, r.Repository, r.Tag)
+	c, err := a.registryClient(cctx, r.Registry)
+	if err != nil {
+		return ""
+	}
+	d, err := c.Digest(cctx, r.Path, r.Tag)
 	if err != nil || d == "" {
 		return ""
 	}
@@ -672,15 +695,27 @@ func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bo
 		if sessions.CheckLimit(states, lim.MaxSessions) != nil {
 			return nil, a.limitError(0, states, lim.MaxSessions)
 		}
-		var inCatalogue int
-		_ = a.DB.QueryRowContext(ctx, `SELECT count(*) FROM images WHERE name=$1 AND repository=$2`, r.Image, r.Repository).Scan(&inCatalogue)
-		if inCatalogue > 0 {
-			if _, err := a.resolveImage(ctx, act, r.Image, r.Tag); err != nil {
-				return nil, err
-			}
-		} else if !act.ID.Has("image:custom") {
-			return nil, errf(http.StatusForbidden, "forbidden", "custom image paths need the image:custom permission")
+	}
+	// Re-check the image: catalogue sessions follow their image (also to a new registry), custom paths need the
+	// permission and a registry that still allows them.
+	src := r.Repository
+	if !r.Custom {
+		src = r.Image
+	}
+	img, err := a.resolveImage(ctx, act, src, r.Tag)
+	if e := (*Error)(nil); !r.Custom && errors.As(err, &e) && e.Code == "unknown_image" && act.ID.Has("image:custom") {
+		// The image left the catalogue: a user with image:custom may still recreate it from its path.
+		img, err = a.resolveImage(ctx, act, r.Repository, r.Tag)
+	}
+	if err != nil && !restart {
+		return nil, err
+	}
+	if err == nil && (img.Registry != r.Registry || img.Path != r.Path || img.Repository != r.Repository) {
+		if _, err := a.DB.ExecContext(ctx, `UPDATE sessions SET registry=$2, path=$3, repository=$4, digest='' WHERE id=$1`,
+			r.ID, img.Registry, img.Path, img.Repository); err != nil {
+			return nil, err
 		}
+		r.Registry, r.Path, r.Repository, r.Digest = img.Registry, img.Path, img.Repository, ""
 	}
 	newer := ""
 	if r.State == api.StateRunning && r.NewerDigest != "" && r.NewerDigest != r.Digest {
@@ -703,7 +738,7 @@ func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bo
 				var ver string
 				var pub sql.NullTime
 				if a.DB.QueryRowContext(ctx, `SELECT t.version, t.published_at FROM image_tags t JOIN images i ON i.id=t.image_id
-					WHERE i.repository=$1 AND t.tag=$2 AND t.digest=$3`, r.Repository, r.Tag, newer).Scan(&ver, &pub) == nil {
+					WHERE i.registry=$1 AND i.path=$2 AND t.tag=$3 AND t.digest=$4`, r.Registry, r.Path, r.Tag, newer).Scan(&ver, &pub) == nil {
 					if ver != "" {
 						details["newer_version"] = ver
 					}

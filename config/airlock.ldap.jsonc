@@ -35,11 +35,21 @@
   "storage": {
     "pools": [{ "name": "main", "driver": "docker" }]
   },
+  // Named registries (stage C1). Images reference a registry by key + path. Credentials are picked by key, so two
+  // feeds on one host can use different logins. Only the Core reads the password files; sessions can neither pull
+  // nor push. Users with image:custom may start any path under a registry with "allow_custom" (default true).
+  // This section hot-reloads, except ui_managed and credentials_key_files.
   "registry": {
-    // Approved registries (image contract C6). Custom image paths must be under one of these.
-    "allow": ["registry:5000/", "docker.io/"],
-    // Pull credentials (only the Core has them; sessions can neither pull nor push).
-    "auth": [{ "server": "registry:5000", "username": "airlock", "password_file": "/secrets/registry_password" }]
+    // Registries are config-only here (shown read-only in the admin UI). See airlock.jsonc for ui_managed.
+    "ui_managed": false,
+    "registries": [
+      // Two feeds on the same host with different logins (registry:5000 stands in for ProGet/JFrog feeds).
+      { "key": "local", "url": "http://registry:5000/airlock", "auth": "basic",
+        "username": "airlock", "password_file": "/secrets/registry_password" },
+      { "key": "local-dev", "url": "http://registry:5000/dev", "auth": "basic",
+        "username": "airlock-dev", "password_file": "/secrets/registry_dev_password" },
+      { "key": "dockerhub", "url": "docker.io", "auth": "anonymous" }
+    ]
   },
 
   // Static accounts + ONE external provider (Q39). Secrets are file references; only the Core reads them.
@@ -97,7 +107,8 @@
   "images": [
     {
       "name": "base",
-      "repository": "registry:5000/airlock/base",
+      "registry": "local",
+      "path": "base",
       "description": "Small Alpine toolbox: bash, coreutils, OpenSSH client, git, curl, vim, ping.",
       "tools": ["bash", "openssh-client", "git", "curl", "vim", "ping"],
       "tags": [
@@ -108,7 +119,8 @@
     },
     {
       "name": "net-tools",
-      "repository": "registry:5000/airlock/net-tools",
+      "registry": "local",
+      "path": "net-tools",
       "description": "Network diagnostics without NET_RAW: dig, ping, traceroute (UDP), netcat, curl.",
       "tools": ["dig", "ping", "traceroute", "netcat", "curl", "openssh-client"],
       "tags": [
@@ -119,7 +131,8 @@
     },
     {
       "name": "ansible",
-      "repository": "registry:5000/airlock/ansible",
+      "registry": "local",
+      "path": "ansible",
       "description": "Ansible automation toolbox for patching and config runs.",
       "tools": ["ansible-core", "python3", "sshpass", "git", "openssh-client"],
       "tags": [{ "tag": "latest" }, { "tag": "1.0" }]

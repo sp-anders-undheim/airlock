@@ -164,6 +164,13 @@ func (s *Server) Handler() http.Handler {
 	ad("PUT /v1/admin/images/{name}/tags/{tag}", "admin:images", s.adminSaveTag)
 	ad("DELETE /v1/admin/images/{name}/tags/{tag}", "admin:images", s.adminDeleteTag)
 	ad("POST /v1/admin/images/check", "admin:images", s.adminCheckImages)
+	ad("GET /v1/admin/registries", "admin:images", s.adminRegistries)
+	ad("POST /v1/admin/registries", "admin:images", s.adminSaveRegistry)
+	ad("GET /v1/admin/registries/{key}", "admin:images", s.adminRegistry)
+	ad("PUT /v1/admin/registries/{key}", "admin:images", s.adminSaveRegistry)
+	ad("DELETE /v1/admin/registries/{key}", "admin:images", s.adminDeleteRegistry)
+	ad("POST /v1/admin/registries/{key}/test", "admin:images", s.adminTestRegistry)
+	ad("GET /v1/admin/registries/{key}/catalog", "admin:images", s.adminRegistryCatalog)
 	ad("GET /v1/admin/stats", "admin:stats", s.adminStats)
 	ad("GET /v1/admin/audit", "admin:stats", s.adminAudit)
 	ad("POST /v1/admin/sessions/{u}/{n}/stop", "admin:users", s.adminStopSession)
@@ -681,8 +688,15 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 		"storage": s.App.Storage.Name(), "hard_quota": s.App.Storage.HardQuota(), "version": app.Version,
 		"settings": settings.Defs(), "quota_fields": settings.QuotaFields}
 	if cfg != nil {
-		info["registry_allow"] = cfg.Registry.Allow
+		var prefixes []string
+		for _, r := range cfg.Registry.Registries {
+			if r.AllowCustomOn() {
+				prefixes = append(prefixes, r.Endpoint.RefPrefix())
+			}
+		}
+		info["registry_prefixes"] = prefixes
 	}
+	info["registry_ui_managed"] = s.App.RegistryUI
 	providers, err := s.App.Providers(r.Context())
 	if err != nil {
 		writeErr(w, err)
@@ -885,6 +899,72 @@ func (s *Server) adminSaveImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminRegistries(w http.ResponseWriter, r *http.Request) {
+	l, err := s.App.AdminListRegistries(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func (s *Server) adminRegistry(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminGetRegistry(r.Context(), r.PathValue("key"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminSaveRegistry(w http.ResponseWriter, r *http.Request) {
+	var in app.RegistryInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	create := r.Method == http.MethodPost
+	if !create {
+		in.Key = r.PathValue("key")
+	}
+	v, err := s.App.AdminSaveRegistry(r.Context(), actorFrom(r), in, create)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	st := http.StatusOK
+	if create {
+		st = http.StatusCreated
+	}
+	writeJSON(w, st, v)
+}
+
+func (s *Server) adminDeleteRegistry(w http.ResponseWriter, r *http.Request) {
+	if err := s.App.AdminDeleteRegistry(r.Context(), actorFrom(r), r.PathValue("key")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminTestRegistry(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminTestRegistry(r.Context(), actorFrom(r), r.PathValue("key"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) adminRegistryCatalog(w http.ResponseWriter, r *http.Request) {
+	v, err := s.App.AdminRegistryCatalog(r.Context(), r.PathValue("key"), r.URL.Query().Get("q"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
 }
 
 func (s *Server) adminDeleteImage(w http.ResponseWriter, r *http.Request) {

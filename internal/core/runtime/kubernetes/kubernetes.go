@@ -17,11 +17,8 @@ func (Driver) Name() string                        { return "kubernetes" }
 func (Driver) Ping(context.Context) error          { return runtime.ErrNotImplemented }
 func (Driver) Start(context.Context, string) error { return runtime.ErrNotImplemented }
 func (Driver) Stop(context.Context, string) error  { return runtime.ErrNotImplemented }
-func (Driver) Pull(context.Context, string, string, func(int64, int64)) (runtime.ImageInfo, error) {
+func (Driver) Pull(context.Context, string, string, runtime.PullAuth, func(int64, int64)) (runtime.ImageInfo, error) {
 	return runtime.ImageInfo{}, runtime.ErrNotImplemented
-}
-func (Driver) RemoteDigest(context.Context, string, string) (string, error) {
-	return "", runtime.ErrNotImplemented
 }
 func (Driver) Create(context.Context, runtime.Spec) (string, error) {
 	return "", runtime.ErrNotImplemented

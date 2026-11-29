@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"airlock/internal/core/audit"
 	"airlock/internal/core/auth"
 	"airlock/internal/core/config"
+	"airlock/internal/core/registry"
 	"airlock/internal/core/runtime"
 	"airlock/internal/core/runtime/docker"
 	"airlock/internal/core/runtime/kubernetes"
@@ -101,7 +103,9 @@ func genSecrets(dir, apiDir, regDir string) error {
 		}
 	}
 	files := map[string]int{"core_api_secret": 40, "postgres_password": 32, "admin_password": 14, "alice_password": 14, "bob_password": 14,
-		"registry_password": 32,
+		"registry_password": 32, "registry_dev_password": 32,
+		// Key for UI-entered registry credentials (Q42): base64 of 32 random bytes, Core only.
+		"registry_credentials_key": 0,
 		// auth-sim (simulated Active Directory, dev only): domain admin, LDAP service account, shared test user password.
 		"ad_admin_password": 14, "ldap_bind_password": 24, "ad_user_password": 14,
 		// auth-sim Keycloak: bootstrap admin, the "airlock" client's secret, shared test user password.
@@ -120,6 +124,9 @@ func genSecrets(dir, apiDir, regDir string) error {
 			continue
 		}
 		v := randomString(n)
+		if name == "registry_credentials_key" {
+			v = registry.GenerateKey()
+		}
 		if strings.HasPrefix(name, "ad_") || strings.HasPrefix(name, "ldap_") {
 			v += "-7Qx" // AD password complexity: upper, lower, digit and symbol, whatever the random part holds
 		}
@@ -130,25 +137,36 @@ func genSecrets(dir, apiDir, regDir string) error {
 		fmt.Println("created", p)
 	}
 	if regDir != "" {
-		return writeHtpasswd(regDir, filepath.Join(dir, "registry_password"))
+		return writeHtpasswd(regDir, map[string]string{"airlock": filepath.Join(dir, "registry_password"),
+			"airlock-dev": filepath.Join(dir, "registry_dev_password")})
 	}
 	return nil
 }
 
-// writeHtpasswd (re)writes the registry's htpasswd file for user "airlock" from the registry password.
-func writeHtpasswd(regDir, pwFile string) error {
-	pw, err := os.ReadFile(pwFile)
-	if err != nil {
-		return err
+// writeHtpasswd (re)writes the registry's htpasswd file from the users' password files. The dev registry has two
+// users, so two named registries (feeds) on the same host use different logins.
+func writeHtpasswd(regDir string, users map[string]string) error {
+	names := make([]string, 0, len(users))
+	for u := range users {
+		names = append(names, u)
 	}
-	h, err := bcrypt.GenerateFromPassword([]byte(strings.TrimSpace(string(pw))), bcrypt.DefaultCost)
-	if err != nil {
-		return err
+	sort.Strings(names)
+	var out strings.Builder
+	for _, u := range names {
+		pw, err := os.ReadFile(users[u])
+		if err != nil {
+			return err
+		}
+		h, err := bcrypt.GenerateFromPassword([]byte(strings.TrimSpace(string(pw))), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+		out.WriteString(u + ":" + string(h) + "\n")
 	}
 	if err := os.MkdirAll(regDir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(regDir, "htpasswd"), []byte("airlock:"+string(h)+"\n"), 0o644)
+	return os.WriteFile(filepath.Join(regDir, "htpasswd"), []byte(out.String()), 0o644)
 }
 
 func randomString(n int) string {
@@ -204,14 +222,6 @@ func serve() error {
 		dockerDrv = docker.NewDriver(orDefault(d.Socket, "/var/run/dind/docker.sock"), orDefault(d.Network, "airlock-sessions"),
 			orDefault(d.InitPath, "/airlock-init"), d.PIDsLimit)
 		dockerDrv.DNSSearch = d.DNSSearch
-		dockerDrv.Auth = map[string]string{}
-		for _, ra := range cfg.Registry.Auth {
-			b, err := os.ReadFile(ra.PasswordFile)
-			if err != nil {
-				return fmt.Errorf("registry auth for %s: %w", ra.Server, err)
-			}
-			dockerDrv.Auth[ra.Server] = docker.RegistryAuth(ra.Server, ra.Username, strings.TrimSpace(string(b)))
-		}
 		rt = dockerDrv
 		st = &storage.DockerVolumes{RT: dockerDrv}
 	case "kubernetes":
@@ -244,10 +254,24 @@ func serve() error {
 	}
 	log.Info("auth providers", "static", true, "external", cfg.Auth.External(), "scim", cfg.Auth.SCIM != nil)
 	a := &app.App{DB: db, RT: rt, Storage: st, Pool: cfg.Storage.Pools[0].Name, Users: users, Auth: set, Audit: sink, Log: log,
-		ServerName: orDefault(cfg.Server.Name, "airlock"), SSHHint: cfg.Server.SSHHint, WebURL: cfg.Server.WebURL, SCIM: cfg.Auth.SCIM}
+		ServerName: orDefault(cfg.Server.Name, "airlock"), SSHHint: cfg.Server.SSHHint, WebURL: cfg.Server.WebURL, SCIM: cfg.Auth.SCIM,
+		RegistryUI: cfg.Registry.UIManaged}
+	if len(cfg.Registry.CredentialsKeyFiles) > 0 {
+		// UI-entered registry credentials (Q42). A missing or bad key file stops the Core only when the UI may add
+		// registries; otherwise stored credentials are flagged as unreadable.
+		kr, err := registry.LoadKeyring(cfg.Registry.CredentialsKeyFiles)
+		if err != nil && cfg.Registry.UIManaged {
+			return fmt.Errorf("registry.credentials_key_files: %w", err)
+		}
+		if err != nil {
+			log.Error("registry credentials key unusable", "error", err.Error())
+		}
+		a.Keyring = kr
+	}
 	if err := a.ApplyConfig(ctx, cfg); err != nil {
 		return fmt.Errorf("apply config: %w", err)
 	}
+	a.RekeyCredentials(ctx)
 	a.StartupRecovery(ctx)
 
 	if dockerDrv != nil {
@@ -271,6 +295,9 @@ func serve() error {
 	go config.Watch(ctx, cfgPath, 3*time.Second, sum, log, func(f *config.File) {
 		if !config.SameAuth(f.Auth, cfg.Auth) || f.Server.WebURL != cfg.Server.WebURL {
 			log.Warn("the auth and server sections are read at start-up only; restart the Core to apply the change")
+		}
+		if f.Registry.UIManaged != cfg.Registry.UIManaged || strings.Join(f.Registry.CredentialsKeyFiles, "\n") != strings.Join(cfg.Registry.CredentialsKeyFiles, "\n") {
+			log.Warn("registry.ui_managed and registry.credentials_key_files are read at start-up only; restart the Core to apply the change")
 		}
 		if err := a.ApplyConfig(context.Background(), f); err != nil {
 			log.Error("apply config", "error", err.Error())

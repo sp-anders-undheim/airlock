@@ -134,7 +134,10 @@ type Error struct {
 	Status     int
 	Msg        string
 	RetryAfter time.Duration
+	Err        error // underlying cause, e.g. ErrKeyMissing
 }
+
+func (e *Error) Unwrap() error { return e.Err }
 
 func (e *Error) Error() string {
 	if e.Status != 0 {
@@ -212,7 +215,7 @@ func (c *Client) credentials() (Creds, bool, error) {
 	}
 	cr, err := c.creds()
 	if err != nil {
-		return Creds{}, false, &Error{Kind: KindCredentials, Msg: err.Error()}
+		return Creds{}, false, &Error{Kind: KindCredentials, Msg: err.Error(), Err: err}
 	}
 	return cr, cr.Username != "" || cr.Password != "", nil
 }

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"airlock/internal/core/registry"
 	"airlock/internal/core/settings"
 	"airlock/internal/jsonc"
 )
@@ -63,18 +64,87 @@ type Pool struct {
 	Driver string `json:"driver"` // docker | kubernetes
 }
 
+// RegistryConfig lists the named registries (stage C1). Registries hot-reload; ui_managed and the key files are
+// read at start-up only.
 type RegistryConfig struct {
-	// Allowed repository prefixes for catalogue images (C6).
-	Allow []string `json:"allow"`
-	// Pull credentials per registry host. Only the Core holds them; session containers can't pull or push.
-	Auth []RegistryAuth `json:"auth"`
+	// UIManaged lets admins add and edit registries in the admin UI (credentials stored encrypted, Q42).
+	UIManaged bool `json:"ui_managed"`
+	// CredentialsKeyFiles hold the keys for UI-entered credentials (base64, 32 bytes). The first one encrypts, all
+	// decrypt (rotation). Required when UIManaged is on. Core only.
+	CredentialsKeyFiles []string   `json:"credentials_key_files"`
+	Registries          []Registry `json:"registries"`
 }
 
-// RegistryAuth is a pull credential (the password is a reference to a secret file).
-type RegistryAuth struct {
-	Server       string `json:"server"`
+// Registry is a named registry or feed. Credentials are picked by key, so feeds on one host can differ. Secrets are
+// references to files that only the Core reads (per use, so a rotated file takes effect without a restart).
+type Registry struct {
+	Key          string `json:"key"`
+	URL          string `json:"url"`  // [http(s)://]host[:port][/feed/path]
+	Auth         string `json:"auth"` // anonymous | basic | token (default: basic with a username, else anonymous)
 	Username     string `json:"username"`
 	PasswordFile string `json:"password_file"`
+	CAFile       string `json:"ca_file"` // extra trusted CA (PEM)
+	// Catalog: the registry offers the _catalog API for path suggestions (default true; false for Docker Hub).
+	Catalog *bool `json:"catalog"`
+	// AllowCustom: users with image:custom may start any path under this registry (default true).
+	AllowCustom *bool `json:"allow_custom"`
+
+	Endpoint registry.Endpoint `json:"-"`
+}
+
+// CatalogOn reports whether path suggestions use the _catalog API.
+func (r *Registry) CatalogOn() bool { return r.Catalog == nil || *r.Catalog }
+
+// AllowCustomOn reports whether custom image paths may use this registry.
+func (r *Registry) AllowCustomOn() bool { return r.AllowCustom == nil || *r.AllowCustom }
+
+// ValidateRegistry normalises and checks one registry entry (also used for UI-managed registries, where the
+// credential is not a file).
+func ValidateRegistry(r *Registry, needFile bool) error {
+	if !registry.ValidKey(r.Key) {
+		return fmt.Errorf("registry key %q: lower-case letters, digits and -, starting with a letter", r.Key)
+	}
+	ep, err := registry.ParseURL(r.URL)
+	if err != nil {
+		return err
+	}
+	r.Endpoint, r.URL = ep, ep.String()
+	if r.Auth == "" {
+		r.Auth = registry.AuthAnonymous
+		if r.Username != "" {
+			r.Auth = registry.AuthBasic
+		}
+	}
+	switch r.Auth {
+	case registry.AuthAnonymous:
+		if r.Username != "" || r.PasswordFile != "" {
+			return fmt.Errorf("registry %s: anonymous registries take no username or password", r.Key)
+		}
+	case registry.AuthBasic, registry.AuthToken:
+		if r.Auth == registry.AuthBasic && r.Username == "" {
+			return fmt.Errorf("registry %s: basic auth needs a username", r.Key)
+		}
+		if needFile && r.Username != "" && r.PasswordFile == "" {
+			return fmt.Errorf("registry %s: password_file is required with a username", r.Key)
+		}
+	default:
+		return fmt.Errorf("registry %s: auth must be anonymous, basic or token", r.Key)
+	}
+	if r.Catalog == nil && ep.APIHost() == "registry-1.docker.io" {
+		off := false
+		r.Catalog = &off
+	}
+	return nil
+}
+
+// FindRegistry returns the config registry with key k.
+func (f *File) FindRegistry(k string) *Registry {
+	for i := range f.Registry.Registries {
+		if f.Registry.Registries[i].Key == k {
+			return &f.Registry.Registries[i]
+		}
+	}
+	return nil
 }
 
 type Role struct {
@@ -93,9 +163,11 @@ type User struct {
 	Disabled     bool     `json:"disabled"`
 }
 
+// Image is a catalogue image: registry key + path inside the registry (stage C2).
 type Image struct {
 	Name        string   `json:"name"`
-	Repository  string   `json:"repository"`
+	Registry    string   `json:"registry"`
+	Path        string   `json:"path"`
 	Description string   `json:"description"`
 	Tools       []string `json:"tools"`
 	Roles       []string `json:"roles"`
@@ -185,7 +257,24 @@ func (f *File) validate() error {
 		}
 		f.Settings[k] = n
 	}
+	if f.Registry.UIManaged && len(f.Registry.CredentialsKeyFiles) == 0 {
+		return fmt.Errorf("registry.ui_managed needs registry.credentials_key_files (the key for UI-entered credentials)")
+	}
 	seen := map[string]bool{}
+	for i := range f.Registry.Registries {
+		r := &f.Registry.Registries[i]
+		if err := ValidateRegistry(r, true); err != nil {
+			return fmt.Errorf("registry.registries: %w", err)
+		}
+		if seen["g"+r.Key] {
+			return fmt.Errorf("registry.registries: duplicate key %q", r.Key)
+		}
+		seen["g"+r.Key] = true
+		if seen["p"+r.Endpoint.RefPrefix()] {
+			return fmt.Errorf("registry.registries: %s has the same url as another registry", r.Key)
+		}
+		seen["p"+r.Endpoint.RefPrefix()] = true
+	}
 	for _, r := range f.Roles {
 		if !nameRe.MatchString(r.Name) || seen["r"+r.Name] {
 			return fmt.Errorf("roles: bad or duplicate name %q", r.Name)
@@ -204,11 +293,11 @@ func (f *File) validate() error {
 			return fmt.Errorf("images: bad or duplicate name %q", im.Name)
 		}
 		seen["i"+im.Name] = true
-		if !ValidRepository(im.Repository) {
-			return fmt.Errorf("images.%s: bad repository %q", im.Name, im.Repository)
+		if f.FindRegistry(im.Registry) == nil {
+			return fmt.Errorf("images.%s: unknown registry %q (define it in registry.registries)", im.Name, im.Registry)
 		}
-		if !f.RegistryAllowed(im.Repository) {
-			return fmt.Errorf("images.%s: repository %q is not in registry.allow", im.Name, im.Repository)
+		if !registry.ValidPath(im.Path) {
+			return fmt.Errorf("images.%s: bad path %q (e.g. airlock/ansible, without registry and tag)", im.Name, im.Path)
 		}
 		if len(im.Tags) == 0 {
 			im.Tags = []Tag{{Tag: "latest"}}
@@ -225,19 +314,6 @@ func (f *File) validate() error {
 		}
 	}
 	return nil
-}
-
-// RegistryAllowed reports whether repo is under an allowed registry prefix (everything is allowed if the list is empty).
-func (f *File) RegistryAllowed(repo string) bool {
-	if len(f.Registry.Allow) == 0 {
-		return true
-	}
-	for _, p := range f.Registry.Allow {
-		if strings.HasPrefix(repo, p) {
-			return true
-		}
-	}
-	return false
 }
 
 // Load reads and parses path.

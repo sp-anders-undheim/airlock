@@ -20,6 +20,7 @@ import (
 	"airlock/internal/core/audit"
 	"airlock/internal/core/auth"
 	"airlock/internal/core/config"
+	"airlock/internal/core/registry"
 	"airlock/internal/core/runtime"
 	"airlock/internal/core/settings"
 	"airlock/internal/core/storage"
@@ -43,6 +44,13 @@ type App struct {
 	SSHHint    string
 	WebURL     string             // public web address for SSH login messages (server.web_url)
 	SCIM       *config.SCIMConfig // SCIM service provider (B7); nil when not configured
+	// RegistryUI is registry.ui_managed (bootstrap): admins may add and edit registries in the UI.
+	RegistryUI bool
+	// Keyring encrypts UI-entered registry credentials (Q42); nil when no key file is configured.
+	Keyring *registry.Keyring
+	// RegistryTransport overrides the registry clients' HTTP transport (tests).
+	RegistryTransport http.RoundTripper
+	regs              registrySet
 
 	// scimLast is the time of the last authenticated SCIM request (admin view; per Core instance).
 	scimLast atomic.Int64

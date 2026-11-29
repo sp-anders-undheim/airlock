@@ -42,8 +42,8 @@ func TestPullProgressAndDigest(t *testing.T) {
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/images/create":
-			if r.Header.Get("X-Registry-Auth") != "tok" {
-				t.Errorf("pull without registry auth")
+			if r.Header.Get("X-Registry-Auth") != RegistryAuth("registry:5000", "dev-bot", "pw") {
+				t.Errorf("pull without the registry key's credential")
 			}
 			if r.URL.Query().Get("fromImage") != "registry:5000/airlock/base" || r.URL.Query().Get("tag") != "1.1" {
 				t.Errorf("bad pull query %s", r.URL.RawQuery)
@@ -58,9 +58,10 @@ func TestPullProgressAndDigest(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	d := &Driver{C: c, Auth: map[string]string{"registry:5000": "tok"}}
+	d := &Driver{C: c}
 	var last [2]int64
-	info, err := d.Pull(context.Background(), "registry:5000/airlock/base", "1.1", func(cur, tot int64) { last = [2]int64{cur, tot} })
+	auth := runtime.PullAuth{ServerAddress: "registry:5000", Username: "dev-bot", Password: "pw"}
+	info, err := d.Pull(context.Background(), "registry:5000/airlock/base", "1.1", auth, func(cur, tot int64) { last = [2]int64{cur, tot} })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,23 +114,13 @@ func TestCreateHardening(t *testing.T) {
 	}
 }
 
-func TestNotFoundAndDistribution(t *testing.T) {
+func TestNotFound(t *testing.T) {
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/distribution/") {
-			if r.Header.Get("X-Registry-Auth") == "" {
-				t.Error("missing X-Registry-Auth")
-			}
-			io.WriteString(w, `{"Descriptor":{"digest":"sha256:new"}}`)
-			return
-		}
 		w.WriteHeader(404)
 		io.WriteString(w, `{"message":"No such container: x"}`)
 	})
 	if _, err := c.ContainerInspect(context.Background(), "x"); !IsNotFound(err) || err.Error() != "No such container: x" {
 		t.Fatal(err)
-	}
-	if d, err := c.DistributionDigest(context.Background(), "r/a:latest", RegistryAuth("r", "u", "p")); err != nil || d != "sha256:new" {
-		t.Fatal(d, err)
 	}
 }
 

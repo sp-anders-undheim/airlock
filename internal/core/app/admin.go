@@ -15,6 +15,7 @@ import (
 	"airlock/internal/api"
 	"airlock/internal/core/auth"
 	"airlock/internal/core/config"
+	"airlock/internal/core/registry"
 	"airlock/internal/core/settings"
 )
 
@@ -448,7 +449,10 @@ func (a *App) resizeHomes(ctx context.Context) {
 
 // AdminImage is a catalogue image as shown in the admin UI.
 type AdminImage struct {
-	Name        string     `json:"name"`
+	Name     string `json:"name"`
+	Registry string `json:"registry"` // registry key
+	Path     string `json:"path"`     // path inside the registry
+	// Repository is the full reference without tag (read-only, computed from registry + path).
 	Repository  string     `json:"repository"`
 	Description string     `json:"description"`
 	Tools       []string   `json:"tools"`
@@ -473,7 +477,7 @@ type AdminTag struct {
 
 // AdminListImages lists the whole catalogue including unapproved entries.
 func (a *App) AdminListImages(ctx context.Context) ([]AdminImage, error) {
-	rows, err := a.DB.QueryContext(ctx, `SELECT i.id, i.name, i.repository, i.description, i.tools, i.roles, i.approved, i.managed_by FROM images i ORDER BY i.name`)
+	rows, err := a.DB.QueryContext(ctx, `SELECT i.id, i.name, i.registry, i.path, i.description, i.tools, i.roles, i.approved, i.managed_by FROM images i ORDER BY i.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -482,7 +486,7 @@ func (a *App) AdminListImages(ctx context.Context) ([]AdminImage, error) {
 	for rows.Next() {
 		var im AdminImage
 		var id int64
-		if err := rows.Scan(&id, &im.Name, &im.Repository, &im.Description, pq.Array(&im.Tools), pq.Array(&im.Roles), &im.Approved, &im.ManagedBy); err != nil {
+		if err := rows.Scan(&id, &im.Name, &im.Registry, &im.Path, &im.Description, pq.Array(&im.Tools), pq.Array(&im.Roles), &im.Approved, &im.ManagedBy); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -492,9 +496,10 @@ func (a *App) AdminListImages(ctx context.Context) ([]AdminImage, error) {
 	}
 	rows.Close()
 	for i, id := range ids {
+		out[i].Repository = a.imageRef(ctx, out[i].Registry, out[i].Path)
 		trows, err := a.DB.QueryContext(ctx, `SELECT t.tag, t.approved, t.deprecated, t.eol, t.digest, t.version, t.published_at, t.checked_at,
-			(SELECT count(*) FROM sessions s WHERE s.repository=$2 AND s.tag=t.tag AND s.state<>'ended')
-			FROM image_tags t WHERE t.image_id=$1 ORDER BY t.position, t.tag`, id, out[i].Repository)
+			(SELECT count(*) FROM sessions s WHERE s.registry=$2 AND s.path=$3 AND s.tag=t.tag AND s.state<>'ended')
+			FROM image_tags t WHERE t.image_id=$1 ORDER BY t.position, t.tag`, id, out[i].Registry, out[i].Path)
 		if err != nil {
 			return nil, err
 		}
@@ -534,11 +539,12 @@ func (a *App) AdminSaveImage(ctx context.Context, act *Actor, im AdminImage, cre
 	if !config.ValidImageName(im.Name) {
 		return errf(http.StatusBadRequest, "bad_name", "image names: lowercase letters, digits, - and _")
 	}
-	if !config.ValidRepository(im.Repository) {
-		return errf(http.StatusBadRequest, "bad_repository", "repository must be a path without tag, e.g. registry:5000/airlock/tools")
+	im.Path = strings.Trim(strings.TrimSpace(im.Path), "/")
+	if !registry.ValidPath(im.Path) {
+		return errf(http.StatusBadRequest, "bad_path", "path must be the image path inside the registry without tag, e.g. airlock/tools")
 	}
-	if cfg := a.Config(); cfg != nil && !cfg.RegistryAllowed(im.Repository) {
-		return errf(http.StatusBadRequest, "registry_not_allowed", "repository is not in an approved registry (%s)", strings.Join(cfg.Registry.Allow, ", "))
+	if _, err := a.registryEntry(ctx, im.Registry); err != nil {
+		return errf(http.StatusBadRequest, "unknown_registry", "pick one of the configured registries")
 	}
 	if err := a.checkRoles(ctx, im.Roles); err != nil {
 		return err
@@ -556,16 +562,16 @@ func (a *App) AdminSaveImage(ctx context.Context, act *Actor, im AdminImage, cre
 	}
 	if create {
 		var id int64
-		if err := a.DB.QueryRowContext(ctx, `INSERT INTO images (name, repository, description, tools, roles, approved, managed_by) VALUES ($1,$2,$3,$4,$5,$6,'ui') RETURNING id`,
-			im.Name, im.Repository, im.Description, pq.Array(nonNil(im.Tools)), pq.Array(nonNil(im.Roles)), im.Approved).Scan(&id); err != nil {
+		if err := a.DB.QueryRowContext(ctx, `INSERT INTO images (name, registry, path, description, tools, roles, approved, managed_by) VALUES ($1,$2,$3,$4,$5,$6,$7,'ui') RETURNING id`,
+			im.Name, im.Registry, im.Path, im.Description, pq.Array(nonNil(im.Tools)), pq.Array(nonNil(im.Roles)), im.Approved).Scan(&id); err != nil {
 			return err
 		}
 		_, _ = a.DB.ExecContext(ctx, `INSERT INTO image_tags (image_id, tag, approved) VALUES ($1, 'latest', TRUE) ON CONFLICT DO NOTHING`, id)
-	} else if _, err := a.DB.ExecContext(ctx, `UPDATE images SET repository=$2, description=$3, tools=$4, roles=$5, approved=$6 WHERE name=$1`,
-		im.Name, im.Repository, im.Description, pq.Array(nonNil(im.Tools)), pq.Array(nonNil(im.Roles)), im.Approved); err != nil {
+	} else if _, err := a.DB.ExecContext(ctx, `UPDATE images SET registry=$2, path=$3, description=$4, tools=$5, roles=$6, approved=$7 WHERE name=$1`,
+		im.Name, im.Registry, im.Path, im.Description, pq.Array(nonNil(im.Tools)), pq.Array(nonNil(im.Roles)), im.Approved); err != nil {
 		return err
 	}
-	a.adminEvent(ctx, act, "image.saved", map[string]any{"image": im.Name, "repository": im.Repository, "approved": im.Approved, "roles": im.Roles, "created": create})
+	a.adminEvent(ctx, act, "image.saved", map[string]any{"image": im.Name, "registry": im.Registry, "path": im.Path, "approved": im.Approved, "roles": im.Roles, "created": create})
 	return nil
 }
 

@@ -23,16 +23,13 @@ type Driver struct {
 	PIDs     int64
 	// DNSSearch is set on session containers (Docker's embedded DNS does not forward single-label names).
 	DNSSearch []string
-	// Auth maps a registry host (e.g. "registry:5000") to an X-Registry-Auth value.
-	Auth map[string]string
 }
 
-func (d *Driver) authFor(repo string) string {
-	host := repo
-	if i := strings.Index(repo, "/"); i > 0 {
-		host = repo[:i]
+func authValue(a runtime.PullAuth) string {
+	if a.Username == "" && a.Password == "" {
+		return ""
 	}
-	return d.Auth[host]
+	return RegistryAuth(a.ServerAddress, a.Username, a.Password)
 }
 
 var _ runtime.Driver = (*Driver)(nil)
@@ -59,12 +56,12 @@ func (d *Driver) EnsureNetwork(ctx context.Context) error {
 	return d.C.NetworkEnsure(ctx, d.Network, map[string]string{runtime.LabelManaged: "true"})
 }
 
-func (d *Driver) Pull(ctx context.Context, repo, ref string, progress func(cur, total int64)) (runtime.ImageInfo, error) {
+func (d *Driver) Pull(ctx context.Context, repo, ref string, auth runtime.PullAuth, progress func(cur, total int64)) (runtime.ImageInfo, error) {
 	full := repo + ":" + ref
 	if strings.HasPrefix(ref, "sha256:") {
 		full = repo + "@" + ref
 	}
-	if err := d.C.ImagePull(ctx, full, d.authFor(repo), progress); err != nil {
+	if err := d.C.ImagePull(ctx, full, authValue(auth), progress); err != nil {
 		return runtime.ImageInfo{}, err
 	}
 	ii, err := d.C.ImageInspect(ctx, full)
@@ -79,10 +76,6 @@ func (d *Driver) Pull(ctx context.Context, repo, ref string, progress func(cur, 
 		info.Created = t
 	}
 	return info, nil
-}
-
-func (d *Driver) RemoteDigest(ctx context.Context, repo, tag string) (string, error) {
-	return d.C.DistributionDigest(ctx, repo+":"+tag, d.authFor(repo))
 }
 
 func (d *Driver) Create(ctx context.Context, s runtime.Spec) (string, error) {

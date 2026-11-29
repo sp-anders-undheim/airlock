@@ -168,15 +168,20 @@ func (a *App) ApplyConfig(ctx context.Context, f *config.File) error {
 		return err
 	}
 
+	// --- registries (before images, which reference them by key)
+	if err := syncRegistries(ctx, tx, f, ev); err != nil {
+		return err
+	}
+
 	// --- images
 	inCfg = map[string]bool{}
 	for _, im := range f.Images {
 		inCfg[im.Name] = true
 		var id int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO images (name, repository, description, tools, roles, approved, managed_by)
-			VALUES ($1,$2,$3,$4,$5,TRUE,'config')
-			ON CONFLICT (name) DO UPDATE SET repository=$2, description=$3, tools=$4, roles=$5, approved=TRUE, managed_by='config'
-			RETURNING id`, im.Name, im.Repository, im.Description, pq.Array(nonNil(im.Tools)), pq.Array(nonNil(im.Roles))).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO images (name, registry, path, description, tools, roles, approved, managed_by)
+			VALUES ($1,$2,$3,$4,$5,$6,TRUE,'config')
+			ON CONFLICT (name) DO UPDATE SET registry=$2, path=$3, description=$4, tools=$5, roles=$6, approved=TRUE, managed_by='config'
+			RETURNING id`, im.Name, im.Registry, im.Path, im.Description, pq.Array(nonNil(im.Tools)), pq.Array(nonNil(im.Roles))).Scan(&id); err != nil {
 			return err
 		}
 		var tags []string
@@ -201,11 +206,15 @@ func (a *App) ApplyConfig(ctx context.Context, f *config.File) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	if err := a.loadRegistries(ctx); err != nil {
+		a.Log.Error("load registries", "error", err.Error())
+	}
 	for _, e := range events {
 		a.Audit.Emit(ctx, e)
 	}
 	a.Audit.Emit(ctx, audit.Event{Type: "config.applied", User: "config", Channel: "config",
-		Data: map[string]any{"settings_changed": len(changes), "users": len(f.Users), "images": len(f.Images), "roles": len(f.Roles)}})
+		Data: map[string]any{"settings_changed": len(changes), "users": len(f.Users), "images": len(f.Images), "roles": len(f.Roles),
+			"registries": len(f.Registry.Registries)}})
 	return nil
 }
 

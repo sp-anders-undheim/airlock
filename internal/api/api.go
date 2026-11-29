@@ -175,7 +175,8 @@ type CatalogueTag struct {
 // CatalogueImage is one approved image visible to the user.
 type CatalogueImage struct {
 	Name        string         `json:"name"`
-	Repository  string         `json:"repository"`
+	Registry    string         `json:"registry"`   // registry key (stage C)
+	Repository  string         `json:"repository"` // full reference without tag, e.g. registry:5000/airlock/base
 	Description string         `json:"description"`
 	Tools       []string       `json:"tools"`
 	Favourite   bool           `json:"favourite"`

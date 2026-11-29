@@ -166,7 +166,7 @@ func (a *App) Catalogue(ctx context.Context, act *Actor) ([]api.CatalogueImage, 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.DB.QueryContext(ctx, `SELECT i.name, i.repository, i.description, i.tools, i.roles, t.tag, t.version, t.deprecated, t.eol, t.published_at
+	rows, err := a.DB.QueryContext(ctx, `SELECT i.name, i.registry, i.path, i.description, i.tools, i.roles, t.tag, t.version, t.deprecated, t.eol, t.published_at
 		FROM images i JOIN image_tags t ON t.image_id=i.id WHERE i.approved AND t.approved ORDER BY i.name, t.position, t.tag`)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,8 @@ func (a *App) Catalogue(ctx context.Context, act *Actor) ([]api.CatalogueImage, 
 		var roles []string
 		var t api.CatalogueTag
 		var eol, pub sql.NullTime
-		if err := rows.Scan(&im.Name, &im.Repository, &im.Description, pq.Array(&im.Tools), pq.Array(&roles), &t.Tag, &t.Version,
+		var path string
+		if err := rows.Scan(&im.Name, &im.Registry, &path, &im.Description, pq.Array(&im.Tools), pq.Array(&roles), &t.Tag, &t.Version,
 			&t.Deprecated, &eol, &pub); err != nil {
 			return nil, err
 		}
@@ -195,6 +196,7 @@ func (a *App) Catalogue(ctx context.Context, act *Actor) ([]api.CatalogueImage, 
 		i, ok := idx[im.Name]
 		if !ok {
 			im.Favourite = contains(prefs.Favourites, im.Name)
+			im.Repository = a.imageRef(ctx, im.Registry, path)
 			out = append(out, im)
 			i = len(out) - 1
 			idx[im.Name] = i
