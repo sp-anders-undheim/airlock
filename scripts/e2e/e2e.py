@@ -250,10 +250,15 @@ def main():
         # The registry is reachable through DinD's NAT, but every push and pull needs credentials only the Core holds.
         cid = sh("docker compose ps -q registry").stdout.strip()
         reg_ips = sh("docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' " + cid).stdout.split()
+        # Its address on the Core-only `registries` network is not routable from a session (000 = unreachable).
+        seen401 = False
         for ip in reg_ips:
-            out = shell(s, f"curl -s -o /dev/null -w 'POST=%''{{http_code}} ' -X POST http://{ip}:5000/v2/airlock/base/blobs/uploads/; "
-                           f"curl -s -o /dev/null -w 'GET=%''{{http_code}}' http://{ip}:5000/v2/airlock/base/manifests/latest", "R1")
-            assert "POST=401" in out and "GET=401" in out, f"registry {ip} accepts anonymous access from a session: " + out[-300:]
+            out = shell(s, f"curl -s -m 4 -o /dev/null -w 'POST=%''{{http_code}} ' -X POST http://{ip}:5000/v2/airlock/base/blobs/uploads/; "
+                           f"curl -s -m 4 -o /dev/null -w 'GET=%''{{http_code}}' http://{ip}:5000/v2/airlock/base/manifests/latest", "R1", 30)
+            seen401 |= "POST=401" in out and "GET=401" in out
+            assert ("POST=401" in out or "POST=000" in out) and ("GET=401" in out or "GET=000" in out), \
+                f"registry {ip} accepts anonymous access from a session: " + out[-300:]
+        assert seen401, "registry not reachable from a session at all (DinD pulls go through the same path)"
     check("network isolation: no Postgres, Core API, Docker API or registry access from a session (ping works)", network_isolation)
 
     def web_takeover():
