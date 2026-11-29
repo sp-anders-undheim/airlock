@@ -6,9 +6,9 @@
   const nav = A.$('#pnav'), body = A.$('#pbody');
   const sections = [['users', 'Users & roles', 'users'], ['requests', 'Access requests', 'inbox'], ['login', 'Login & keys', 'key'], ['images', 'Image catalogue', 'box'], ['quotas', 'Quotas', 'hdd'],
     ['stats', 'Statistics', 'chart'], ['policy', 'Session policy', 'clock'], ['motd', 'MOTD', 'megaphone'], ['audit', 'Audit log', 'list']];
-  const section = () => { const x = (location.hash || '#users').slice(1); return x.startsWith('users') ? 'users' : x; };
+  const section = () => { const x = (location.hash || '#users').slice(1).split('/')[0]; return x.startsWith('users') ? 'users' : x; };
   let current = section();
-  let info = null, settings = {}, pending = 0, reqTab = 'pending';
+  let info = null, settings = {}, pending = 0, reqTab = 'pending', catCounts = { discovered: 0, registry_problems: 0 };
   const ext = () => ((info && info.providers) || []).find((p) => p.name !== 'static');
   const lock = () => h('span', { class: 'badge lock', title: 'Defined in the config file. Change it there; the Core reloads it automatically.' }, A.icon('lock'), ' Managed by config');
   const managed = (mb) => (mb === 'config' ? lock() : h('span', { class: 'dim', style: 'font-size:12px' }, 'UI'));
@@ -56,13 +56,19 @@
     A.clear(nav).append(h('div', { class: 'pt' }, 'Admin'));
     for (const [id, label, icon] of sections) {
       nav.append(h('a', { href: '#' + id, class: id === current ? 'active' : '' }, A.icon(icon), label,
-        id === 'requests' && pending > 0 ? h('span', { class: 'nbadge', title: pending + ' pending' }, String(pending)) : null));
+        id === 'requests' && pending > 0 ? h('span', { class: 'nbadge', title: pending + ' pending' }, String(pending)) : null,
+        id === 'images' && catCounts.discovered > 0 ? h('span', { class: 'nbadge', title: catCounts.discovered + ' discovered tags wait for a decision' }, String(catCounts.discovered)) : null));
+      if (id === 'images') {
+        nav.append(h('a', { href: '#registries', class: 'sub' + (current === 'registries' ? ' active' : '') }, A.icon('db'), 'Registries',
+          catCounts.registry_problems > 0 ? h('span', { class: 'nbadge errb', title: catCounts.registry_problems + ' registries with problems' }, String(catCounts.registry_problems)) : null));
+      }
     }
     nav.append(h('div', { class: 'pt', style: 'margin-top:16px' }, 'Go to'), h('a', { href: '/' }, A.icon('home'), 'Home'), h('a', { href: '/workspace' }, A.icon('terminal'), 'Workspace'));
   }
 
   async function loadCounts() {
     try { pending = (await A.api('GET', '/admin/access-requests/counts')).pending || 0; } catch (e) { pending = 0; }
+    try { catCounts = await A.admCat.counts(); } catch (e) { catCounts = { discovered: 0, registry_problems: 0 }; }
   }
 
   async function render() {
@@ -73,7 +79,8 @@
       if (current === 'users') await users();
       else if (current === 'requests') await requests();
       else if (current === 'login') login();
-      else if (current === 'images') await images();
+      else if (current === 'images') await A.admCat.images(body, location.hash.slice(1).split('/').slice(1));
+      else if (current === 'registries') await A.admCat.registries(body);
       else if (current === 'quotas') await quotas();
       else if (current === 'stats') await stats();
       else if (current === 'policy') policy();
@@ -463,150 +470,6 @@
     }
   }
 
-  // ---------------------------------------------------------------- image catalogue
-  // Work item 07 (C3/C4): discovered tags, rules with a dry run, detected vs overridden metadata. Plain forms only;
-  // the approved catalogue design is built in work item 08.
-  const FIELDS = [['description', 'Description'], ['tools', 'Tools (comma separated)'], ['group', 'Group'], ['version', 'Version'], ['source_url', 'Source URL'], ['docs_url', 'Docs URL']];
-  async function images() {
-    const [list, roles, regs] = await Promise.all([A.api('GET', '/admin/images'), A.api('GET', '/admin/roles'), A.api('GET', '/admin/registries')]);
-    const regList = regs.registries.map((r) => r.key + ' (' + r.ref_prefix + (r.status && r.status !== 'ok' ? ', ' + r.status : '') + ')').join(', ');
-    body.append(h('h2', {}, 'Image catalogue'), h('p', { class: 'lead' }, 'Airlock never builds images; it pulls approved images from the named registries (' + (regList || 'none configured') + '). An image is a registry plus a path. New tags are discovered on a schedule; rules approve and deprecate them, and every automatic change is audited. Deprecated tags reach end of life after the grace period; their local image is removed once no session uses it.'),
-      h('div', { class: 'panel' }, settingRow('catalogue.discovery_interval', 'Tag discovery interval', 'How often new tags are listed, e.g. 15m; 0 = off. Docker Hub: at most hourly.', 'duration', { placeholder: '15m' })),
-      h('div', { style: 'margin-bottom:12px;display:flex;gap:8px' },
-        h('button', { class: 'btn', on: { click: () => A.api('POST', '/admin/images/check').then(() => A.toast('chk', { kind: 'info', title: 'Checking all images', text: 'Discovery, digests and EOL cleanup run in the background.' })) } }, A.icon('restart'), ' Check all now'),
-        h('button', { class: 'btn primary', disabled: !regs.registries.length, on: { click: () => editImage({ name: '', registry: (regs.registries[0] || {}).key, path: '', description: '', tools: [], roles: [], approved: true, overrides: [] }, roles, regs.registries, true) } }, A.icon('plus'), ' Add image')));
-    const inbox = await A.api('GET', '/admin/discovered');
-    if (inbox.length) body.append(h('p', { class: 'dim' }, inbox.length + ' discovered tag(s) wait for a decision across all images.'));
-    for (const im of list) body.append(imagePanel(im, roles, regs.registries));
-  }
-  function imagePanel(im, roles, registries) {
-    const ro = im.managed_by === 'config';
-    const tagApi = (t, action, tracked) => A.api('POST', '/admin/images/' + im.name + '/tags/' + encodeURIComponent(t.tag) + '/' + action, tracked ? { tracked: true } : undefined).then(render, fail);
-    const disc = im.tags.filter((t) => t.state === 'discovered'), appr = im.tags.filter((t) => t.state === 'approved');
-    const dt = h('table', { class: 't' }, h('tr', {}, ['Discovered tag', 'Version', 'Pushed', 'Why it waits', ''].map((x) => h('th', {}, x))));
-    for (const t of disc) {
-      dt.append(h('tr', {}, h('td', { class: 'mono' }, t.tag), h('td', {}, t.version || '-'), h('td', {}, t.published_at ? A.since(t.published_at) : '-'), h('td', { class: 'dim' }, t.wait_reason),
-        h('td', { class: 'r' }, h('button', { class: 'btn sm primary', disabled: ro, on: { click: () => tagApi(t, 'approve') } }, 'Approve'), ' ',
-          h('button', { class: 'btn sm', disabled: ro, title: 'Approve and add it to the tracked moving tags', on: { click: () => tagApi(t, 'approve', true) } }, 'Approve as tracked'), ' ',
-          h('button', { class: 'btn sm', disabled: ro, on: { click: () => tagApi(t, 'ignore') } }, 'Ignore'))));
-    }
-    const tt = h('table', { class: 't' }, h('tr', {}, ['Tag', 'Version', 'Digest', 'Pushed', 'Status', 'How', 'End of life', 'In use', ''].map((x) => h('th', {}, x))));
-    for (const t of appr) {
-      const eol = h('input', { type: 'date', value: t.eol || '', disabled: ro });
-      const st = t.end_of_life ? h('span', { class: 'badge err' }, 'end of life') : t.deprecated ? h('span', { class: 'badge warn' }, 'deprecated') : h('span', { class: 'badge' }, 'approved' + (t.moving ? ' · moving' : ''));
-      tt.append(h('tr', {}, h('td', { class: 'mono' }, t.tag), h('td', {}, t.version || '-'), h('td', { class: 'mono', title: t.digest }, t.digest ? A.short(t.digest) : '-'),
-        h('td', {}, t.published_at ? A.since(t.published_at) : '-'), h('td', {}, st), h('td', { class: 'dim', style: 'font-size:12px;max-width:260px' }, t.hint || ''),
-        h('td', {}, eol), h('td', {}, String(t.in_use)),
-        h('td', { class: 'r' }, h('button', { class: 'btn sm', disabled: ro, on: { click: () => saveTag(im.name, Object.assign({}, t, { deprecated: !t.deprecated, eol: '' })) } }, t.deprecated ? 'Undeprecate' : 'Deprecate'), ' ',
-          h('button', { class: 'btn sm', disabled: ro, title: 'Save the end-of-life date', on: { click: () => saveTag(im.name, Object.assign({}, t, { eol: eol.value })) } }, 'Save EOL'), ' ',
-          h('button', { class: 'btn sm', disabled: ro, title: 'Un-approve (ignored; rules leave it alone)', on: { click: () => saveTag(im.name, Object.assign({}, t, { approved: false, eol: eol.value })) } }, 'Unapprove'), ' ',
-          h('button', { class: 'btn sm', disabled: ro, on: { click: () => A.api('DELETE', '/admin/images/' + im.name + '/tags/' + encodeURIComponent(t.tag)).then(render, fail) } }, A.icon('trash')))));
-    }
-    const newTag = h('input', { type: 'text', placeholder: 'tag, e.g. 1.2', disabled: ro, style: 'width:120px' });
-    const meta = h('div', { class: 'dim', style: 'font-size:12px;margin:4px 0' }, 'Metadata: ' + im.metadata_source + (im.overrides.length ? ' (overridden: ' + im.overrides.join(', ') + ')' : '') +
-      (im.detected_from ? ' · labels read from ' + im.detected_from : '') + (im.version ? ' · version ' + im.version : '') + (im.group ? ' · group ' + im.group : '') +
-      (im.source_url ? ' · source ' + im.source_url : '') + (im.docs_url ? ' · docs ' + im.docs_url : ''));
-    const check = h('div', { class: 'dim', style: 'font-size:12px;margin:4px 0' }, (im.discovery ? 'Discovery: ' + (im.checked_at ? 'checked ' + A.since(im.checked_at) + ', ' + im.registry_tags + ' tags in the registry' : 'not checked yet') +
-      (im.ignored ? ' · ' + im.ignored + ' ignored' : '') + (im.check_error ? ' · error: ' + im.check_error : '') : 'Discovery off (config image without rules)') + ' · Rules: ' + (im.rules_summary || 'none'));
-    return h('div', { class: 'panel' },
-      h('div', { style: 'display:flex;align-items:center;gap:10px;flex-wrap:wrap' }, h('b', { class: 'mono', style: 'font-size:16px' }, im.name), h('span', { class: 'badge', title: 'Registry' }, im.registry), h('span', { class: 'dim mono' }, im.repository || im.path),
-        im.approved ? null : h('span', { class: 'badge err' }, 'not approved'), im.roles.length ? h('span', { class: 'badge' }, 'only for: ' + im.roles.join(', ')) : null, managed(im.managed_by),
-        h('span', { style: 'flex:1' }),
-        h('button', { class: 'btn sm', disabled: !im.discovery, on: { click: (ev) => { ev.target.disabled = true; A.api('POST', '/admin/images/' + im.name + '/check').then(render, fail); } } }, A.icon('restart'), ' Check now'),
-        h('button', { class: 'btn sm', on: { click: () => editRules(im) } }, 'Rules…'),
-        h('button', { class: 'btn sm', disabled: ro, on: { click: () => editImage(im, roles, registries, false) } }, 'Edit'),
-        h('button', { class: 'btn sm', disabled: ro, on: { click: async () => { if (await A.confirm('Remove ' + im.name + ' from the catalogue?', ['Running sessions are not affected.'], 'Remove', { danger: true })) A.api('DELETE', '/admin/images/' + im.name).then(render, fail); } } }, A.icon('trash'))),
-      h('p', { style: 'margin:6px 0' }, im.description), im.tools.length ? h('div', { class: 'chips' }, im.tools.map((x) => h('span', {}, x))) : null, meta, check,
-      disc.length ? dt : null, tt,
-      ro ? null : h('div', { class: 'formrow', style: 'margin-top:8px' }, newTag, h('button', { class: 'btn sm', on: { click: () => saveTag(im.name, { tag: newTag.value.trim(), approved: true, deprecated: false, eol: '' }) } }, A.icon('plus'), ' Add tag')));
-  }
-  const saveTag = (img, t) => A.api('PUT', '/admin/images/' + img + '/tags/' + encodeURIComponent(t.tag), t).then(render, fail);
-
-  // A plain rules form (Q40/Q41) with a dry run. Saving applies the same plan the dry run shows.
-  async function editRules(im) {
-    const v = await A.api('GET', '/admin/images/' + im.name + '/rules');
-    const r = v.rules || v.defaults;
-    const on = h('input', { type: 'checkbox', checked: !!v.rules, disabled: v.locked });
-    const preset = h('select', { disabled: v.locked }, ['x.y', 'x.y.z', 'YYYY.MM', 'custom'].map((p) => h('option', { value: p, selected: r.release_preset === p }, p)));
-    const pattern = h('input', { type: 'text', value: r.release_pattern, disabled: v.locked, style: 'width:220px' });
-    preset.addEventListener('change', () => { if (v.presets[preset.value]) pattern.value = v.presets[preset.value]; });
-    const auto = h('input', { type: 'checkbox', checked: r.auto_approve, disabled: v.locked });
-    const tracked = h('input', { type: 'text', value: (r.tracked || []).join(', '), disabled: v.locked, style: 'width:220px' });
-    const ignore = h('input', { type: 'text', value: r.ignore_pattern, disabled: v.locked, style: 'width:220px' });
-    const keep = h('input', { type: 'number', value: r.keep_newest, min: 0, disabled: v.locked, style: 'width:70px' });
-    const older = h('input', { type: 'number', value: r.older_than_days, min: 0, disabled: v.locked, style: 'width:70px' });
-    const eolDays = h('input', { type: 'number', value: r.eol_days, min: 1, disabled: v.locked, style: 'width:70px' });
-    const out = h('pre', { class: 'mono', style: 'font-size:12px;white-space:pre-wrap;min-height:2em' });
-    const rules = () => (on.checked ? { release_preset: preset.value, release_pattern: pattern.value, auto_approve: auto.checked, tracked: tracked.value.split(',').map((x) => x.trim()).filter(Boolean),
-      ignore_pattern: ignore.value, keep_newest: Number(keep.value) || 0, older_than_days: Number(older.value) || 0, eol_days: Number(eolDays.value) || 30 } : null);
-    const showPlan = (p) => {
-      const by = (a) => p.changes.filter((c) => c.action === a).map((c) => c.tag + (c.eol ? ' (EOL ' + c.eol + ')' : '')).join(' ') || '-';
-      out.textContent = 'approve: ' + by('approve') + '\ndeprecate: ' + by('deprecate') + '\nignore: ' + by('ignore') + '   unignore: ' + by('unignore') +
-        '\nstays approved: ' + (p.stays_approved.join(' ') || '-') + '\nstays discovered: ' + (p.stays_discovered.map((w) => w.tag).join(' ') || '-') + '\nignored: ' + p.ignored + ' of ' + p.total + ' tags';
-    };
-    const row = (label, ...els) => h('div', { class: 'formrow', style: 'margin:4px 0' }, h('span', { style: 'width:150px;display:inline-block' }, label), ...els);
-    A.modal({ title: 'Rules · ' + im.name, wide: true, body: h('div', {}, v.locked ? h('p', {}, lock(), ' Rules of config images are set in the config file.') : null,
-      row('Rules', h('label', {}, on, ' this image has rules (off = manual image)')),
-      row('Release tags', preset, pattern, h('label', {}, auto, ' auto-approve')),
-      row('Tracked moving tags', tracked), row('Ignore pattern', ignore, h('span', { class: 'dim' }, ' never listed as discovered')),
-      row('Keep newest', keep, h('span', { class: 'dim' }, ' release tags (0 = off)')), row('Older than', older, h('span', { class: 'dim' }, ' days (0 = off)')),
-      row('End of life', eolDays, h('span', { class: 'dim' }, ' days after deprecation · tracked tags are never deprecated')),
-      h('p', { class: 'dim', style: 'font-size:12px' }, 'Registry defaults (' + v.defaults_source + '): ' + (v.defaults ? JSON.stringify(v.defaults) : '-')), h('b', {}, 'Dry run'), out),
-    buttons: [{ label: 'Cancel', link: true },
-      { label: 'Dry run', onClick: async () => { try { showPlan(await A.api('POST', '/admin/images/' + im.name + '/rules/dry-run', { rules: rules() })); } catch (e) { out.textContent = A.errText(e); } return true; } },
-      { label: 'Save rules', primary: true, onClick: async (close) => { if (v.locked) return true; try { const res = await A.api('PUT', '/admin/images/' + im.name + '/rules', { rules: rules() }); showPlan(res.plan); close(); render(); } catch (e) { out.textContent = A.errText(e); } return true; } }] });
-  }
-
-  // Add/edit an image. Values typed while the field is detected are only used when "override" is ticked; a field
-  // with nothing detected is a manual value. "Detect" reads the labels from the registry (no pull).
-  function editImage(im, roles, registries, create) {
-    const name = h('input', { type: 'text', value: im.name, disabled: !create, style: 'width:100%' });
-    const reg = h('select', { style: 'width:100%' }, registries.map((r) => h('option', { value: r.key, selected: r.key === im.registry }, r.key + ' — ' + r.ref_prefix)));
-    const path = h('input', { type: 'text', value: im.path, placeholder: 'e.g. airlock/ansible', style: 'width:100%' });
-    const ref = h('div', { class: 'dim mono', style: 'font-size:12px;margin-top:4px' });
-    const showRef = () => { const r = registries.find((x) => x.key === reg.value); ref.textContent = r ? r.ref_prefix + (path.value.trim() || '<path>') : ''; };
-    reg.addEventListener('change', showRef); path.addEventListener('input', showRef); showRef();
-    let detected = im.detected || { labels: {} };
-    const inputs = {}, ovs = {}, hints = {};
-    const fieldVal = (src, f) => (f === 'tools' ? (src.tools || []).join(', ') : src[f] || '');
-    const rowsBox = h('div', {});
-    for (const [f, label] of FIELDS) {
-      inputs[f] = h('input', { type: 'text', value: fieldVal(im, f), style: 'width:100%' });
-      ovs[f] = h('input', { type: 'checkbox', checked: (im.overrides || []).includes(f) });
-      hints[f] = h('div', { class: 'dim', style: 'font-size:11px' });
-      rowsBox.append(h('label', { class: 'field' }, label, ' ', h('span', { style: 'font-weight:normal' }, ovs[f], ' override')), inputs[f], hints[f]);
-    }
-    const showDetected = () => { for (const [f] of FIELDS) { const lbl = (detected.labels || {})[f]; hints[f].textContent = lbl ? '● detected from ' + lbl + ': ' + fieldVal(detected, f) : '— no label (manual value)'; } };
-    showDetected();
-    const tagsInfo = h('div', { class: 'dim', style: 'font-size:12px' });
-    let approveTags;
-    const detect = async () => {
-      tagsInfo.textContent = 'detecting…';
-      try {
-        const d = await A.api('POST', '/admin/images/detect', { registry: reg.value, path: path.value.trim() });
-        detected = d.detected;
-        for (const [f] of FIELDS) if (!ovs[f].checked && (detected.labels || {})[f]) inputs[f].value = fieldVal(detected, f);
-        showDetected();
-        approveTags = d.tags.filter((t) => t.result === 'approve').map((t) => t.tag);
-        tagsInfo.textContent = d.tags_total + ' tags in the registry (' + d.ignored + ' ignored) · labels read from ' + d.tag + ' · approved when added: ' + (approveTags.join(' ') || 'none') + ' · rules: ' + d.rules_source;
-      } catch (e) { tagsInfo.textContent = A.errText(e); }
-    };
-    const appr = h('input', { type: 'checkbox', checked: im.approved });
-    const rboxes = roles.map((r) => h('label', { style: 'margin-right:10px' }, h('input', { type: 'checkbox', value: r.name, checked: im.roles.includes(r.name) }), ' ' + r.name));
-    A.modal({ title: create ? 'Add image' : 'Edit ' + im.name, wide: true, body: h('div', {}, h('label', { class: 'field' }, 'Name (as users see it)'), name, h('label', { class: 'field' }, 'Registry'), reg, h('label', { class: 'field' }, 'Path in the registry (without tag)'), path, ref,
-      h('div', { style: 'margin:8px 0' }, h('button', { class: 'btn sm', on: { click: detect } }, 'Detect labels and tags'), ' ', tagsInfo), rowsBox,
-      h('label', { class: 'field' }, 'Restrict to roles (none = everyone)'), h('div', {}, rboxes), h('label', { class: 'field' }, 'Approval'), h('label', {}, appr, ' approved'),
-      create ? h('p', { class: 'dim', style: 'font-size:12px' }, 'New images start from the registry\'s rule defaults (edit them with Rules… afterwards). Tags the rules approve, or latest, are approved when the image is added.') : null),
-    buttons: [{ label: 'Cancel', link: true }, { label: 'Save', primary: true, onClick: async (close) => {
-      const b = { name: name.value.trim(), registry: reg.value, path: path.value.trim(), roles: rboxes.map((x) => x.querySelector('input')).filter((i) => i.checked).map((i) => i.value), approved: appr.checked,
-        overrides: FIELDS.map(([f]) => f).filter((f) => ovs[f].checked) };
-      for (const [f] of FIELDS) b[f] = f === 'tools' ? inputs[f].value.split(',').map((x) => x.trim()).filter(Boolean) : inputs[f].value.trim();
-      if (create && approveTags) b.approve_tags = approveTags;
-      try { await A.api(create ? 'POST' : 'PUT', create ? '/admin/images' : '/admin/images/' + im.name, b); close(); render(); } catch (e) { fail(e); }
-      return true;
-    } }] });
-  }
-
   // ---------------------------------------------------------------- quotas
   const qlabels = { home_gib: ['Home size', 'GiB'], cpus: ['CPU per session', 'CPUs'], memory_gib: ['Memory per session', 'GiB'], max_sessions: ['Max sessions', ''] };
   async function quotas() {
@@ -683,7 +546,10 @@
     body.append(h('div', { class: 'panel', style: 'max-width:none' }, t));
   }
 
-  window.addEventListener('hashchange', () => { current = section(); render(); });
+  // Shared with admin-catalogue.js.
+  A.adm = { settingRow, lock, managed, fail, render: () => render(), rel, info: () => info, loadSettings };
+
+  window.addEventListener('hashchange', () => { if (A.admCat.skipHash) { A.admCat.skipHash = false; return; } current = section(); render(); });
   let booted = false;
   A.onMe(async () => {
     if (booted) return;
