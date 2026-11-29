@@ -140,19 +140,25 @@ func (a *App) AdminRuleDefaults(ctx context.Context, key string) (*RuleDefaultsV
 	return &RuleDefaultsView{Registry: key, Rules: r, Source: src, Locked: locked, Summary: r.Summary(), Presets: catalogue.Presets}, nil
 }
 
-// AdminSaveRuleDefaults stores a registry's rule defaults (new images start from them; existing images keep theirs).
+// AdminSaveRuleDefaults stores a registry's rule defaults (new images start from them; existing images keep theirs);
+// nil resets them to the built-in defaults.
 func (a *App) AdminSaveRuleDefaults(ctx context.Context, act *Actor, key string, r *catalogue.Rules) (*RuleDefaultsView, error) {
 	if _, err := a.registryEntry(ctx, key); err != nil {
 		return nil, errf(http.StatusNotFound, "unknown_registry", "no registry %q", key)
 	}
+	if _, _, locked := a.ruleDefaults(ctx, key); locked {
+		return nil, errManaged
+	}
 	if r == nil {
-		return nil, errf(http.StatusBadRequest, "bad_rules", "rules are required")
+		// Null resets the registry to the built-in defaults.
+		if _, err := a.DB.ExecContext(ctx, `DELETE FROM registry_rule_defaults WHERE registry=$1`, key); err != nil {
+			return nil, err
+		}
+		a.adminEvent(ctx, act, "registry.rule_defaults_saved", map[string]any{"registry": key, "rules": "built-in defaults"})
+		return a.AdminRuleDefaults(ctx, key)
 	}
 	if err := r.Normalize(); err != nil {
 		return nil, ruleErr(err)
-	}
-	if _, _, locked := a.ruleDefaults(ctx, key); locked {
-		return nil, errManaged
 	}
 	b, _ := json.Marshal(r)
 	if _, err := a.DB.ExecContext(ctx, `INSERT INTO registry_rule_defaults (registry, rules, managed_by, updated_by) VALUES ($1,$2,'ui',$3)

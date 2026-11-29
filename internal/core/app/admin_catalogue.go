@@ -88,7 +88,11 @@ func (a *App) AdminDetect(ctx context.Context, req DetectRequest) (*DetectResult
 	}
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	d, err := catalogue.Discover(cctx, c, req.Path, nil, out.Rules, detectFetches)
+	fetches := detectFetches
+	if c.Endpoint().APIHost() == "registry-1.docker.io" {
+		fetches = maxConfigFetchesHub
+	}
+	d, err := catalogue.Discover(cctx, c, req.Path, nil, out.Rules, fetches)
 	a.setRegistryStatus(ctx, req.Registry, err)
 	if d == nil {
 		if registry.ErrorKind(err) == registry.KindNotFound {

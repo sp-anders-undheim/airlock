@@ -65,14 +65,14 @@ case "${1:-seed}" in
     ;;
   publish-tag)
     [ $# -ge 4 ] && [ $# -le 6 ] || { echo "usage: publish-tag IMAGE PATH TAGS [VERSION [DESCRIPTION]]"; exit 2; }
-    img=$2; path=$3; tags=$4
+    img=$2; path=$3; tags=$4; desc=${6:-}
     [ -d "/images/$img" ] || { echo "seed: unknown image $img"; exit 2; }
     first=${tags%%,*}
     ver=${5:-$first}
     login
     for base in $(sed -n 's/^FROM \([^ ]*\).*/\1/p' "/images/$img/Dockerfile"); do docker pull -q "$base" >/dev/null; done
     set -- --build-arg VERSION="$ver"
-    [ -n "${6:-}" ] && set -- "$@" --build-arg DESCRIPTION="$6"
+    [ -n "$desc" ] && set -- "$@" --build-arg DESCRIPTION="$desc"
     docker build -q "$@" -t "$REG/$path:$first" "/images/$img" >/dev/null
     for t in $(echo "$tags" | tr ',' ' '); do
       docker tag "$REG/$path:$first" "$REG/$path:$t"

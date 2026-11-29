@@ -396,6 +396,9 @@ def main():
     ui_managed = bool(admin.api("GET", "/admin/info").get("registry_ui_managed"))
     registry_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp, admin_pw=admin_pw,
                                               user=USER, password=PASSWORD, ui_managed=ui_managed))
+    import catalogue_checks
+    catalogue_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp, admin_pw=admin_pw,
+                                               user=USER, password=PASSWORD))
 
     # cleanup
     try:

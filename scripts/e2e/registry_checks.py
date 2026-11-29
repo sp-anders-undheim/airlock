@@ -203,7 +203,8 @@ def run(c):
         for m in ["PUT", "DELETE"]:
             body = {"key": "local", "url": "http://registry:5000/airlock", "auth": "anonymous"} if m == "PUT" else None
             code_is(api(m, "/admin/registries/local", body, ok=(409,)), "managed_by_config")
-        api("POST", "/admin/images", {"name": "e2e-ui-img", "registry": "e2e-ui", "path": "base", "approved": False}, ok=(200, 201, 204))
+        api("POST", "/admin/images", {"name": "e2e-ui-img", "registry": "e2e-ui", "path": "base", "approved": False,
+                                      "description": "e2e (nothing to detect: the description is required, C3)"}, ok=(200, 201, 204))
         code_is(api("DELETE", "/admin/registries/e2e-ui", ok=(409,)), "in_use")
         api("DELETE", "/admin/images/e2e-ui-img", ok=(204,))
         api("DELETE", "/admin/registries/e2e-ui", ok=(204,))

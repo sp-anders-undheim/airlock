@@ -443,7 +443,8 @@ func (a *App) initialTags(ctx context.Context, act *Actor, name string, want []s
 		}
 		if _, err := a.DB.ExecContext(ctx, `INSERT INTO image_tags (image_id, tag, state, source, source_detail, position)
 			VALUES ($1,$2,'approved','admin',$3,(SELECT COALESCE(max(position),0)+1 FROM image_tags WHERE image_id=$1 AND position < 1000))
-			ON CONFLICT (image_id, tag) DO UPDATE SET state='approved', source='admin', source_detail=$3, state_at=now()`,
+			ON CONFLICT (image_id, tag) DO UPDATE SET state='approved', source='admin', source_detail=$3, state_at=now()
+			WHERE image_tags.state <> 'approved'`,
 			im.ID, t, act.ID.Username); err == nil {
 			approved = append(approved, t)
 		}
