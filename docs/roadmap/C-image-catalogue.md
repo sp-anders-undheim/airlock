@@ -1,6 +1,6 @@
 # Stage C — Image catalogue (backend and frontend)
 
-> Status: **Draft v0.1** · Stage status: **planned** · Index: [README.md](README.md) · Includes the scope of the former stage **D** (merged 2026-11-28).
+> Status: **Draft v0.2** · Stage status: **planned** · Index: [README.md](README.md) · Includes the scope of the former stage **D** (merged 2026-11-28). v0.2: C5 web mockups approved ([mockups/web/image-catalogue/APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md)); image logos are out.
 
 ## Goal
 
@@ -56,12 +56,17 @@ Make the catalogue work with several real registries and many images, with less 
 
 ### C5 Catalogue UI (former stage D)
 
-- **Mockup rounds first** (Web Designer role) for the user catalogue, the admin catalogue and the add-image flow, answering:
+- **Web design approved** (2026-11-29): [mockups/web/image-catalogue/APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md), round 02 variant A *Console*. It covers the user catalogue (dense table, sort, column chooser, ▶ Start session modal with the 3 newest tags), the admin catalogue (image table, image page, rules with dry run, discovered-tags inbox), the add-image flow and admin registries (one modal for add/edit/view). It answered the questions below as follows:
+  - several registries and feeds: *Group by registry* for users, registries grouped by host for admins, registry key + path everywhere;
+  - 10+ / 50 images: list only (no cards), search, tool filter, grouping, favourites first, sort, column chooser;
+  - add image: registry dropdown, path with catalogue suggestions, detected metadata with per-field overrides, discovered tags, rules, a user-row preview;
+  - **image logos: out** (UX §5 updated).
+- Original brief (kept for history): mockup rounds first (Web Designer role) for the user catalogue, the admin catalogue and the add-image flow, answering:
   - What does the catalogue look like with several registries and feeds?
   - With 10+ (and 50) images: search, filter by tool, grouping, favourites first, compact list vs cards?
   - How does adding an image change with C1–C4: registry dropdown, path, detected metadata with overrides, discovered tags, rules?
 - The SSH TUI image picker gets search for long catalogues (a v1 *not-mocked* gap), with a small CLI Designer round if needed.
-- Image logos (UX §5, a v1 gap): in or out, decided in the mockup round.
+- Image logos (UX §5, a v1 gap): decided **out** in the mockup round.
 
 ## Out of scope
 
@@ -75,7 +80,7 @@ Make the catalogue work with several real registries and many images, with less 
 
 ## Mockups / research needed
 
-- Web mockup rounds for C5 (user catalogue, admin catalogue, add-image flow).
+- ~~Web mockup rounds for C5 (user catalogue, admin catalogue, add-image flow).~~ Done: [image-catalogue APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md) (also covers admin registries).
 - Optional CLI round for the SSH image picker with search.
 - Research: token-flow and catalogue-API quirks of ProGet, JFrog, Harbor and Docker Hub (Docker Hub has no `_catalog`; rate limits for anonymous pulls).
 
@@ -83,8 +88,8 @@ Make the catalogue work with several real registries and many images, with less 
 
 | # | Question |
 |---|----------|
-| Q40 | Auto-approve rule shape: a tag pattern (e.g. `^\d+\.\d+\.\d+$`), tracked moving tags, both, or something else? Per image or per registry? |
-| Q41 | Auto-deprecation rule: keep newest N, deprecate by age, or both? Default EOL grace period? What happens to sessions on a tag that becomes deprecated? |
+| Q40 | Auto-approve rule shape: a tag pattern (e.g. `^\d+\.\d+\.\d+$`), tracked moving tags, both, or something else? Per image or per registry? *Mockup proposal:* per image, a release-tag pattern + tracked moving tags + an ignore pattern, starting from per-registry defaults. |
+| Q41 | Auto-deprecation rule: keep newest N, deprecate by age, or both? Default EOL grace period? What happens to sessions on a tag that becomes deprecated? *Mockup proposal:* keep newest N (default 4), optional *older than X days*, EOL 30 days later, moving tags never deprecated, running sessions continue, dry run before saving. |
 | Q42 | Encryption key for UI-entered registry credentials: where it lives (file, K8s Secret), how it is rotated, what happens when it is lost. |
 
 ## Acceptance criteria
@@ -98,7 +103,7 @@ Make the catalogue work with several real registries and many images, with less 
 
 ## Candidate work items
 
-1. Web mockup rounds: user catalogue, admin catalogue, add-image flow (+ optional CLI picker round).
+1. ~~Web mockup rounds: user catalogue, admin catalogue, add-image flow~~ (done, approved 2026-11-29; the optional CLI picker round is still open).
 2. Registry client (v2 API, token flow), named registries, encrypted credentials, image = key + path, migration.
 3. Metadata auto-detection, tag discovery, auto-approve and auto-deprecation rules, EOL image cleanup.
 4. Catalogue UI implementation (web + SSH search).

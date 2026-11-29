@@ -1,6 +1,6 @@
 # Airlock — UX Flows (the short version)
 
-> Status: **Draft v0.10** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
+> Status: **Draft v0.11** · Human edition · Full version: [02-ux-flows.md](02-ux-flows.md)
 
 ## Session lifecycle
 ```mermaid
@@ -110,8 +110,21 @@ flowchart LR
 - Icons are placeholders — the real thing gets a proper icon pack.
 - Still to come: clipboard, theme/font settings, a VS Code-ish editor; later drag and drop upload, file browser, snippets, share links.
 
+## Image catalogue (stage C, approved: [image-catalogue APPROVED.md](../mockups/web/image-catalogue/APPROVED.md)) 🏆
+- **Users:** one dense table, no cards. ★ Favourites first, then groups. Search, tool filter, A–Z / Z–A, and a column chooser (the image name stays, it has tenure).
+- Every row has a bright **▶** button → **Start session** modal with the 3 newest approved tags and *Show all*. Deprecated = warning, end of life = struck through.
+- **Admins:** image table + inbox of discovered tags, image page with rules and a dry run, and **Add image** = registry dropdown + path → labels pre-fill the rest (override anything).
+- **Registries:** grouped by host, add/edit/view in one modal, credentials write-only. Config ones are read-only.
+- **No logos.** No changelog either (for now).
+
+```mermaid
+flowchart LR
+  cat[Catalogue table] -->|▶| modal[Start session modal] -->|Start| ws[Workspace tab]
+  reg[(Registry)] -->|new tags| inbox[Discovered] -->|rule or admin| cat
+```
+
 ## Admin UI
-- Users and roles, image catalogue, quotas, session policy, stats.
+- Users and roles, image catalogue, registries, quotas, session policy, stats.
 - Settings from the config file show up 🔒 **"Managed by config"**.
 - **Stage B:** *Access requests* page with a count badge (approve with roles / reject with a note), a *Provider* column on users, *Add user* for directory/IdP users in advance, and a read-only view of the sign-in provider on *Login & keys*.
 
@@ -126,3 +139,4 @@ flowchart LR
 - Eight web questions still open, Q23–Q31 (Q27, SSH keys, is done): palette shortcut, `Ctrl-g` in the browser, landing page, closing a tab silently, max groups, what *Keep alive* means, font size in the avatar menu, toast reminders. See [04-open-questions.md](04-open-questions.md).
 - The SSH keys window needs a look in the next mockup rounds: the SSH Options pane and the web All settings… round. The 64-character title limit is my guess, so shout if you want something else.
 - The mockup's Restart tooltip says *SSH: `Ctrl-g r`*, which doesn't exist. Drop the hint, or add the key on purpose.
+- Catalogue rules: the approved mockup *proposes* answers to Q40 / Q41 (pattern + tracked tags + ignore pattern; keep newest 4, end of life after 30 days). They're still open until you say yes in the implementation plan.

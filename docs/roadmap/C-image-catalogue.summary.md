@@ -1,6 +1,6 @@
 # Stage C — Image catalogue (the short version)
 
-> Status: **Draft v0.1** · Human edition · Planned · Full version: [C-image-catalogue.md](C-image-catalogue.md) · Former stage **D** lives here now.
+> Status: **Draft v0.2** · Human edition · Planned · Full version: [C-image-catalogue.md](C-image-catalogue.md) · Former stage **D** lives here now.
 
 ## What you get
 - **Named registries:** `proget-ops`, `jfrog-dba`, `harbor`, `dockerhub`… each with its own login. Two feeds on one ProGet host? Fine.
@@ -20,16 +20,16 @@ flowchart LR
   Core -->|too old| X[auto-deprecated → EOL]
 ```
 
-## Mockups will answer
-- Several registries and feeds: how do they show up?
-- 10, 50 images: search, filters, grouping, list vs cards?
-- The new add-image flow with detected metadata and tag rules.
-- Bonus: search in the SSH image picker. Logos: in or out?
+## Mockups: approved ✅
+[image-catalogue APPROVED.md](../../mockups/web/image-catalogue/APPROVED.md): round 02, *Console*. Two rounds, one veto on cards.
+- Users: one dense table, sort, column chooser, ▶ opens a Start session modal (3 newest tags).
+- Admins: image table, discovered-tags inbox, rules with a dry run, add image = registry + path, registries in a modal.
+- **Logos: out.** Still to do: search in the SSH image picker.
 
 ## Not in C
 - Building or scanning images (still never), cosign signatures.
 
 ## Things you need to decide / look at
-- **Q40:** what does an auto-approve rule look like? Pattern, tracked tags, both?
-- **Q41:** auto-deprecation: keep newest N, by age, both? How long is the grace period before EOL?
+- **Q40:** what does an auto-approve rule look like? The mockup proposes pattern + tracked tags + ignore pattern, per image.
+- **Q41:** auto-deprecation. The mockup proposes keep newest 4, end of life 30 days later, and a dry run.
 - **Q42:** where the encryption key for UI-entered registry passwords lives, and what happens when someone loses it.

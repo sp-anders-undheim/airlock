@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.11** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.12** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -51,8 +51,8 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 ## 🗺️ Open, from the [roadmap](roadmap/README.summary.md)
 | # | Stage | Question |
 |---|-------|----------|
-| Q40 | C | Auto-approve rule: tag pattern, tracked tags, both? |
-| Q41 | C | Auto-deprecation: keep newest N, by age, grace period? |
+| Q40 | C | Auto-approve rule: tag pattern, tracked tags, both? (mockup proposes: all of it + an ignore pattern) |
+| Q41 | C | Auto-deprecation: keep newest N, by age, grace period? (mockup proposes: newest 4, EOL +30 days) |
 | Q42 | C | Where the key for encrypted registry passwords lives |
 | Q43 | X | VM isolation when nodes are a mix of bare metal and VMs |
 
