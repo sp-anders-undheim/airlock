@@ -1,0 +1,32 @@
+# kind cluster for Airlock development and CI (stage E). Rendered by `make up` into .dev/kind-cluster.yaml
+# (@ROOT@ = the repository checkout, @NODE_IMAGE@ = the lvm2 node image built from node.Dockerfile).
+#
+# - Control-plane + one worker. Everything Airlock runs on the worker (the control-plane keeps its NoSchedule taint).
+# - The worker mounts /dev from the host (mandatory for TopoLVM: new LVs must show up, work item 09) and carries the
+#   host port mappings: web 8080, SSH 2222, Keycloak 8180 (NodePorts 30080/30022/30180).
+# - containerd reads registry host configs from /etc/containerd/certs.d (the dev registry with its dev CA).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: airlock
+networking:
+  serviceSubnet: 10.96.0.0/16
+containerdConfigPatches:
+- |-
+  [plugins."io.containerd.cri.v1.images".registry]
+    config_path = "/etc/containerd/certs.d"
+nodes:
+- role: control-plane
+  image: @NODE_IMAGE@
+  extraMounts:
+  - {hostPath: "@ROOT@/.dev/certs.d", containerPath: /etc/containerd/certs.d, readOnly: true}
+- role: worker
+  image: @NODE_IMAGE@
+  labels:
+    airlock.dev/storage: topolvm
+  extraMounts:
+  - {hostPath: /dev, containerPath: /dev}
+  - {hostPath: "@ROOT@/.dev/certs.d", containerPath: /etc/containerd/certs.d, readOnly: true}
+  extraPortMappings:
+  - {containerPort: 30080, hostPort: 8080}
+  - {containerPort: 30022, hostPort: 2222}
+  - {containerPort: 30180, hostPort: 8180}

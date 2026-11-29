@@ -22,9 +22,8 @@ import (
 	"airlock/internal/core/audit"
 	"airlock/internal/core/auth"
 	"airlock/internal/core/config"
+	"airlock/internal/core/kube"
 	"airlock/internal/core/registry"
-	"airlock/internal/core/runtime"
-	"airlock/internal/core/runtime/docker"
 	"airlock/internal/core/runtime/kubernetes"
 	"airlock/internal/core/server"
 	"airlock/internal/core/storage"
@@ -213,22 +212,9 @@ func serve() error {
 		return fmt.Errorf("audit: %w", err)
 	}
 
-	var rt runtime.Driver
-	var st storage.Driver
-	var dockerDrv *docker.Driver
-	switch cfg.Runtime.Driver {
-	case "docker":
-		d := cfg.Runtime.Docker
-		dockerDrv = docker.NewDriver(orDefault(d.Socket, "/var/run/dind/docker.sock"), orDefault(d.Network, "airlock-sessions"),
-			orDefault(d.InitPath, "/airlock-init"), d.PIDsLimit)
-		dockerDrv.DNSSearch = d.DNSSearch
-		rt = dockerDrv
-		st = &storage.DockerVolumes{RT: dockerDrv}
-	case "kubernetes":
-		rt, st = kubernetes.Driver{}, storage.Kubernetes{}
-		log.Warn("the kubernetes runtime driver is a stub in v1; sessions will not start")
-	default:
-		return fmt.Errorf("unknown runtime driver %q", cfg.Runtime.Driver)
+	rt, st, err := kubeDrivers(cfg)
+	if err != nil {
+		return err
 	}
 
 	users := &auth.Store{DB: db}
@@ -268,29 +254,30 @@ func serve() error {
 		}
 		a.Keyring = kr
 	}
+	if ks, ok := st.(*storage.Kubernetes); ok {
+		ks.Audit = func(ctx context.Context, user string, data map[string]any) {
+			sink.Emit(ctx, audit.Event{Type: "volume.prepared", User: user, Channel: "system", Data: data})
+		}
+	}
+	if !st.HardQuota() {
+		log.Warn("storage pool has hard_quota: false: home sizes are soft quotas measured by the Core (dev-only fallback)")
+	}
 	if err := a.ApplyConfig(ctx, cfg); err != nil {
 		return fmt.Errorf("apply config: %w", err)
 	}
 	a.RekeyCredentials(ctx)
 	a.StartupRecovery(ctx)
 
-	if dockerDrv != nil {
-		go func() {
-			for i := 0; ; i++ {
-				if err := dockerDrv.EnsureNetwork(ctx); err == nil {
-					log.Info("session network ready", "network", dockerDrv.Network)
-					return
-				} else if i%10 == 0 {
-					log.Warn("waiting for the docker daemon", "error", err.Error())
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(2 * time.Second):
-				}
-			}
-		}()
-	}
+	go func() {
+		pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err := rt.Ping(pctx); err != nil {
+			log.Error("kubernetes: the runtime is not usable yet", "error", err.Error())
+		} else {
+			log.Info("kubernetes: API reachable, permissions ok", "namespace", cfg.Runtime.Kubernetes.Namespace)
+		}
+	}()
+	go rt.WatchSessions(ctx, a.NudgeReconciler)
 	go a.RunReconciler(ctx)
 	go config.Watch(ctx, cfgPath, 3*time.Second, sum, log, func(f *config.File) {
 		if !config.SameAuth(f.Auth, cfg.Auth) || f.Server.WebURL != cfg.Server.WebURL {
@@ -327,4 +314,39 @@ func orDefault(s, def string) string {
 		return def
 	}
 	return s
+}
+
+// kubeDrivers builds the Kubernetes client and the runtime and storage drivers from the bootstrap config.
+func kubeDrivers(cfg *config.File) (*kubernetes.Driver, storage.Driver, error) {
+	k := cfg.Runtime.Kubernetes
+	var kc kube.Config
+	var err error
+	if k.Kubeconfig != "" {
+		kc, err = kube.FromKubeconfig(k.Kubeconfig, k.Context)
+	} else {
+		kc, err = kube.InCluster()
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("kubernetes: %w", err)
+	}
+	client := kube.New(kc)
+	pool := cfg.Storage.Pools[0]
+	var tols []kube.Toleration
+	for _, t := range k.Tolerations {
+		tols = append(tols, kube.Toleration{Key: t.Key, Operator: t.Operator, Value: t.Value, Effect: t.Effect})
+	}
+	var dns *kube.DNSConfig
+	if k.DNSConfig != nil {
+		dns = &kube.DNSConfig{Nameservers: k.DNSConfig.Nameservers, Searches: k.DNSConfig.Searches}
+		for _, o := range k.DNSConfig.Options {
+			dns.Options = append(dns.Options, kube.DNSConfigOption{Name: o.Name, Value: o.Value})
+		}
+	}
+	rt := kubernetes.New(client, kubernetes.Options{Namespace: k.Namespace, InitImage: k.InitImage, ServiceAccount: k.ServiceAccount,
+		PullSecretPrefix: k.PullSecretPrefix, RuntimeClass: k.RuntimeClass, PriorityClass: k.PriorityClass, NodeSelector: k.NodeSelector,
+		Tolerations: tols, DNSConfig: dns, EphemeralStorage: k.EphemeralStorage, TmpSize: k.TmpSize, OutageGrace: k.Grace(),
+		HostUsers: k.HostUsers, AccessMode: pool.AccessMode})
+	st := &storage.Kubernetes{C: client, Namespace: k.Namespace, StorageClass: pool.Kubernetes.StorageClass, AccessMode: pool.AccessMode,
+		Hard: pool.Hard(), HelperImage: k.InitImage, NodeSelector: k.NodeSelector, Tolerations: tols, ServiceAccount: k.ServiceAccount}
+	return rt, st, nil
 }

@@ -58,7 +58,12 @@ type App struct {
 	cfg      *config.File
 
 	// prefetching guards concurrent background pulls of the same image.
-	prefetching sync.Map
+	prefetching    sync.Map
+	prefetchNotice sync.Once
+	nudgeOnce      sync.Once
+	nudge          chan struct{}
+	// startLocks serialises session starts per user (user id → *sync.Mutex).
+	startLocks sync.Map
 	// cat holds tag discovery state (run lock, registry back-off after rate limits).
 	cat catalogueState
 }

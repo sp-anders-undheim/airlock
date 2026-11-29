@@ -35,6 +35,7 @@ func (a *App) RunReconciler(ctx context.Context) {
 		if time.Since(lastSlow) > 20*time.Second {
 			lastSlow = time.Now()
 			a.measureHomes(ctx)
+			a.prunePullSecrets(ctx)
 			a.cleanupEnded(ctx)
 			a.cleanupWebSessions(ctx)
 			a.ExpireAccessRequests(ctx)
@@ -56,12 +57,27 @@ func (a *App) RunReconciler(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case <-a.nudgeCh():
+			time.Sleep(time.Second) // coalesce bursts of pod events
 		}
 	}
 }
 
-// reconcileContainers ends sessions whose container is gone or stopped (reason outage, or error for OOM) and
-// removes leftover containers that no running session owns (for example after a DinD restart).
+func (a *App) nudgeCh() chan struct{} {
+	a.nudgeOnce.Do(func() { a.nudge = make(chan struct{}, 1) })
+	return a.nudge
+}
+
+// NudgeReconciler asks for an early reconcile run (a session pod changed). Never blocks.
+func (a *App) NudgeReconciler() {
+	select {
+	case a.nudgeCh() <- struct{}{}:
+	default:
+	}
+}
+
+// reconcileContainers ends sessions whose pod is gone, stopped or on a lost node (reason outage, or error for OOM;
+// the pod is deleted, force-deleted on a lost node) and removes leftover pods that no live session owns.
 func (a *App) reconcileContainers(ctx context.Context) error {
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -97,12 +113,13 @@ func (a *App) reconcileContainers(ctx context.Context) error {
 			continue
 		}
 		reason, detail := api.ReasonOutage, ""
-		if ok {
-			if ci, err := a.RT.Inspect(cctx, r.ContainerID); err == nil && ci.OOMKilled {
-				reason, detail = api.ReasonError, "the container exited (out of memory)"
-			}
-		} else {
+		switch {
+		case !ok:
 			detail = "the container is gone"
+		case c.Lost:
+			detail = "the node " + c.Node + " is unreachable"
+		case c.OOMKilled:
+			reason, detail = api.ReasonError, "the container exited (out of memory)"
 		}
 		a.Log.Info("reconciler: session container lost", "user", r.Username, "session", r.Number, "reason", reason)
 		a.endSession(ctx, r, reason, detail, nil)
@@ -152,7 +169,7 @@ func (a *App) enforceIdle(ctx context.Context) {
 	}
 }
 
-// measureHomes records home usage (soft quota for the docker storage driver).
+// measureHomes records home usage (measured inside running sessions; the last value stays while none runs).
 func (a *App) measureHomes(ctx context.Context) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -179,8 +196,6 @@ func (a *App) measureHomes(ctx context.Context) {
 	for _, x := range vols {
 		used, ok := usage[x.name]
 		if !ok {
-			// The volume vanished from the backend (e.g. DinD storage wiped): prepare it again on the next start.
-			_, _ = a.DB.ExecContext(ctx, `UPDATE volumes SET prepared=FALSE, used_bytes=0, measured_at=now() WHERE user_id=$1`, x.id)
 			continue
 		}
 		_, _ = a.DB.ExecContext(ctx, `UPDATE volumes SET used_bytes=$2, measured_at=now() WHERE user_id=$1`, x.id, used)
@@ -277,19 +292,9 @@ func (a *App) checkImages(ctx context.Context) {
 		_, _ = a.DB.ExecContext(ctx, `UPDATE image_tags SET digest=$2, version=$3, labels=$4, created_at=$5, published_at=$6, moved_at=now(),
 			checked_at=now() WHERE id=$1`, t.id, d, catalogue.Detect(labels).Version, lb, created, catalogue.PushTime(cfg.Created, now, now))
 		moved[t.imageID] = true
+		// No prefetch on Kubernetes: the kubelet pulls on the next session start (pre-pulling is a later optimisation).
 		prefetched := false
-		if !t.deprecated {
-			if auth, err := a.pullAuth(ctx, t.key); err == nil {
-				ref := c.Endpoint().Reference(t.path)
-				pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-				_, err = a.RT.Pull(pctx, ref, t.tag, auth, nil)
-				cancel()
-				if err != nil {
-					a.Log.Warn("prefetch failed", "image", ref+":"+t.tag, "error", err.Error())
-				}
-				prefetched = err == nil
-			}
-		}
+		a.prefetchNotice.Do(func() { a.Log.Info("tag moved: no prefetch on kubernetes; the kubelet pulls on the next start") })
 		if t.digest != "" {
 			a.Audit.Emit(ctx, auditSys("image.tag_moved", "", map[string]any{"image": t.name, "tag": t.tag, "from_version": t.version,
 				"to_version": catalogue.Detect(labels).Version, "digest": d, "prefetched": prefetched}))
@@ -310,4 +315,25 @@ func (a *App) checkImages(ctx context.Context) {
 	_, _ = a.DB.ExecContext(ctx, `UPDATE sessions s SET newer_digest='', newer_version='', newer_created=NULL
 		FROM images i JOIN image_tags t ON t.image_id=i.id
 		WHERE s.state='running' AND i.registry=s.registry AND i.path=s.path AND t.tag=s.tag AND t.digest=s.digest AND s.newer_digest<>''`)
+}
+
+// prunePullSecrets deletes session pull Secrets of registry keys that no longer exist or need none (Q55).
+func (a *App) prunePullSecrets(ctx context.Context) {
+	keep := map[string]bool{}
+	rows, err := a.DB.QueryContext(ctx, `SELECT key FROM registries WHERE auth<>'anonymous'`)
+	if err != nil {
+		return
+	}
+	for rows.Next() {
+		var k string
+		if rows.Scan(&k) == nil {
+			keep[k] = true
+		}
+	}
+	rows.Close()
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := a.RT.PrunePullSecrets(cctx, keep); err != nil {
+		a.Log.Debug("prune pull secrets", "error", err.Error())
+	}
 }

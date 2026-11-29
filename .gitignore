@@ -11,3 +11,6 @@ __pycache__/
 !.secrets/.gitkeep
 /bin/
 /dist/
+
+# kind dev environment: rendered cluster config, dev CA and registry host configs (make up)
+/.dev/

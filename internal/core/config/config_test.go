@@ -26,8 +26,10 @@ func TestParse(t *testing.T) {
 	if string(f.Settings["session.idle_timeout"]) != `"5m"` || string(f.Settings["motd"]) != `"hi // there"` {
 		t.Fatalf("settings not normalized: %s", f.Settings["session.idle_timeout"])
 	}
-	if f.Runtime.Driver != "docker" || len(f.Storage.Pools) != 1 || f.Storage.Pools[0].Name != "main" {
-		t.Fatal("defaults")
+	k := f.Runtime.Kubernetes
+	if f.Runtime.Driver != "kubernetes" || len(f.Storage.Pools) != 1 || f.Storage.Pools[0].Name != "main" || f.Storage.Pools[0].AccessMode != "ReadWriteOnce" ||
+		!f.Storage.Pools[0].Hard() || k.Namespace != "airlock-sessions" || k.Grace().Seconds() != 60 || k.TmpSize != "1Gi" {
+		t.Fatalf("defaults: %+v %+v", f.Runtime, f.Storage)
 	}
 	loc, hub := f.FindRegistry("local"), f.FindRegistry("hub")
 	if loc.Auth != "basic" || loc.Endpoint.Reference("base") != "registry:5000/airlock/base" || !loc.CatalogOn() || !loc.AllowCustomOn() {
@@ -48,6 +50,10 @@ func TestParseErrors(t *testing.T) {
 		"path with tag":     `{"registry":{"registries":[` + hub + `]},"images":[{"name":"a","registry":"h","path":"a:1"}]}`,
 		"eol":               `{"registry":{"registries":[` + hub + `]},"images":[{"name":"a","registry":"h","path":"a","tags":[{"tag":"1","eol":"31.12.2026"}]}]}`,
 		"v1 repository":     `{"images":[{"name":"a","repository":"r/a"}]}`,
+		"docker runtime":    `{"runtime":{"driver":"docker"}}`,
+		"access mode":       `{"storage":{"pools":[{"name":"main","access_mode":"ReadOnlyMany"}]}}`,
+		"outage grace":      `{"runtime":{"kubernetes":{"outage_grace":"soon"}}}`,
+		"tmp size":          `{"runtime":{"kubernetes":{"tmp_size":"1 GB"}}}`,
 		"v1 allow":          `{"registry":{"allow":["registry:5000/"]}}`,
 		"dup key":           `{"registry":{"registries":[` + hub + `,` + hub + `]}}`,
 		"same url":          `{"registry":{"registries":[{"key":"a","url":"r.example.com/x"},{"key":"b","url":"https://r.example.com/x/"}]}}`,

@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -369,24 +370,33 @@ func (e *HandshakeError) Error() string {
 	return fmt.Sprintf("ws: handshake failed: %d %s", e.Status, strings.TrimSpace(e.Body))
 }
 
-// Dial opens a client connection. rawURL uses ws:// or http:// (TLS is not needed inside the stack).
-// dial may be nil to use a plain TCP dialer.
+// Dial opens a client connection. rawURL uses ws://, http://, wss:// or https://. dial may be nil to use a plain
+// TCP (or, for wss/https, a default TLS) dialer; with TLS and a custom dial, dial must return the TLS connection.
 func Dial(ctx context.Context, rawURL string, header http.Header, dial func(ctx context.Context) (net.Conn, error)) (*Conn, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, err
 	}
-	if u.Scheme != "ws" && u.Scheme != "http" {
+	secure := u.Scheme == "wss" || u.Scheme == "https"
+	if !secure && u.Scheme != "ws" && u.Scheme != "http" {
 		return nil, fmt.Errorf("ws: unsupported scheme %q", u.Scheme)
 	}
 	host := u.Host
-	if !strings.Contains(host, ":") {
-		host += ":80"
+	if u.Port() == "" {
+		if secure {
+			host = net.JoinHostPort(u.Hostname(), "443")
+		} else {
+			host = net.JoinHostPort(u.Hostname(), "80")
+		}
 	}
 	var nc net.Conn
-	if dial != nil {
+	switch {
+	case dial != nil:
 		nc, err = dial(ctx)
-	} else {
+	case secure:
+		d := tls.Dialer{Config: &tls.Config{MinVersion: tls.VersionTLS12}}
+		nc, err = d.DialContext(ctx, "tcp", host)
+	default:
 		var d net.Dialer
 		nc, err = d.DialContext(ctx, "tcp", host)
 	}
@@ -431,5 +441,7 @@ func Dial(ctx context.Context, rawURL string, header http.Header, dial func(ctx 
 		return nil, errors.New("ws: bad Sec-WebSocket-Accept")
 	}
 	_ = nc.SetDeadline(time.Time{})
-	return newConn(nc, br, true), nil
+	c := newConn(nc, br, true)
+	c.Subproto = resp.Header.Get("Sec-WebSocket-Protocol")
+	return c, nil
 }

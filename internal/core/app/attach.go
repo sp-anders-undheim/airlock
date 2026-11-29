@@ -47,7 +47,7 @@ func (a *App) RunAttach(ctx context.Context, act *Actor, r *sessRow, cols, rows 
 	a.Audit.Emit(ctx, act.audit("session.attach", data))
 
 	ectx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	stream, err := a.RT.Exec(ectx, r.ContainerID, r.UID, []string{"/airlock/airlock-init", "attach"}, []string{"AIRLOCK_ATTACH_ID=" + attachID})
+	stream, err := a.RT.Exec(ectx, r.ContainerID, r.UID, []string{"/airlock/airlock-init", "attach"})
 	cancel()
 	if err != nil {
 		log.Error("attach exec failed", "error", err.Error())

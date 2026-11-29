@@ -1,0 +1,33 @@
+# TopoLVM for the kind dev cluster (reference storage backend, stage E §E4). Chart topolvm/topolvm 17.3.1
+# (app 0.42.1). lvmd runs as a DaemonSet on the worker only (it owns the single loop-backed VG airlock-vg; a second
+# worker would need its own VG, work item 09). Webhooks are off, so no cert-manager is needed; the controller still
+# mounts a webhook TLS secret, which `make up` creates self-signed (secret topolvm-webhook-tls).
+lvmd:
+  managed: true
+  nodeSelector: {airlock.dev/storage: topolvm}
+  deviceClasses:
+    - name: airlock
+      volume-group: airlock-vg
+      default: true
+      spare-gb: 1
+node:
+  nodeSelector: {airlock.dev/storage: topolvm}
+controller:
+  replicaCount: 1
+  podDisruptionBudget:
+    enabled: false
+webhook:
+  certManager: false
+  secretName: topolvm-webhook-tls
+  podMutatingWebhook:
+    enabled: false
+storageClasses:
+  - name: topolvm-airlock
+    storageClass:
+      fsType: xfs   # no root-owned lost+found in homes
+      reclaimPolicy: Delete
+      isDefaultClass: false
+      volumeBindingMode: WaitForFirstConsumer
+      allowVolumeExpansion: true
+snapshot:
+  enabled: false

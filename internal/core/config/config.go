@@ -44,16 +44,44 @@ type ServerConfig struct {
 }
 
 type RuntimeConfig struct {
-	Driver string       `json:"driver"` // docker | kubernetes
-	Docker DockerConfig `json:"docker"`
+	Driver     string           `json:"driver"` // kubernetes (the only runtime since stage E)
+	Kubernetes KubernetesConfig `json:"kubernetes"`
 }
 
-type DockerConfig struct {
-	Socket    string   `json:"socket"`
-	Network   string   `json:"network"`
-	InitPath  string   `json:"init_path"` // path of the airlock-init directory as seen by the Docker daemon
-	PIDsLimit int64    `json:"pids_limit"`
-	DNSSearch []string `json:"dns_search"`
+// KubernetesConfig is runtime.kubernetes (stage E, bootstrap-only).
+type KubernetesConfig struct {
+	Namespace        string            `json:"namespace"`          // session namespace (default airlock-sessions)
+	Kubeconfig       string            `json:"kubeconfig"`         // JSON kubeconfig for an out-of-cluster Core; "" = in-cluster
+	Context          string            `json:"context"`            // kubeconfig context ("" = current)
+	InitImage        string            `json:"init_image"`         // airlock-init image for the init-bin container
+	InitMethod       string            `json:"init_method"`        // init-container (image volumes later)
+	ServiceAccount   string            `json:"service_account"`    // session pods' empty ServiceAccount (default airlock-session)
+	PullSecretPrefix string            `json:"pull_secret_prefix"` // default airlock-pull-
+	RuntimeClass     string            `json:"runtime_class"`
+	NodeSelector     map[string]string `json:"node_selector"`
+	Tolerations      []Toleration      `json:"tolerations"`
+	PriorityClass    string            `json:"priority_class"`
+	DNSConfig        *DNSConfig        `json:"dns_config"`
+	EphemeralStorage string            `json:"ephemeral_storage"` // limit per session pod (default 4Gi)
+	TmpSize          string            `json:"tmp_size"`          // /tmp emptyDir sizeLimit (default 1Gi)
+	OutageGrace      string            `json:"outage_grace"`      // lost-node grace (default 60s)
+	HostUsers        *bool             `json:"host_users"`        // false = user namespaces
+}
+
+type Toleration struct {
+	Key      string `json:"key,omitempty"`
+	Operator string `json:"operator,omitempty"`
+	Value    string `json:"value,omitempty"`
+	Effect   string `json:"effect,omitempty"`
+}
+
+type DNSConfig struct {
+	Nameservers []string `json:"nameservers,omitempty"`
+	Searches    []string `json:"searches,omitempty"`
+	Options     []struct {
+		Name  string  `json:"name"`
+		Value *string `json:"value,omitempty"`
+	} `json:"options,omitempty"`
 }
 
 type StorageConfig struct {
@@ -61,9 +89,19 @@ type StorageConfig struct {
 }
 
 type Pool struct {
-	Name   string `json:"name"`
-	Driver string `json:"driver"` // docker | kubernetes
+	Name       string         `json:"name"`
+	Driver     string         `json:"driver"` // kubernetes
+	Kubernetes PoolKubernetes `json:"kubernetes"`
+	AccessMode string         `json:"access_mode"` // ReadWriteOnce (default) | ReadWriteMany
+	HardQuota  *bool          `json:"hard_quota"`  // default true; false = soft quota measured by the Core (dev-only fallback)
 }
+
+type PoolKubernetes struct {
+	StorageClass string `json:"storage_class"` // "" = the cluster's default StorageClass
+}
+
+// Hard reports whether the pool's backend enforces the size.
+func (p Pool) Hard() bool { return p.HardQuota == nil || *p.HardQuota }
 
 // RegistryConfig lists the named registries (stage C1). Registries hot-reload; ui_managed and the key files are
 // read at start-up only.
@@ -250,13 +288,32 @@ func Parse(b []byte) (*File, error) {
 
 func (f *File) validate() error {
 	if f.Runtime.Driver == "" {
-		f.Runtime.Driver = "docker"
+		f.Runtime.Driver = "kubernetes"
+	}
+	if f.Runtime.Driver != "kubernetes" {
+		return fmt.Errorf("runtime.driver: %q is not supported (only kubernetes since stage E; the docker driver was removed)", f.Runtime.Driver)
+	}
+	if err := f.Runtime.Kubernetes.validate(); err != nil {
+		return fmt.Errorf("runtime.kubernetes: %w", err)
 	}
 	if len(f.Storage.Pools) == 0 {
-		f.Storage.Pools = []Pool{{Name: "main", Driver: f.Runtime.Driver}}
+		f.Storage.Pools = []Pool{{Name: "main", Driver: "kubernetes"}}
 	}
 	if len(f.Storage.Pools) != 1 {
 		return fmt.Errorf("storage.pools: v1 supports exactly one pool")
+	}
+	pl := &f.Storage.Pools[0]
+	if pl.Driver == "" {
+		pl.Driver = "kubernetes"
+	}
+	if pl.Driver != "kubernetes" {
+		return fmt.Errorf("storage.pools[0].driver: %q is not supported (only kubernetes)", pl.Driver)
+	}
+	if pl.AccessMode == "" {
+		pl.AccessMode = "ReadWriteOnce"
+	}
+	if pl.AccessMode != "ReadWriteOnce" && pl.AccessMode != "ReadWriteMany" {
+		return fmt.Errorf("storage.pools[0].access_mode: ReadWriteOnce or ReadWriteMany, got %q", pl.AccessMode)
 	}
 	if f.Server.WebURL != "" {
 		if u, err := url.Parse(f.Server.WebURL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -400,4 +457,51 @@ func ASCIILower(s string) string {
 		}
 	}
 	return string(b)
+}
+
+var quantityRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|k|M|G|T)?$`)
+
+func (k *KubernetesConfig) validate() error {
+	if k.Namespace == "" {
+		k.Namespace = "airlock-sessions"
+	}
+	if k.InitImage == "" {
+		k.InitImage = "airlock-init:dev"
+	}
+	if k.InitMethod == "" {
+		k.InitMethod = "init-container"
+	}
+	if k.InitMethod != "init-container" {
+		return fmt.Errorf("init_method: only init-container is supported, got %q", k.InitMethod)
+	}
+	if k.ServiceAccount == "" {
+		k.ServiceAccount = "airlock-session"
+	}
+	if k.PullSecretPrefix == "" {
+		k.PullSecretPrefix = "airlock-pull-"
+	}
+	if k.EphemeralStorage == "" {
+		k.EphemeralStorage = "4Gi"
+	}
+	if k.TmpSize == "" {
+		k.TmpSize = "1Gi"
+	}
+	for name, q := range map[string]string{"ephemeral_storage": k.EphemeralStorage, "tmp_size": k.TmpSize} {
+		if !quantityRe.MatchString(q) {
+			return fmt.Errorf("%s: %q is not a Kubernetes quantity (e.g. 2Gi)", name, q)
+		}
+	}
+	if k.OutageGrace == "" {
+		k.OutageGrace = "60s"
+	}
+	if d, err := time.ParseDuration(k.OutageGrace); err != nil || d < 0 {
+		return fmt.Errorf("outage_grace: %q is not a duration", k.OutageGrace)
+	}
+	return nil
+}
+
+// Grace returns outage_grace as a duration.
+func (k KubernetesConfig) Grace() time.Duration {
+	d, _ := time.ParseDuration(k.OutageGrace)
+	return d
 }

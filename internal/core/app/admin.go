@@ -426,7 +426,7 @@ func (a *App) AdminClearSetting(ctx context.Context, act *Actor, key string) err
 	return nil
 }
 
-// resizeHomes asks the storage driver to apply the current home quotas (a no-op for soft-quota docker volumes).
+// resizeHomes asks the storage driver to apply the current home quotas (PVC expansion; shrinking is refused).
 func (a *App) resizeHomes(ctx context.Context) {
 	snap, err := a.Snapshot(ctx)
 	if err != nil {
@@ -441,7 +441,11 @@ func (a *App) resizeHomes(ctx context.Context) {
 		var name, user string
 		var roles []string
 		if rows.Scan(&name, &user, pq.Array(&roles)) == nil {
-			_ = a.Storage.Resize(ctx, name, int64(snap.Quota("home_gib", user, roles)*(1<<30)))
+			size := int64(snap.Quota("home_gib", user, roles) * (1 << 30))
+			if err := a.Storage.Resize(ctx, name, size); err != nil {
+				a.Log.Warn("home resize failed", "volume", name, "user", user, "error", err.Error())
+				a.Audit.Emit(ctx, auditSys("volume.resize_failed", user, map[string]any{"volume": name, "size_bytes": size, "error": err.Error()}))
+			}
 		}
 	}
 }

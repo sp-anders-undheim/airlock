@@ -1,12 +1,13 @@
 // Airlock PoC demo configuration in LDAP MODE (JSON with comments, Arch §9): the same demo as airlock.jsonc plus
-// the simulated Active Directory of the auth-sim compose profile. Start it with `make up-ldap`.
+// the simulated Active Directory of the auth-sim dev tools (deploy/dev). Start it with `make up-ldap`.
 //
 // - Local accounts (admin, alice, bob) keep working; directory people log in with their AD password
 //   (.secrets/ad_user_password). People without an account get the "Request access" page.
 // - The "auth" section is read at start-up only (it references secret files); restart the Core after changing it.
 //
 // - The Core watches this file and hot-reloads it within a few seconds (or on SIGHUP:
-//   `docker compose kill -s HUP core`).
+//   `kubectl -n airlock exec deploy/airlock-core -- kill -HUP 1`). Mounted as a ConfigMap (no subPath): an edit
+//   (`make config`) reaches the Core within about a minute.
 // - Everything set here is LOCKED in the admin UI ("Managed by config"). Remove a setting to make it editable
 //   again; a value set earlier in the UI then comes back ("shadowed" value).
 // - Users, roles and images defined here are config-managed objects. Objects removed from this file are kept
@@ -22,18 +23,19 @@
 
   // Bootstrap-only sections (read at start-up): runtime driver and the single storage pool (v1).
   "runtime": {
-    "driver": "docker",
-    "docker": {
-      "socket": "/var/run/dind/docker.sock",
-      "network": "airlock-sessions",
-      "init_path": "/airlock-init",   // where the airlock-init volume is mounted inside the dind daemon
-      "pids_limit": 512,
-      // Search domain for session containers, so short names like demo-target resolve.
-      "dns_search": ["airlock.internal"]
+    "driver": "kubernetes",
+    "kubernetes": {
+      "namespace": "airlock-sessions",          // session pods, homes, helper pods and pull secrets
+      "init_image": "airlock-init:dev",         // copied into every session pod by the init-bin init container
+      // Short names like demo-target resolve in the dev tools' namespace (deploy/dev).
+      "dns_config": { "searches": ["airlock-dev.svc.cluster.local"] },
+      "outage_grace": "60s"
     }
   },
   "storage": {
-    "pools": [{ "name": "main", "driver": "docker" }]
+    // TopoLVM (deploy/dev/topolvm-values.yaml): hard quotas, online expansion, ReadWriteOnce homes.
+    "pools": [{ "name": "main", "driver": "kubernetes", "kubernetes": { "storage_class": "topolvm-airlock" },
+                "access_mode": "ReadWriteOnce" }]
   },
   // Named registries (stage C1). Images reference a registry by key + path. Credentials are picked by key, so two
   // feeds on one host can use different logins. Only the Core reads the password files; sessions can neither pull
@@ -43,13 +45,14 @@
     // Registries are config-only here (shown read-only in the admin UI). See airlock.jsonc for ui_managed.
     "ui_managed": false,
     "registries": [
-      // Two feeds on the same host with different logins (registry:5000 stands in for ProGet/JFrog feeds).
-      { "key": "local", "url": "http://registry:5000/airlock", "auth": "basic",
+      // Two feeds on the same host with different logins (registry:5000 stands in for ProGet/JFrog feeds). The dev
+      // registry runs in kind with TLS from the dev CA (trusted through the CA bundle, SSL_CERT_DIR).
+      { "key": "local", "url": "registry:5000/airlock", "auth": "basic",
         "username": "airlock", "password_file": "/secrets/registry_password",
         // Tag rules new images of this registry start from (Q40/Q41). Set here, they are locked in the UI.
         "rule_defaults": { "release_preset": "x.y", "auto_approve": true, "tracked": ["latest"],
                            "ignore_pattern": "^sha-|^pr-", "keep_newest": 4, "eol_days": 30 } },
-      { "key": "local-dev", "url": "http://registry:5000/dev", "auth": "basic",
+      { "key": "local-dev", "url": "registry:5000/dev", "auth": "basic",
         "username": "airlock-dev", "password_file": "/secrets/registry_dev_password" },
       { "key": "dockerhub", "url": "docker.io", "auth": "anonymous" }
     ]
@@ -59,8 +62,8 @@
   "auth": {
     "ldap": {
       "display_name": "Active Directory",
-      "urls": ["ldaps://dc1.corp.airlock.test:636"],
-      "ca_file": "/auth-sim/ca.pem",                       // CA of the simulated AD (auth-sim-ca volume)
+      "urls": ["ldaps://samba:636"],
+      "ca_file": "/etc/airlock-ca/ca.crt",                 // the dev CA signed the simulated AD's certificate
       "bind_dn": "CN=svc-airlock,CN=Users,DC=corp,DC=airlock,DC=test",
       "bind_password_file": "/secrets/ldap_bind_password",
       "base_dn": "CN=Users,DC=corp,DC=airlock,DC=test",
@@ -90,7 +93,7 @@
     "session.idle_timeout": "5m",
     "session.retention": "7d",
     "motd": "Welcome to the Airlock PoC. Pretend maintenance: Sat 06:00-08:00.",
-    // bob gets a tiny home so the soft quota is easy to demo (fill it with: fallocate -l 600M ~/big).
+    // bob gets a tiny home so the hard quota is easy to demo (fill it with: fallocate -l 600M ~/big).
     "quota.user.bob.home_gib": 0.5
   },
 
@@ -106,7 +109,7 @@
     { "username": "bob", "display_name": "Bob", "password_file": "/secrets/bob_password", "roles": ["user"] }
   ],
 
-  // Sample images, built and pushed to registry:5000 by the seed-images helper (stands in for the image pipeline).
+  // Sample images, built on the host and pushed to registry:5000 by `make seed-images` (stands in for the image pipeline).
   "images": [
     {
       "name": "base",

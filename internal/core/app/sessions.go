@@ -16,7 +16,9 @@ import (
 	"github.com/lib/pq"
 
 	"airlock/internal/api"
+	"airlock/internal/core/catalogue"
 	"airlock/internal/core/config"
+	"airlock/internal/core/registry"
 	"airlock/internal/core/runtime"
 	"airlock/internal/core/sessions"
 	"airlock/internal/core/settings"
@@ -356,13 +358,23 @@ func userStates(ctx context.Context, q queryer, userID int64) (states []string, 
 }
 
 func initialSteps(img *imageChoice, user string) []api.Step {
+	name := shortRepo(img.Repository) + ":" + img.Tag
 	return []api.Step{
 		{Name: "Checking quota", Status: "done"},
-		{Name: "Pulling " + shortRepo(img.Repository) + ":" + img.Tag, Status: "pending"},
+		{Name: "Resolving " + name, Status: "pending"},
 		{Name: "Preparing home /home/" + user, Status: "pending"},
+		{Name: "Pulling " + name, Status: "pending"},
 		{Name: "Starting container", Status: "pending"},
 	}
 }
+
+// Launch steps (indexes into initialSteps).
+const (
+	stepResolve = 1
+	stepHome    = 2
+	stepPull    = 3
+	stepStart   = 4
+)
 
 func shortRepo(repo string) string {
 	parts := strings.Split(repo, "/")
@@ -386,7 +398,7 @@ func (a *App) launch(ctx context.Context, id int64, gen int, pin string) {
 	r := list[0]
 	var steps []api.Step
 	_ = json.Unmarshal(r.Steps, &steps)
-	if len(steps) < 4 {
+	if len(steps) < 5 {
 		steps = initialSteps(&imageChoice{Repository: r.Repository, Tag: r.Tag}, r.Username)
 	}
 	var mu sync.Mutex
@@ -426,30 +438,24 @@ func (a *App) launch(ctx context.Context, id int64, gen int, pin string) {
 		return st == api.StateStarting && g == gen
 	}
 
-	// 1: pull
+	// 1: resolve the reference through the registry client (digest, version); the kubelet pulls later.
 	ref := r.Tag
 	if pin != "" {
 		ref = pin
 	}
-	steps[1].Status = "running"
+	steps[stepResolve].Status = "running"
 	save(true)
 	auth, err := a.pullAuth(ctx, r.Registry)
 	if err != nil {
-		fail(1, fmt.Sprintf("Pull failed: %s. Nothing was created. Ask an administrator to check the registry.", cleanErr(err)), err)
+		fail(stepResolve, fmt.Sprintf("Pull failed: %s. Nothing was created. Ask an administrator to check the registry.", cleanErr(err)), err)
 		return
 	}
-	info, err := a.RT.Pull(ctx, r.Repository, ref, auth, func(cur, total int64) {
-		mu.Lock()
-		steps[1].Current, steps[1].Total = cur, total
-		mu.Unlock()
-		save(false)
-	})
+	info, err := a.lookupImage(ctx, r.Registry, r.Path, ref)
 	if err != nil {
-		fail(1, fmt.Sprintf("Pull failed: %s. Nothing was created. The registry may be busy; try again in a minute.", cleanErr(err)), err)
+		fail(stepResolve, fmt.Sprintf("Pull failed: %s. Nothing was created. The registry may be busy; try again in a minute.", cleanErr(err)), err)
 		return
 	}
-	steps[1].Status = "done"
-	steps[1].Detail = "done"
+	steps[stepResolve].Status, steps[stepResolve].Detail = "done", "done"
 	if info.Digest == "" && pin != "" {
 		info.Digest = pin
 	}
@@ -461,32 +467,41 @@ func (a *App) launch(ctx context.Context, id int64, gen int, pin string) {
 		newer_digest=CASE WHEN newer_digest=$2 THEN '' ELSE newer_digest END WHERE id=$1`, id, info.Digest, info.Version); err != nil {
 		log.Warn("record digest", "error", err.Error())
 	}
-	steps[2].Status = "running"
+	secret, err := a.RT.EnsurePullSecret(ctx, r.Registry, auth)
+	if err != nil {
+		fail(stepResolve, "Pull failed: the pull credentials could not be stored in the cluster. Ask an administrator.", err)
+		return
+	}
+	steps[stepHome].Status = "running"
 	save(true)
 	if !stillStarting() {
 		return
 	}
 
+	// Starts of one user are serialised: with ReadWriteOnce homes two first sessions must not race onto two nodes.
+	unlock := a.lockUser(r.UserID)
+	defer unlock()
+
 	// 2: home volume
 	snap, err := a.Snapshot(ctx)
 	if err != nil {
-		fail(2, "Could not read settings.", err)
+		fail(stepHome, "Could not read settings.", err)
 		return
 	}
-	vol, err := a.ensureHome(ctx, r.UserID, r.Username, r.UID, int64(snap.Quota("home_gib", r.Username, r.Roles)*(1<<30)), image)
+	vol, err := a.ensureHome(ctx, r.UserID, r.Username, r.UID, int64(snap.Quota("home_gib", r.Username, r.Roles)*(1<<30)))
 	if err != nil {
-		fail(2, "Could not prepare your home directory.", err)
+		fail(stepHome, "Could not prepare your home directory.", err)
 		return
 	}
-	steps[2].Status, steps[2].Detail = "done", "done"
-	steps[3].Status = "running"
+	steps[stepHome].Status, steps[stepHome].Detail = "done", "done"
+	steps[stepPull].Status = "running"
 	save(true)
 
-	// 3: container
+	// 3: pod (the kubelet pulls, then the container starts)
 	homeDir := "/home/" + r.Username
-	cname := fmt.Sprintf("airlock-%s-%d-g%d", r.Username, r.Number, gen)
+	cname := fmt.Sprintf("airlock-s%d-g%d", id, gen)
 	spec := runtime.Spec{
-		Name: cname, Image: image, Hostname: hostname(r.Image, r.Number), Username: r.Username, DisplayName: r.DisplayName,
+		Name: cname, Image: image, PullSecret: secret, Hostname: hostname(r.Image, r.Number), Username: r.Username, DisplayName: r.DisplayName,
 		UID: r.UID, GID: r.UID, HomeDir: homeDir,
 		Mounts: []runtime.Mount{a.Storage.MountSpec(vol, homeDir)},
 		CPUs:   r.CPUs, MemoryBytes: int64(r.MemoryMiB) << 20,
@@ -496,24 +511,51 @@ func (a *App) launch(ctx context.Context, id int64, gen int, pin string) {
 		Labels: map[string]string{runtime.LabelManaged: "true", runtime.LabelUser: r.Username, runtime.LabelSession: strconv.FormatInt(id, 10),
 			runtime.LabelNumber: strconv.Itoa(r.Number), runtime.LabelGeneration: strconv.Itoa(gen)},
 	}
+	// Recorded first, so the reconciler never takes the pod for a leftover.
+	if _, err := a.DB.ExecContext(ctx, `UPDATE sessions SET container_id=$3 WHERE id=$1 AND generation=$2`, id, gen, cname); err != nil {
+		log.Warn("record container", "error", err.Error())
+	}
 	cid, err := a.RT.Create(ctx, spec)
 	if err != nil {
-		fail(3, "Could not create the container: "+cleanErr(err)+".", err)
+		fail(stepPull, "Could not create the session: "+cleanErr(err)+".", err)
 		return
-	}
-	if _, err := a.DB.ExecContext(ctx, `UPDATE sessions SET container_id=$3 WHERE id=$1 AND generation=$2`, id, gen, cid); err != nil {
-		log.Warn("record container", "error", err.Error())
 	}
 	if !stillStarting() {
 		_ = a.RT.Stop(context.WithoutCancel(ctx), cid)
 		return
 	}
-	if err := a.RT.Start(ctx, cid); err != nil {
+	sctx, scancel := context.WithTimeout(ctx, 10*time.Minute)
+	err = a.RT.Start(sctx, cid, func(p runtime.Progress) {
+		mu.Lock()
+		switch p.Phase {
+		case "pulling":
+			steps[stepPull].Detail = p.Detail
+		case "pulled":
+			if steps[stepPull].Status == "running" {
+				steps[stepPull].Status, steps[stepPull].Detail = "done", "done"
+				steps[stepStart].Status = "running"
+			}
+		}
+		mu.Unlock()
+		save(false)
+	})
+	scancel()
+	if err != nil {
 		_ = a.RT.Stop(context.WithoutCancel(ctx), cid)
-		fail(3, "Could not start the container: "+cleanErr(err)+".", err)
+		var se *runtime.StartError
+		switch {
+		case errors.As(err, &se) && se.Kind == "pull":
+			fail(stepPull, fmt.Sprintf("Pull failed: %s. Nothing was kept. Ask an administrator to check the image and the registry.", cleanErr(err)), err)
+		case errors.As(err, &se) && se.Kind == "unschedulable_home":
+			fail(stepStart, se.Msg, err)
+		default:
+			fail(stepStart, "Could not start the container: "+cleanErr(err)+".", err)
+		}
 		return
 	}
-	steps[3].Status, steps[3].Detail = "done", "done"
+	for i := stepPull; i <= stepStart; i++ {
+		steps[i].Status, steps[i].Detail = "done", "done"
+	}
 	b, _ := json.Marshal(steps)
 	res, err := a.DB.ExecContext(ctx, `UPDATE sessions SET state='running', started_at=now(), steps=$3, detached_at=now()
 		WHERE id=$1 AND generation=$2 AND state='starting'`, id, gen, b)
@@ -523,6 +565,39 @@ func (a *App) launch(ctx context.Context, id int64, gen int, pin string) {
 	}
 	a.Audit.Emit(ctx, auditSys("session.started", r.Username, map[string]any{"session": r.Number, "image": r.Image + ":" + r.Tag,
 		"digest": info.Digest, "container": cname}))
+}
+
+// resolvedImage is what Airlock records about a session image.
+type resolvedImage struct {
+	Digest, Version string
+}
+
+// lookupImage reads the digest and version of path:ref from the registry (no pull; the kubelet pulls).
+func (a *App) lookupImage(ctx context.Context, key, path, ref string) (resolvedImage, error) {
+	c, err := a.registryClient(ctx, key)
+	if err != nil {
+		return resolvedImage{}, err
+	}
+	rctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cfg, err := c.ImageConfig(rctx, path, ref, registry.DefaultPlatform)
+	a.cat.noteRateLimit(key, err)
+	if err != nil {
+		return resolvedImage{}, err
+	}
+	d := cfg.Digest
+	if strings.HasPrefix(ref, "sha256:") {
+		d = ref
+	}
+	return resolvedImage{Digest: d, Version: catalogue.Detect(catalogue.ContractLabels(cfg.Labels)).Version}, nil
+}
+
+// lockUser serialises session starts of one user (Core is a single replica, strategy Recreate).
+func (a *App) lockUser(userID int64) func() {
+	v, _ := a.startLocks.LoadOrStore(userID, &sync.Mutex{})
+	m := v.(*sync.Mutex)
+	m.Lock()
+	return m.Unlock
 }
 
 func rowsAffected(res sql.Result, err error) (int64, error) {
@@ -553,23 +628,23 @@ func hostname(image string, n int) string {
 	return fmt.Sprintf("%s-%d", h, n)
 }
 
-// ensureHome creates the user's home volume record and the volume itself (once) and returns the volume name.
-func (a *App) ensureHome(ctx context.Context, userID int64, user string, uid int, size int64, helperImage string) (string, error) {
-	name := "airlock-home-" + user
+// ensureHome records the user's home volume (named by UID, Q52) and makes sure it exists and is prepared. The
+// storage driver's Ensure is idempotent (one GET when ready), so a volume lost in the backend is recreated.
+func (a *App) ensureHome(ctx context.Context, userID int64, user string, uid int, size int64) (string, error) {
+	name := storage.VolumeName(uid)
 	var prepared bool
 	err := a.DB.QueryRowContext(ctx, `INSERT INTO volumes (user_id, name, pool) VALUES ($1,$2,$3)
 		ON CONFLICT (user_id) DO UPDATE SET name=volumes.name RETURNING name, prepared`, userID, name, a.Pool).Scan(&name, &prepared)
 	if err != nil {
 		return "", err
 	}
-	if prepared {
-		return name, nil
-	}
-	if err := a.Storage.Ensure(ctx, storage.Volume{Name: name, Pool: a.Pool, User: user, UID: uid, GID: uid, SizeBytes: size, HelperImage: helperImage}); err != nil {
+	if err := a.Storage.Ensure(ctx, storage.Volume{Name: name, Pool: a.Pool, User: user, UID: uid, GID: uid, SizeBytes: size}); err != nil {
 		return "", err
 	}
-	_, err = a.DB.ExecContext(ctx, `UPDATE volumes SET prepared=TRUE WHERE user_id=$1`, userID)
-	a.Audit.Emit(ctx, auditSys("volume.created", user, map[string]any{"volume": name, "pool": a.Pool, "size_bytes": size}))
+	if !prepared {
+		_, err = a.DB.ExecContext(ctx, `UPDATE volumes SET prepared=TRUE WHERE user_id=$1`, userID)
+		a.Audit.Emit(ctx, auditSys("volume.created", user, map[string]any{"volume": name, "pool": a.Pool, "size_bytes": size}))
+	}
 	return name, err
 }
 

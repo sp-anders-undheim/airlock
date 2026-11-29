@@ -1,0 +1,21 @@
+# TopoLVM spike (work item 10): PVC + pod; checks write, ENOSPC at the size, online expansion. Not used by make.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: spike-home, namespace: default}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: topolvm-airlock
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: spike, namespace: default}
+spec:
+  restartPolicy: Never
+  containers:
+  - name: c
+    image: busybox:1.37
+    command: ["sleep", "3600"]
+    volumeMounts: [{name: h, mountPath: /h}]
+  volumes:
+  - {name: h, persistentVolumeClaim: {claimName: spike-home}}
