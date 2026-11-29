@@ -312,7 +312,7 @@ v1 events, all structured and forwarded to the SIEM:
 - SSH key added and deleted (user, channel, source IP, key type, fingerprint, title)
 - Session create, attach, detach, takeover, stop, restart, recreate, end (with reason) and remove (user, image@tag, session id)
 - **Outbound connections** (user, session, destination IP:port, time). These come from the container network layer (for example conntrack or flow logs on the session network), so users can't bypass them.
-- Admin actions (user, role, quota and catalogue changes); registries (§6.1): `registry.created`, `registry.updated` (changed field names, never values of secrets), `registry.deleted`, `registry.tested` (status), and from the Core `registry.credentials_rekeyed` / `registry.credentials_unreadable` (Q42); `config.applied` counts registries
+- Admin actions (user, role, quota and catalogue changes); registries (§6.1): `admin.registry.created`, `admin.registry.updated` (changed field names, never values of secrets), `admin.registry.deleted`, `admin.registry.tested` (status), and from the Core `registry.credentials_rekeyed` / `registry.credentials_unreadable` (Q42); `config.applied` counts registries
 
 Later: full session recording (asciicast) and file transfer logging.
 

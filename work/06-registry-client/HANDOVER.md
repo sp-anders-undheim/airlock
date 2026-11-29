@@ -4,12 +4,12 @@
 
 ## TL;DR
 
-Stage C1 + C2 are built: **named registries** (config + UI-managed with encrypted credentials), the Core's own **Registry v2 client** (`internal/core/registry`), images stored as **registry key + path**, pulls with **credentials by key**, digest checks through the client (no Docker `/distribution` any more), and a registry **admin API**. The dev stack has two feeds on `registry:5000` with different logins (`local`, `local-dev`). Human decisions H1–H7 are in [PLAN.md](PLAN.md). Status: see [STATUS.md](STATUS.md); Tester run T1 pending at the time of writing.
+Stage C1 + C2 are built: **named registries** (config + UI-managed with encrypted credentials), the Core's own **Registry v2 client** (`internal/core/registry`), images stored as **registry key + path**, pulls with **credentials by key**, digest checks through the client (no Docker `/distribution` any more), and a registry **admin API**. The dev stack has two feeds on `registry:5000` with different logins (`local`, `local-dev`). Human decisions H1–H7 are in [PLAN.md](PLAN.md). **Done**: unit tests green, E2E default 21/21, LDAP 34/34, OIDC 40/40 ([TEST-REPORT.md](TEST-REPORT.md)). Next: work item 07 (tag discovery).
 
 ## Current state
 
 - Unit tests green (`make test`).
-- E2E: delegated to the Tester (see TEST-REPORT.md once written).
+- E2E green in all three modes. T1 by the Tester (one test-side fix `fe03e66`; 9 registry checks added in `bd1e9df`, `scripts/e2e/registry_checks.py`); T2 by the Implementer on the final build. The human asked the Implementer to take over because subagents have been getting stuck. The Tester was not stuck; it was stopped after the OIDC run.
 - Web UI: only the **minimal** change to the existing admin image form (registry dropdown + path). The approved registries modal, admin catalogue and add-image flow are work item 08.
 
 ## What was built
@@ -34,13 +34,17 @@ Stage C1 + C2 are built: **named registries** (config + UI-managed with encrypte
 | `compose.yaml` | Internal network `registries` (Core + registry) |
 | `images/seed.sh` | Pushes `registry:5000/dev/base:1.1` (second feed) |
 | `internal/webgw/static/js/admin.js` | Image form: registry dropdown + path + reference preview; registry list in the lead text |
+| `scripts/e2e/registry_checks.py`, `scripts/e2e/e2e.py` | 9 registry E2E checks (Tester); the full set needs `ui_managed: true` (default config), LDAP/OIDC configs exercise the read-only part and `ui_managed_off` |
 
 ## How to run / test
 
 ```bash
 make test
-make reset && make up && make e2e   # H6: old local data must be wiped (migration 0005 drops old image rows)
-# Registry API (admin session cookie needed through the web gateway; or call the Core directly with the API secret)
+make reset && make up && make e2e   # H6: old local data must be wiped (migration 0005 drops old image rows); 21 checks
+make up-ldap && make e2e             # 34
+make up-oidc && make e2e             # 40
+# Registry API through the web gateway (admin web session): GET/POST /api/admin/registries, PUT/DELETE /api/admin/registries/{key},
+# POST /api/admin/registries/{key}/test, GET /api/admin/registries/{key}/catalog?q=
 ```
 
 ## Decisions made
@@ -58,24 +62,34 @@ See PLAN.md "Decisions (human)" H1–H7. Implementation decisions:
 
 ## Design changes
 
-- To be listed after the docs update (Arch §2, §6 C6, §9, §10.2; UX §5; open questions Q40–Q42; roadmap C + README).
+- `docs/03-architecture.md` (+ summary) v0.9 → v0.10: new §6.1 *Registries* (named registries, client, credentials by key, Q42 encryption, rotation, lost key, custom CA limitation); C6 reworded; §8 `admin.registry.*` and `registry.credentials_*` audit events; §9 registries hot-reload, only `ui_managed` and the key files are bootstrap, example; §10.2 rows for the registry client and AES-GCM (standard library); §10.3 Core secrets.
+- `docs/04-open-questions.md` (+ summary) v0.12 → v0.13: **Q40, Q41, Q42 decided** (human, 2026-11-29).
+- `docs/02-ux-flows.md` (+ summary) v0.11 → v0.12: §5 Registries: Q42 key, *credentials unreadable, re-enter*, a registry in use can't be removed.
+- `docs/roadmap/C-image-catalogue.md` (+ summary) v0.2 → v0.3: stage in progress as **v3**, work items 06–08, decisions; no v1 migration.
+- `docs/roadmap/README.md` (+ summary) v0.4 → v0.5: stage C in progress (v3).
+- `README.md`: *Registries* section, admin checklist row, config notes, upgrade note (`make reset`).
 
 ## Plan changes
 
 - Added `sessions.path` and `sessions.custom` (not in the first plan) for exact matching and registry moves.
-- Added the compose network `registries`: the Core never talked to the dev registry directly before.
+- Added the compose network `registries`: the Core never talked to the dev registry directly before. (It made the E2E isolation check probe an unroutable address; fixed test-side in `fe03e66`.)
+- E2E checks were written by the Tester; the final run was done by the Implementer (human request).
 
 ## Known issues / gotchas
 
 - A custom CA must also be trusted by the runtime that pulls (DinD `/etc/docker/certs.d/<host>/ca.crt`, containerd on nodes); not automated.
 - In the dev stack every helper container mounts `./.secrets`, including the credentials key; production must mount the key into the Core only.
 - `registry:2` has no per-repository ACL, so the two dev logins can technically read both feeds; per-feed scoping is covered by the httptest fake.
+- Admin audit events carry the `admin.` prefix (`admin.registry.created`, …) like every other admin action; Core-originated ones don't (`registry.credentials_rekeyed`, `registry.credentials_unreadable`).
+- Registry connection status is updated by *Test connection*, by catalogue lookups and by the reconciler's digest checks (ok if any check of that registry succeeded in the run). A registry with no catalogue images and never tested shows an empty status.
+- The UI only has the minimal image form; there is no registries page yet (work item 08). Use the API.
+- Key rotation end to end (two key files) is unit-tested only.
 
 ## Next steps
 
-1. Tester T1 (make test, make e2e, new registry E2E checks).
-2. Docs (dual), STATUS/SUMMARY, stage C in-progress in the roadmap README.
-3. Work item 07 (tag discovery) builds on `Client.Tags` and `Client.ImageConfig`.
+1. Work item **07-tag-discovery** (C3 + C4): build on `registry.Client.Tags` and `ImageConfig` (labels, created time, platform pick already there). Q40/Q41 are decided (see `docs/04-open-questions.md`). Version/published data still comes from the pull in `checkImages`; 07 should take it from the config blob instead. Image contract §6 C5 should then recommend the OCI labels.
+2. Work item **08-catalogue-ui**: the registries table + modal (states `reg-*` in the approved mockup) on top of `/api/admin/registries` (`ui_managed` flag in the list response decides Add/Edit vs View).
+3. Stage E: Kubernetes pulls need `imagePullSecrets` built from `pullAuth` per registry key.
 
 ## References
 
