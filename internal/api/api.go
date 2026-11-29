@@ -145,6 +145,25 @@ type Prefs struct {
 	FontSize   int      `json:"font_size"`
 	MOTDSeen   string   `json:"motd_seen"`
 	Favourites []string `json:"favourites"`
+	// CatalogueView is the web catalogue's view (work item 08, E1). nil in an update = unchanged.
+	CatalogueView *CatalogueView `json:"catalogue_view,omitempty"`
+}
+
+// CatalogueView is how a user likes the web image catalogue: sort direction, grouping, favourites first and the
+// hidden columns (the image name is always shown).
+type CatalogueView struct {
+	Sort     string   `json:"sort"`      // asc | desc
+	GroupBy  string   `json:"group_by"`  // group | registry | none
+	FavFirst bool     `json:"fav_first"` // ★ favourites section first
+	Hidden   []string `json:"hidden"`    // description | tools | default_tag | tags | registry
+}
+
+// CatalogueColumns are the optional columns of the web catalogue.
+var CatalogueColumns = []string{"description", "tools", "default_tag", "tags", "registry"}
+
+// DefaultCatalogueView is the approved default: A–Z, grouped by group, favourites first, all columns.
+func DefaultCatalogueView() CatalogueView {
+	return CatalogueView{Sort: "asc", GroupBy: "group", FavFirst: true, Hidden: []string{}}
 }
 
 // Overview is everything a UI needs for its main screen.

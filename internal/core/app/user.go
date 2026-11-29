@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"sort"
@@ -80,11 +81,13 @@ func (a *App) Overview(ctx context.Context, act *Actor) (*api.Overview, error) {
 // Prefs returns the user's preferences (Q22 PoC default: per user, shared by SSH and web).
 func (a *App) Prefs(ctx context.Context, act *Actor) (api.Prefs, error) {
 	p := api.Prefs{Theme: "default", Accent: "rich", Prefix: prefix.Default, PaletteKey: "ctrl+shift+space", FontSize: 14}
-	err := a.DB.QueryRowContext(ctx, `SELECT theme, accent, prefix, palette_key, font_size, motd_seen FROM prefs WHERE user_id=$1`, act.UserID).
-		Scan(&p.Theme, &p.Accent, &p.Prefix, &p.PaletteKey, &p.FontSize, &p.MOTDSeen)
+	var view []byte
+	err := a.DB.QueryRowContext(ctx, `SELECT theme, accent, prefix, palette_key, font_size, motd_seen, catalogue_view FROM prefs WHERE user_id=$1`, act.UserID).
+		Scan(&p.Theme, &p.Accent, &p.Prefix, &p.PaletteKey, &p.FontSize, &p.MOTDSeen, &view)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return p, err
 	}
+	p.CatalogueView = storedCatalogueView(view)
 	rows, err := a.DB.QueryContext(ctx, `SELECT image_name FROM favourites WHERE user_id=$1 ORDER BY image_name`, act.UserID)
 	if err != nil {
 		return p, err
@@ -143,13 +146,58 @@ func (a *App) UpdatePrefs(ctx context.Context, act *Actor, in api.Prefs) (api.Pr
 	if in.MOTDSeen != "" {
 		cur.MOTDSeen = in.MOTDSeen
 	}
-	_, err = a.DB.ExecContext(ctx, `INSERT INTO prefs (user_id, theme, accent, prefix, palette_key, font_size, motd_seen) VALUES ($1,$2,$3,$4,$5,$6,$7)
-		ON CONFLICT (user_id) DO UPDATE SET theme=$2, accent=$3, prefix=$4, palette_key=$5, font_size=$6, motd_seen=$7`,
-		act.UserID, cur.Theme, cur.Accent, cur.Prefix, cur.PaletteKey, cur.FontSize, cur.MOTDSeen)
+	if in.CatalogueView != nil {
+		v, err := validCatalogueView(*in.CatalogueView)
+		if err != nil {
+			return cur, err
+		}
+		cur.CatalogueView = &v
+	}
+	view, _ := json.Marshal(cur.CatalogueView)
+	_, err = a.DB.ExecContext(ctx, `INSERT INTO prefs (user_id, theme, accent, prefix, palette_key, font_size, motd_seen, catalogue_view) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (user_id) DO UPDATE SET theme=$2, accent=$3, prefix=$4, palette_key=$5, font_size=$6, motd_seen=$7, catalogue_view=$8`,
+		act.UserID, cur.Theme, cur.Accent, cur.Prefix, cur.PaletteKey, cur.FontSize, cur.MOTDSeen, view)
 	if err == nil && len(changed) > 0 {
 		a.Audit.Emit(ctx, act.audit("prefs.changed", changed))
 	}
 	return cur, err
+}
+
+// validCatalogueView checks a catalogue view sent by a client; hidden columns are de-duplicated and sorted.
+func validCatalogueView(v api.CatalogueView) (api.CatalogueView, error) {
+	if v.Sort != "asc" && v.Sort != "desc" {
+		return v, errf(http.StatusBadRequest, "bad_catalogue_view", "sort must be asc or desc")
+	}
+	if v.GroupBy != "group" && v.GroupBy != "registry" && v.GroupBy != "none" {
+		return v, errf(http.StatusBadRequest, "bad_catalogue_view", "group_by must be group, registry or none")
+	}
+	seen := map[string]bool{}
+	hidden := []string{}
+	for _, c := range v.Hidden {
+		if !contains(api.CatalogueColumns, c) {
+			return v, errf(http.StatusBadRequest, "bad_catalogue_view", "unknown column %q", c)
+		}
+		if !seen[c] {
+			seen[c] = true
+			hidden = append(hidden, c)
+		}
+	}
+	sort.Strings(hidden)
+	v.Hidden = hidden
+	return v, nil
+}
+
+// storedCatalogueView reads the stored view; an empty or broken value gives the default.
+func storedCatalogueView(b []byte) *api.CatalogueView {
+	def := api.DefaultCatalogueView()
+	var v api.CatalogueView
+	if len(b) == 0 || json.Unmarshal(b, &v) != nil {
+		return &def
+	}
+	if v, err := validCatalogueView(v); err == nil {
+		return &v
+	}
+	return &def
 }
 
 func contains(list []string, s string) bool {
