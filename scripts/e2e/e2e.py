@@ -392,6 +392,10 @@ def main():
         import provisioning_checks
         provisioning_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, ssh_run=ssh_run, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp,
                                                       external=external))
+    import registry_checks
+    ui_managed = bool(admin.api("GET", "/admin/info").get("registry_ui_managed"))
+    registry_checks.run(types.SimpleNamespace(check=check, log=log, sh=sh, Web=Web, ROOT=ROOT, WEB=WEB, tmp=tmp, admin_pw=admin_pw,
+                                              user=USER, password=PASSWORD, ui_managed=ui_managed))
 
     # cleanup
     try:
