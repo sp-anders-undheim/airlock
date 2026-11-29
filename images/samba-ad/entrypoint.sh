@@ -24,7 +24,7 @@ pw() { tr -d '\r\n' < "/secrets/$1"; }
 log() { echo "samba-ad: $*"; }
 
 for f in ad_admin_password ldap_bind_password ad_user_password; do
-  [ -s "/secrets/$f" ] || { log "missing /secrets/$f (run secrets-init / docker compose up first)"; exit 1; }
+  [ -s "/secrets/$f" ] || { log "missing /secrets/$f (make up-ldap creates the dev-secrets Secret)"; exit 1; }
 done
 
 if [ ! -f /var/lib/samba/private/sam.ldb ]; then
@@ -37,6 +37,13 @@ if [ ! -f /var/lib/samba/private/sam.ldb ]; then
     || { cat /tmp/provision.log; exit 1; }
 fi
 
+# On kind (deploy/dev) the LDAPS certificate comes from the dev CA (Secret samba-tls mounted at /tls), which the
+# Airlock Core already trusts through its CA bundle.
+if [ -f /tls/tls.crt ]; then
+  mkdir -p "$TLS"
+  cp /tls/tls.crt "$TLS/cert.pem" && cp /tls/tls.key "$TLS/key.pem" && cp /tls/ca.crt "$TLS/ca.pem"
+  chmod 600 "$TLS/key.pem"
+fi
 if [ ! -f "$TLS/cert.pem" ]; then
   log "creating the auth-sim CA and the LDAPS certificate for $FQDN"
   mkdir -p "$TLS" && cd "$TLS"
@@ -50,8 +57,7 @@ fi
 if ! grep -q "tls certfile" /etc/samba/smb.conf; then
   sed -i "/^\[global\]/a \\\\tserver services = -dns\n\tdns update command = /bin/true\n\ttls enabled = yes\n\ttls keyfile = $TLS/key.pem\n\ttls certfile = $TLS/cert.pem\n\ttls cafile = $TLS/ca.pem" /etc/samba/smb.conf
 fi
-# Airlock's Core trusts this CA through the shared auth-sim-ca volume.
-cp "$TLS/ca.pem" /export/ca.pem && chmod 644 /export/ca.pem
+if [ -d /export ]; then cp "$TLS/ca.pem" /export/ca.pem && chmod 644 /export/ca.pem; fi
 
 if [ ! -f "$MARK" ]; then
   log "seeding test users and groups"

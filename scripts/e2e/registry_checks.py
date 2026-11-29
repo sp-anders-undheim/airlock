@@ -11,6 +11,8 @@ import time
 
 UI_SECRET = "e2e-ui-secret-" + base64.b32encode(os.urandom(10)).decode().lower()
 
+import kube  # noqa: E402
+
 
 def run(c):
     check, sh, log = c.check, c.sh, c.log
@@ -46,12 +48,7 @@ def run(c):
         assert r and r.get("code") == code, f"expected code {code}, got {r}"
 
     def wait_core():
-        end = time.time() + 120
-        while time.time() < end:
-            if "healthy" in sh("docker compose ps --format '{{.Health}}' core").stdout.replace("unhealthy", ""):
-                return
-            time.sleep(2)
-        raise AssertionError("core did not become healthy")
+        kube.wait_ready(kube.NS, kube.component("core"), 180)
 
     # a
     def list_registries():
@@ -79,14 +76,14 @@ def run(c):
             assert r["status"] == "ok", (k, r["status"], r.get("status_detail"), r.get("test_log"))
             assert r.get("test_log"), "test log missing"
         if not c.ui_managed:
-            r = api("POST", "/admin/registries", {"key": "e2e-off", "url": "http://registry:5000/off", "auth": "anonymous"}, ok=(409,))
+            r = api("POST", "/admin/registries", {"key": "e2e-off", "url": "registry:5000/off", "auth": "anonymous"}, ok=(409,))
             code_is(r, "ui_managed_off")
             return
-        r = api("POST", "/admin/registries", {"key": "e2e-dup", "url": "http://registry:5000/dev", "auth": "basic",
+        r = api("POST", "/admin/registries", {"key": "e2e-dup", "url": "registry:5000/dev", "auth": "basic",
                                               "username": "x", "password": UI_SECRET}, ok=(409,))
         code_is(r, "duplicate_url")
         api("DELETE", "/admin/registries/local-bad", ok=(204, 404))
-        api("POST", "/admin/registries", {"key": "local-bad", "url": "http://registry:5000/team", "auth": "basic",
+        api("POST", "/admin/registries", {"key": "local-bad", "url": "registry:5000/team", "auth": "basic",
                                           "username": "airlock", "password": "wrong"}, ok=(201,))
         r = api("POST", "/admin/registries/local-bad/test")
         assert r["status"] == "auth_failed", (r["status"], r.get("status_detail"))
@@ -141,7 +138,7 @@ def run(c):
             r = st["admin"].api("POST", "/sessions", {"image": "ghcr.io/foo/bar", "tag": "latest"}, ok=(400,))
             code_is(r, "bad_image")
             # registry:2 has no per-repo ACL, so prove the second login is actually used for the dev feed.
-            reg = sh("docker compose logs --no-color registry", 60).stdout.splitlines()
+            reg = kube.logs("app=registry", ns=kube.DEV, since="1h").splitlines()
             assert any("auth.user.name=airlock-dev" in l and 'vars.name="dev/base"' in l for l in reg), \
                 "registry never saw the airlock-dev login on dev/base"
         finally:
@@ -187,21 +184,20 @@ def run(c):
     def ui_lifecycle():
         api("DELETE", "/admin/images/e2e-ui-img", ok=(204, 404))
         api("DELETE", "/admin/registries/e2e-ui", ok=(204, 404))
-        r = api("POST", "/admin/registries", {"key": "e2e-ui", "url": "http://registry:5000/e2e", "auth": "basic",
+        r = api("POST", "/admin/registries", {"key": "e2e-ui", "url": "registry:5000/e2e", "auth": "basic",
                                               "username": "airlock", "password": UI_SECRET}, ok=(201,))
         assert r["credential"]["set"] is True and r["credential"]["source"] == "ui" and r["managed_by"] == "ui", r
-        out = sh("docker compose exec -T postgres psql -U airlock -d airlock -At -c "
-                 f"\"SELECT length(secret_enc), position(convert_to('{UI_SECRET}','UTF8') in secret_enc), "
-                 f"position(convert_to('{UI_SECRET}','UTF8') in convert_to(coalesce(password_file,'')||username||url,'UTF8')) "
-                 "FROM registries WHERE key='e2e-ui'\"").stdout.strip()
+        out = kube.psql(f"SELECT length(secret_enc), position(convert_to('{UI_SECRET}','UTF8') in secret_enc), "
+                        f"position(convert_to('{UI_SECRET}','UTF8') in convert_to(coalesce(password_file,'')||username||url,'UTF8')) "
+                        "FROM registries WHERE key='e2e-ui'").strip()
         ln, pos, pos2 = out.split("|")
         assert int(ln) > len(UI_SECRET) and pos == "0" and pos2 == "0", f"secret_enc not encrypted: {out}"
-        r = api("PUT", "/admin/registries/e2e-ui", {"key": "e2e-ui", "url": "http://registry:5000/e2e", "auth": "basic",
+        r = api("PUT", "/admin/registries/e2e-ui", {"key": "e2e-ui", "url": "registry:5000/e2e", "auth": "basic",
                                                     "username": "airlock", "password": "", "catalog": False})
         assert r["credential"]["set"] is True and r["credential"]["source"] == "ui" and r["catalog"] is False, r
         api("POST", "/admin/registries/e2e-ui/test")
         for m in ["PUT", "DELETE"]:
-            body = {"key": "local", "url": "http://registry:5000/airlock", "auth": "anonymous"} if m == "PUT" else None
+            body = {"key": "local", "url": "registry:5000/airlock", "auth": "anonymous"} if m == "PUT" else None
             code_is(api(m, "/admin/registries/local", body, ok=(409,)), "managed_by_config")
         api("POST", "/admin/images", {"name": "e2e-ui-img", "registry": "e2e-ui", "path": "base", "approved": False,
                                       "description": "e2e (nothing to detect: the description is required, C3)"}, ok=(200, 201, 204))
@@ -219,9 +215,10 @@ def run(c):
         orig = open(keyf).read()
         open(backup, "w").write(orig)
         try:
-            assert sh("docker compose stop core", 120).returncode == 0
+            kube.scale(f"{kube.RELEASE}-core", 0)
             open(keyf, "w").write(base64.b64encode(os.urandom(32)).decode() + "\n")
-            assert sh("docker compose start core", 120).returncode == 0
+            kube.sync_secrets()
+            kube.scale(f"{kube.RELEASE}-core", 1)
             wait_core()
             st["admin"] = c.Web("admin", c.admin_pw)
             r = api("GET", "/admin/registries/local-bad")
@@ -230,9 +227,10 @@ def run(c):
             assert any("local-bad" in json.dumps(e["data"]) for e in ev), ev
             assert api("POST", "/admin/registries/local/test")["status"] == "ok", "config registry affected by the lost key"
         finally:
-            sh("docker compose stop core", 120)
+            kube.scale(f"{kube.RELEASE}-core", 0)
             open(keyf, "w").write(orig)
-            sh("docker compose start core", 120)
+            kube.sync_secrets()
+            kube.scale(f"{kube.RELEASE}-core", 1)
             wait_core()
             st["admin"] = c.Web("admin", c.admin_pw)
         r = api("GET", "/admin/registries/local-bad")
@@ -249,8 +247,8 @@ def run(c):
         assert need <= types, f"missing audit events: {need - types}"
         upd = [e for e in ev if e["type"] == "admin.registry.updated" and e["data"].get("registry") == "e2e-ui"]
         assert upd and upd[0]["data"].get("changed") == ["catalog"], f"edit with empty password must not change the credential: {upd[:1]}"
-        logs = sh("docker compose logs --no-color core web-gateway ssh-gateway", 120).stdout
+        logs = kube.logs(f"app.kubernetes.io/instance={kube.RELEASE}", since="2h")
         assert len(logs) > 1000, "no logs captured"
-        no_secret(logs, "docker compose logs")
+        no_secret(logs, "component logs")
     check("audit: admin.registry.created|updated|deleted|tested + registry.credentials_unreadable present without secrets; no secret in logs",
           audit_and_logs)

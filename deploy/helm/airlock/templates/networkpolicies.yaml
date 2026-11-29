@@ -1,0 +1,85 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $fn := include "airlock.fullname" . -}}
+# Stage E §E6. Needs a CNI that enforces NetworkPolicy (kindnet, k3s, RKE2 do); without one this boundary is gone.
+# Egress per role stays Q4. Probes are exec probes, so no kubelet ingress is needed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-default-deny
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/name: airlock}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-gateways
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name }}]}
+      - {key: app.kubernetes.io/component, operator: In, values: [ssh-gateway, web-gateway]}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 2222}, {port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-core
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "airlock.selector" (dict "root" . "component" "core") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name }}]}
+              - {key: app.kubernetes.io/component, operator: In, values: [ssh-gateway, web-gateway]}
+      ports: [{port: 7000}]
+{{- if .Values.postgresql.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-postgresql
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "airlock.selector" (dict "root" . "component" "postgresql") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{- include "airlock.selector" (dict "root" . "component" "core") | nindent 14 }}
+      ports: [{port: 5432}]
+{{- end }}
+---
+# Sessions accept no ingress at all (the Core reaches them through the API server's exec, not the pod network).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airlock-sessions-deny-ingress
+  namespace: {{ .Values.sessions.namespace }}
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# The prepare-home helper has no network at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airlock-helper-deny-all
+  namespace: {{ .Values.sessions.namespace }}
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {airlock.helper: "true"}
+  policyTypes: [Ingress, Egress]
+{{- end }}

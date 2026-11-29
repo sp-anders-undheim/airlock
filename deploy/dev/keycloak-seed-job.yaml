@@ -1,0 +1,23 @@
+# Seeds the Keycloak realm (images/keycloak/seed.sh). Created by `make up-oidc`/`up-ldap` after Keycloak is ready
+# (deleted and re-created on every run; the script is idempotent).
+apiVersion: batch/v1
+kind: Job
+metadata: {name: keycloak-seed, namespace: airlock-dev}
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: seed
+          image: quay.io/keycloak/keycloak:26.4
+          command: [/bin/bash, /seed/seed.sh]
+          volumeMounts:
+            - {name: seed, mountPath: /seed, readOnly: true}
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+      volumes:
+        - {name: seed, configMap: {name: keycloak-seed}}
+        - {name: secrets, secret: {secretName: dev-secrets}}

@@ -1,0 +1,98 @@
+# Auth simulation (dev only, Q36): Samba AD DC (LDAP mode) and Keycloak (OIDC mode). Applied by `make up-ldap` and
+# `make up-oidc`. Secrets: dev-secrets (the .secrets files), samba-tls (dev CA); ConfigMap keycloak-seed (scripts).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: samba-data, namespace: airlock-dev}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: samba, namespace: airlock-dev}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: samba}}
+  template:
+    metadata: {labels: {app: samba}}
+    spec:
+      hostname: dc1
+      automountServiceAccountToken: false
+      containers:
+        - name: samba
+          image: airlock-samba-ad:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 389}, {containerPort: 636}]
+          readinessProbe:
+            exec: {command: [bash, -c, "test -f /var/lib/samba/.airlock-seeded && </dev/tcp/127.0.0.1/636"]}
+            periodSeconds: 5
+            failureThreshold: 60
+          resources: {requests: {cpu: 20m, memory: 128Mi}}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/samba, subPath: lib}
+            - {name: data, mountPath: /etc/samba, subPath: etc}
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: samba-data}}
+        - {name: secrets, secret: {secretName: dev-secrets}}
+        - {name: tls, secret: {secretName: samba-tls}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: samba, namespace: airlock-dev}
+spec:
+  selector: {app: samba}
+  ports: [{name: ldap, port: 389}, {name: ldaps, port: 636}]
+---
+# Keycloak (realm "airlock"). Browser: http://localhost:8180 (NodePort 30180); the Core: http://keycloak:8080.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: keycloak-data, namespace: airlock-dev}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: keycloak, namespace: airlock-dev}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: keycloak}}
+  template:
+    metadata: {labels: {app: keycloak}}
+    spec:
+      automountServiceAccountToken: false
+      # start-dev keeps users in an embedded H2 file; give it time to flush on stop.
+      terminationGracePeriodSeconds: 30
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.4
+          command: [/bin/bash, /seed/start.sh]
+          ports: [{containerPort: 8080}, {containerPort: 9000}]
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 9000}
+            periodSeconds: 5
+            failureThreshold: 60
+          resources: {requests: {cpu: 50m, memory: 512Mi}}
+          volumeMounts:
+            - {name: data, mountPath: /opt/keycloak/data}
+            - {name: seed, mountPath: /seed, readOnly: true}
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: keycloak-data}}
+        - {name: seed, configMap: {name: keycloak-seed}}
+        - {name: secrets, secret: {secretName: dev-secrets}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: keycloak, namespace: airlock-dev}
+spec:
+  type: NodePort
+  selector: {app: keycloak}
+  ports: [{name: http, port: 8080, targetPort: 8080, nodePort: 30180}]

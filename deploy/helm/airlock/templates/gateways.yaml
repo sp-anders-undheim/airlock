@@ -1,0 +1,155 @@
+{{- $fn := include "airlock.fullname" . -}}
+{{- range $gw := list "ssh-gateway" "web-gateway" }}
+{{- $v := ternary $.Values.sshGateway $.Values.webGateway (eq $gw "ssh-gateway") -}}
+{{- $img := ternary $.Values.images.sshGateway $.Values.images.webGateway (eq $gw "ssh-gateway") -}}
+{{- $port := ternary 2222 8080 (eq $gw "ssh-gateway") }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $fn }}-{{ $gw }}
+  labels: {{- include "airlock.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-{{ $gw }}
+  labels: {{- include "airlock.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $gw }}
+spec:
+  replicas: {{ $v.replicas }}
+  selector:
+    matchLabels: {{- include "airlock.selector" (dict "root" $ "component" $gw) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "airlock.selector" (dict "root" $ "component" $gw) | nindent 8 }}
+      {{- with $v.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $fn }}-{{ $gw }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      {{- include "airlock.pullSecrets" $ | nindent 6 }}
+      {{- with $v.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      containers:
+        - name: {{ $gw }}
+          image: {{ include "airlock.image" (dict "img" $img "root" $) }}
+          imagePullPolicy: {{ $img.pullPolicy }}
+          env:
+            - {name: AIRLOCK_CORE_URL, value: {{ include "airlock.coreURL" $ | quote }}}
+            - {name: AIRLOCK_CORE_SECRET_FILE, value: /secrets/core_api_secret}
+            - {name: AIRLOCK_LISTEN, value: ":{{ $port }}"}
+            {{- if eq $gw "ssh-gateway" }}
+            - {name: AIRLOCK_HOST_KEY, value: /etc/airlock-ssh/ssh_host_ed25519_key}
+            - {name: TZ, value: {{ $v.tz | quote }}}
+            {{- else }}
+            - {name: AIRLOCK_SECURE_COOKIE, value: {{ $v.secureCookie | quote }}}
+            {{- end }}
+          ports: [{name: {{ ternary "ssh" "http" (eq $gw "ssh-gateway") }}, containerPort: {{ $port }}}]
+          readinessProbe:
+            exec: {command: [/usr/local/bin/airlock-{{ $gw }}, healthcheck]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+          livenessProbe:
+            exec: {command: [/usr/local/bin/airlock-{{ $gw }}, healthcheck]}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 6
+          {{- include "airlock.containerSecurity" $ | nindent 10 }}
+          resources: {{- toYaml $v.resources | nindent 12 }}
+          volumeMounts:
+            - {name: api-secret, mountPath: /secrets, readOnly: true}
+            {{- if eq $gw "ssh-gateway" }}
+            - {name: host-key, mountPath: /etc/airlock-ssh, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: api-secret
+          secret:
+            secretName: {{ include "airlock.secretName" $ }}
+            defaultMode: 0444
+            items: [{key: core_api_secret, path: core_api_secret}]
+        {{- if eq $gw "ssh-gateway" }}
+        - name: host-key
+          secret:
+            secretName: {{ required "sshGateway.hostKey.existingSecret is required (one host key shared by all replicas)" $v.hostKey.existingSecret }}
+            defaultMode: 0444
+            items: [{key: ssh_host_ed25519_key, path: ssh_host_ed25519_key}]
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-{{ $gw }}
+  labels: {{- include "airlock.labels" $ | nindent 4 }}
+  {{- with $v.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $v.service.type }}
+  {{- if and (eq $gw "ssh-gateway") (ne $v.service.type "ClusterIP") }}
+  externalTrafficPolicy: {{ $v.service.externalTrafficPolicy }}
+  {{- end }}
+  {{- if and (eq $gw "ssh-gateway") $v.service.loadBalancerIP }}
+  loadBalancerIP: {{ $v.service.loadBalancerIP }}
+  {{- end }}
+  selector: {{- include "airlock.selector" (dict "root" $ "component" $gw) | nindent 4 }}
+  ports:
+    - name: {{ ternary "ssh" "http" (eq $gw "ssh-gateway") }}
+      port: {{ $v.service.port }}
+      targetPort: {{ $port }}
+      {{- if and $v.service.nodePort (ne $v.service.type "ClusterIP") }}
+      nodePort: {{ $v.service.nodePort }}
+      {{- end }}
+{{- if gt (int $v.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fn }}-{{ $gw }}
+  labels: {{- include "airlock.labels" $ | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {{- include "airlock.selector" (dict "root" $ "component" $gw) | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- if .Values.webGateway.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fn }}-web
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+  {{- with .Values.webGateway.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.webGateway.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.webGateway.ingress.tlsSecret }}
+  tls: [{hosts: [{{ $.Values.webGateway.ingress.host | quote }}], secretName: {{ . }}}]
+  {{- end }}
+  rules:
+    - host: {{ required "webGateway.ingress.host is required" .Values.webGateway.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: {{ $fn }}-web-gateway, port: {number: {{ .Values.webGateway.service.port }}}}}
+{{- end }}

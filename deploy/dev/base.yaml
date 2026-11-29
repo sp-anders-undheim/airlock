@@ -1,0 +1,105 @@
+# Dev tools for the kind cluster (never part of the chart, Q49). Applied by `make up` (scripts/dev/kind.sh).
+# Secrets referenced here (registry-tls, registry-htpasswd) are created by the script from .dev/ and .secrets/.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: airlock-dev
+---
+# Local registry (stands in for ProGet/Harbor): TLS from the dev CA, htpasswd logins (two users = two feeds).
+# Fixed ClusterIP: the nodes' containerd reaches it there (.dev/certs.d/registry:5000/hosts.toml), the Core through
+# the ExternalName alias "registry" below, and the host's seeding container through NodePort 30500.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: registry-data, namespace: airlock-dev}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: registry, namespace: airlock-dev}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: registry}}
+  template:
+    metadata: {labels: {app: registry}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: registry
+          image: registry:2
+          env:
+            - {name: REGISTRY_HTTP_ADDR, value: ":5000"}
+            - {name: REGISTRY_HTTP_TLS_CERTIFICATE, value: /certs/tls.crt}
+            - {name: REGISTRY_HTTP_TLS_KEY, value: /certs/tls.key}
+            - {name: REGISTRY_AUTH, value: htpasswd}
+            - {name: REGISTRY_AUTH_HTPASSWD_REALM, value: airlock-registry}
+            - {name: REGISTRY_AUTH_HTPASSWD_PATH, value: /auth/htpasswd}
+            - {name: REGISTRY_STORAGE_DELETE_ENABLED, value: "true"}
+          ports: [{containerPort: 5000}]
+          readinessProbe:
+            tcpSocket: {port: 5000}
+            periodSeconds: 3
+          resources: {requests: {cpu: 10m, memory: 32Mi}}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/registry}
+            - {name: tls, mountPath: /certs, readOnly: true}
+            - {name: auth, mountPath: /auth, readOnly: true}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: registry-data}}
+        - {name: tls, secret: {secretName: registry-tls}}
+        - {name: auth, secret: {secretName: registry-htpasswd}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: registry, namespace: airlock-dev}
+spec:
+  type: NodePort
+  clusterIP: 10.96.0.20
+  selector: {app: registry}
+  ports: [{port: 5000, targetPort: 5000, nodePort: 30500}]
+---
+# A small SSH server to try onward SSH from a session: ssh demo@demo-target (password: demo). Headless, so the
+# name resolves to the pod IP and ping works (ClusterIPs don't answer ICMP).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: demo-target, namespace: airlock-dev}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: demo-target}}
+  template:
+    metadata: {labels: {app: demo-target}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: sshd
+          image: airlock-demo-target:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 22}]
+          resources: {requests: {cpu: 5m, memory: 16Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: demo-target, namespace: airlock-dev}
+spec:
+  clusterIP: None
+  selector: {app: demo-target}
+  ports: [{port: 22, targetPort: 22}]
+---
+# Short names for the Core (namespace airlock), so the config files keep registry:5000, samba and keycloak:8080.
+apiVersion: v1
+kind: Service
+metadata: {name: registry, namespace: airlock}
+spec: {type: ExternalName, externalName: registry.airlock-dev.svc.cluster.local}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: samba, namespace: airlock}
+spec: {type: ExternalName, externalName: samba.airlock-dev.svc.cluster.local}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: keycloak, namespace: airlock}
+spec: {type: ExternalName, externalName: keycloak.airlock-dev.svc.cluster.local}

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Airlock E2E smoke test against the live Docker Compose stack (stdlib only).
+"""Airlock E2E smoke test against the live kind cluster (stdlib only; kubectl for cluster operations).
 
 Run via scripts/e2e.sh (or `make e2e`). It creates a throwaway user `e2e` through the admin API, exercises SSH and the
-web gateway, checks the network isolation and finally restarts the gateways and DinD. Exit code 0 = all passed.
+web gateway, checks the network isolation, restarts the gateways and deletes a session pod. Exit code 0 = all passed.
 """
 import atexit
 import base64
@@ -21,6 +21,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sshdrive import ROOT, Session  # noqa: E402
+import kube  # noqa: E402
 
 WEB = os.environ.get("AIRLOCK_WEB", "http://localhost:8080")
 USER = "e2e"
@@ -174,16 +175,13 @@ def main():
     log("auth mode: static" + (" + " + ", ".join(external) if external else " only"))
 
     def stack_healthy():
-        end = time.time() + 120  # `make up` returns while health checks are still "starting"
-        while True:
-            out = sh("docker compose --profile auth-sim ps --format '{{.Service}} {{.Health}} {{.State}}'").stdout
-            if "starting" not in out or time.time() > end:
-                break
-            time.sleep(2)
-        for svc in ["postgres", "dind", "registry", "core", "ssh-gateway", "web-gateway"] + (["samba"] if "ldap" in external else []) + \
-                (["keycloak"] if "oidc" in external else []):
-            line = next((l for l in out.splitlines() if l.startswith(svc + " ")), "")
-            assert "healthy" in line and "unhealthy" not in line, f"{svc}: {line or 'missing'}"
+        for comp in ["postgresql", "core", "ssh-gateway", "web-gateway"]:
+            kube.wait_ready(kube.NS, kube.component(comp), 180)
+        kube.wait_ready(kube.DEV, "app=registry", 120)
+        kube.wait_ready(kube.DEV, "app=demo-target", 120)
+        if "ldap" in external or "oidc" in external:
+            kube.wait_ready(kube.DEV, "app=samba", 300)
+            kube.wait_ready(kube.DEV, "app=keycloak", 300)
     check("stack is up and healthy", stack_healthy)
 
     def ssh_password_login():
@@ -236,30 +234,36 @@ def main():
     def network_isolation():
         s = state["s"]
         ips = {}
-        for svc in ["postgres", "core", "dind"]:
-            cid = sh(f"docker compose ps -q {svc}").stdout.strip()
-            ips[svc] = sh("docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' " + cid).stdout.split()
-        targets = [("postgres", 5432), ("core", 7000), ("dind", 2375)] + [(ip, 5432) for ip in ips["postgres"]] + \
-                  [(ip, 7000) for ip in ips["core"]] + [(ip, 2375) for ip in ips["dind"]] + [("172.17.0.1", 2375), ("airlock-dind-1", 2375)]
+        for comp in ["postgresql", "core"]:
+            ips[comp] = [p["status"].get("podIP") for p in kube.pods(kube.NS, kube.component(comp)) if p["status"].get("podIP")]
+        svc = lambda n: f"{kube.RELEASE}-{n}.{kube.NS}.svc.cluster.local"  # noqa: E731
+        targets = [(svc("postgresql"), 5432), (svc("core"), 7000)] + [(ip, 5432) for ip in ips["postgresql"]] + \
+                  [(ip, 7000) for ip in ips["core"]]
+        if "ldap" in external or "oidc" in external:
+            # the directory only answers the Core; the IdP's management port answers nobody
+            targets += [("samba.airlock-dev.svc.cluster.local", 636), ("keycloak.airlock-dev.svc.cluster.local", 9000)]
         for host, port in targets:
             out = shell(s, f"timeout 4 bash -c '</dev/tcp/{host}/{port}' 2>/dev/null && echo OPEN-$(({port})) || echo CLOSED-$(({port}))", "N" + str(port))
             assert f"CLOSED-{port}" in out, f"session can reach {host}:{port}!"
         # expected tokens are built by the shell so the echoed command line can't satisfy the assertion
         out = shell(s, "ping -c1 -W3 demo-target >/dev/null && echo PING''OK", "P1")
         assert "PINGOK" in out, "unprivileged ping to demo-target failed: " + out[-300:]
-        # The registry is reachable through DinD's NAT, but every push and pull needs credentials only the Core holds.
-        cid = sh("docker compose ps -q registry").stdout.strip()
-        reg_ips = sh("docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' " + cid).stdout.split()
-        # Its address on the Core-only `registries` network is not routable from a session (000 = unreachable).
+        # No ServiceAccount token in a session (the API server is reachable, but there is nothing to talk to it with).
+        out = shell(s, "ls /var/run/secrets/kubernetes.io/serviceaccount/token 2>/dev/null && echo TOK''EN || echo NO''TOKEN", "T1")
+        assert "NOTOKEN" in out, "a ServiceAccount token is mounted in the session"
+        # The registry is reachable (the kubelet pulls from it), but every push and pull needs credentials only the
+        # Core holds (and the kubelet gets through the session namespace's pull Secret).
+        reg = kube.pods(kube.DEV, "app=registry")
+        reg_ips = ["10.96.0.20"] + [p["status"]["podIP"] for p in reg if p["status"].get("podIP")]
         seen401 = False
         for ip in reg_ips:
-            out = shell(s, f"curl -s -m 4 -o /dev/null -w 'POST=%''{{http_code}} ' -X POST http://{ip}:5000/v2/airlock/base/blobs/uploads/; "
-                           f"curl -s -m 4 -o /dev/null -w 'GET=%''{{http_code}}' http://{ip}:5000/v2/airlock/base/manifests/latest", "R1", 30)
+            out = shell(s, f"curl -sk -m 4 -o /dev/null -w 'POST=%''{{http_code}} ' -X POST https://{ip}:5000/v2/airlock/base/blobs/uploads/; "
+                           f"curl -sk -m 4 -o /dev/null -w 'GET=%''{{http_code}}' https://{ip}:5000/v2/airlock/base/manifests/latest", "R1", 30)
             seen401 |= "POST=401" in out and "GET=401" in out
             assert ("POST=401" in out or "POST=000" in out) and ("GET=401" in out or "GET=000" in out), \
                 f"registry {ip} accepts anonymous access from a session: " + out[-300:]
-        assert seen401, "registry not reachable from a session at all (DinD pulls go through the same path)"
-    check("network isolation: no Postgres, Core API, Docker API or registry access from a session (ping works)", network_isolation)
+        assert seen401, "registry not reachable from a session at all"
+    check("network isolation: no Postgres, Core API, token or anonymous registry access from a session (ping works)", network_isolation)
 
     def web_takeover():
         s = state["s"]
@@ -341,12 +345,8 @@ def main():
         web = state["web"]
         n = state["n"]
         assert web.session(n)["state"] == "running"
-        r = sh("docker compose restart ssh-gateway web-gateway", timeout=120)
-        assert r.returncode == 0, r.stderr
-        for _ in range(60):
-            if "healthy" in sh("docker compose ps --format '{{.Health}}' web-gateway").stdout and "healthy" in sh("docker compose ps --format '{{.Health}}' ssh-gateway").stdout:
-                break
-            time.sleep(1)
+        kube.restart(["ssh-gateway", "web-gateway"])
+        time.sleep(2)
         web2 = Web(USER, PASSWORD)
         state["web"] = web2
         s = web2.session(n)
@@ -360,10 +360,12 @@ def main():
         sess.wait(10)
     check("gateway restart does not end sessions", gateway_restart)
 
-    def dind_restart():
+    def pod_deleted():
         web = state["web"]
         n = state["n"]
-        r = sh("docker compose restart dind", timeout=180)
+        sel = f"airlock.user={USER},airlock.role=session"
+        assert kube.pods(kube.SESSIONS, sel), "no session pod found"
+        r = kube.kubectl(["-n", kube.SESSIONS, "delete", "pod", "-l", sel, "--wait=false"])
         assert r.returncode == 0, r.stderr
         end = time.time() + 120
         while time.time() < end:
@@ -373,14 +375,13 @@ def main():
             time.sleep(2)
         assert s["state"] == "ended" and s["ended_reason"] == "outage", s
         assert s["notice"] is True, "outage must trigger the one-time notice"
-        left = sh("docker compose exec -T dind docker -H unix:///var/run/dind/docker.sock ps -aq --filter label=airlock.user=" + USER).stdout.strip()
         for _ in range(30):
+            left = kube.pods(kube.SESSIONS, sel)
             if not left:
                 break
             time.sleep(2)
-            left = sh("docker compose exec -T dind docker -H unix:///var/run/dind/docker.sock ps -aq --filter label=airlock.user=" + USER).stdout.strip()
-        assert not left, "leftover containers were not removed: " + left
-    check("DinD restart ends sessions with reason outage and removes leftovers", dind_restart)
+        assert not left, "leftover pods were not removed: " + ", ".join(p["metadata"]["name"] for p in left)
+    check("deleting a session pod ends the session with reason outage and leaves no pods", pod_deleted)
 
     if "ldap" in external:
         import ldap_checks

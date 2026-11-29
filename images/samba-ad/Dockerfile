@@ -1,4 +1,4 @@
-# Simulated Active Directory for the opt-in `auth-sim` compose profile (dev and E2E only, Q36). Not part of
+# Simulated Active Directory for the opt-in auth-sim dev tools in kind (dev and E2E only, Q36). Not part of
 # Airlock: Airlock never builds images; this one belongs to the dev stack like images/demo-target.
 FROM debian:bookworm-slim
 RUN apt-get update \

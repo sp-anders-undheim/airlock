@@ -1,0 +1,133 @@
+{{- $fn := include "airlock.fullname" . -}}
+{{- $ca := include "airlock.caConfigMapName" . -}}
+{{- if and (not .Values.existingConfigMap) .Values.config }}
+{{- $cfg := deepCopy .Values.config -}}
+{{- $k := dict "namespace" .Values.sessions.namespace "init_image" (include "airlock.image" (dict "img" .Values.images.init "root" $)) "service_account" .Values.sessions.serviceAccount -}}
+{{- $_ := set $cfg "runtime" (mergeOverwrite (dict "driver" "kubernetes") (get $cfg "runtime" | default dict) (dict "kubernetes" (mergeOverwrite $k (get (get $cfg "runtime" | default dict) "kubernetes" | default dict)))) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fn }}-config
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+data:
+  {{ .Values.configFile }}: |
+{{ toPrettyJson $cfg | indent 4 }}
+{{- end }}
+{{- if and .Values.global.caBundle.inline (not .Values.global.caBundle.existingConfigMap) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fn }}-ca
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+data:
+  ca.crt: |
+{{ .Values.global.caBundle.inline | indent 4 }}
+{{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $fn }}-core
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-core
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+    app.kubernetes.io/component: core
+spec:
+  replicas: 1
+  # One Core at a time (no leader election yet): the old pod stops before the new one starts.
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "airlock.selector" (dict "root" . "component" "core") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "airlock.selector" (dict "root" . "component" "core") | nindent 8 }}
+      annotations:
+        airlock.config-file: {{ .Values.configFile | quote }}
+        {{- with .Values.core.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $fn }}-core
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      {{- include "airlock.pullSecrets" . | nindent 6 }}
+      {{- with .Values.core.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      containers:
+        - name: core
+          image: {{ include "airlock.image" (dict "img" .Values.images.core "root" $) }}
+          imagePullPolicy: {{ .Values.images.core.pullPolicy }}
+          args: [serve]
+          env:
+            - {name: AIRLOCK_CONFIG, value: "/etc/airlock/{{ .Values.configFile }}"}
+            - {name: AIRLOCK_LISTEN, value: ":7000"}
+            - {name: AIRLOCK_CORE_SECRET_FILE, value: /secrets/core_api_secret}
+            - {name: AIRLOCK_DB_HOST, value: {{ include "airlock.dbHost" . | quote }}}
+            - {name: AIRLOCK_DB_PORT, value: {{ .Values.database.port | quote }}}
+            - {name: AIRLOCK_DB_NAME, value: {{ .Values.database.name | quote }}}
+            - {name: AIRLOCK_DB_USER, value: {{ .Values.database.user | quote }}}
+            - {name: AIRLOCK_DB_SSLMODE, value: {{ ternary "disable" .Values.database.sslmode .Values.postgresql.enabled | quote }}}
+            - {name: AIRLOCK_DB_PASSWORD_FILE, value: "/secrets/{{ .Values.database.passwordKey }}"}
+            - {name: AIRLOCK_AUDIT_FILE, value: /var/log/airlock/audit.jsonl}
+            {{- if or $ca .Values.global.caBundle.existingSecret }}
+            - {name: SSL_CERT_DIR, value: "/etc/ssl/certs:/etc/airlock-ca"}
+            {{- end }}
+          ports: [{name: api, containerPort: 7000}]
+          readinessProbe:
+            exec: {command: [/usr/local/bin/airlock-core, healthcheck]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+          livenessProbe:
+            exec: {command: [/usr/local/bin/airlock-core, healthcheck]}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 6
+          {{- include "airlock.containerSecurity" . | nindent 10 }}
+          resources: {{- toYaml .Values.core.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/airlock, readOnly: true}
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+            - {name: audit, mountPath: /var/log/airlock}
+            {{- if or $ca .Values.global.caBundle.existingSecret }}
+            - {name: ca, mountPath: /etc/airlock-ca, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap: {name: {{ include "airlock.configMapName" . }}}
+        - name: secrets
+          secret: {secretName: {{ include "airlock.secretName" . }}, defaultMode: 0444}
+        - name: audit
+          emptyDir: {sizeLimit: 1Gi}
+        {{- if $ca }}
+        - name: ca
+          configMap: {name: {{ $ca }}}
+        {{- else if .Values.global.caBundle.existingSecret }}
+        - name: ca
+          secret: {secretName: {{ .Values.global.caBundle.existingSecret }}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-core
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "airlock.selector" (dict "root" . "component" "core") | nindent 4 }}
+  ports: [{name: api, port: 7000, targetPort: api}]

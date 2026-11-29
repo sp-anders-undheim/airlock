@@ -859,11 +859,6 @@ func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bo
 	} else if r.Digest != "" && useNewer != nil && !*useNewer {
 		pin = r.Digest
 	}
-	if restart && r.ContainerID != "" {
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		_ = a.RT.Stop(sctx, r.ContainerID)
-		cancel()
-	}
 	steps, _ := json.Marshal(initialSteps(&imageChoice{Repository: r.Repository, Tag: r.Tag}, r.Username))
 	var gen int
 	err = a.DB.QueryRowContext(ctx, `UPDATE sessions SET state='starting', generation=generation+1, container_id='', steps=$2, error='', error_ref='',
@@ -884,6 +879,22 @@ func (a *App) Relaunch(ctx context.Context, act *Actor, number int, useNewer *bo
 		data["use_newer"] = pin == ""
 	}
 	a.Audit.Emit(ctx, act.audit(typ, data))
-	go a.launch(logx.WithRequestID(context.Background(), logx.RequestID(ctx)), r.ID, gen, pin)
+	// The record is "starting" before the old pod goes: a pod deletion takes seconds on Kubernetes, and the
+	// reconciler would otherwise end the session as an outage in between.
+	old := ""
+	if restart {
+		old = r.ContainerID
+	}
+	lctx := logx.WithRequestID(context.Background(), logx.RequestID(ctx))
+	go func() {
+		if old != "" {
+			sctx, cancel := context.WithTimeout(lctx, 30*time.Second)
+			if err := a.RT.Stop(sctx, old); err != nil && !runtime.IsNotFound(err) {
+				a.Log.Warn("restart: stop old pod", "container", old, "error", err.Error())
+			}
+			cancel()
+		}
+		a.launch(lctx, r.ID, gen, pin)
+	}()
 	return a.GetSession(ctx, act, number)
 }

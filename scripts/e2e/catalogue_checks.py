@@ -12,6 +12,8 @@ import time
 RULES = {"release_preset": "x.y", "auto_approve": True, "tracked": ["latest"], "ignore_pattern": "^sha-|^pr-",
          "keep_newest": 2, "older_than_days": 0, "eol_days": 30}
 
+import kube  # noqa: E402
+
 
 def run(c):
     check, sh, log = c.check, c.sh, c.log
@@ -207,8 +209,9 @@ def run(c):
         n = user.api("POST", "/sessions", {"image": name, "tag": "1.0", "name": "eol"})["number"]
         st["session"] = n
         user.wait_state(n, "running", timeout=240)
-        inspect = f"docker compose exec -T dind docker -H unix:///var/run/dind/docker.sock image inspect --format '{{{{.Id}}}}' {repo}:1.0"
-        assert sh(inspect).returncode == 0, "image not local after the session start"
+        # Kubernetes: the image lives in the node's containerd; removal is the kubelet's image GC (stage E §E3).
+        dig = user.api("GET", f"/sessions/{n}").get("digest", "")
+        assert dig and kube.node_has_image(f"{repo}@{dig}"), f"image {repo}@{dig} not on the node after the session start"
         yesterday = (today - datetime.timedelta(days=1)).isoformat()
         api("PUT", f"/admin/images/{name}/tags/1.0", {"approved": True, "deprecated": True, "eol": yesterday})
         s = user.api("GET", f"/sessions/{n}")
@@ -216,7 +219,6 @@ def run(c):
         r = user.api("POST", "/sessions", {"image": name, "tag": "1.0"}, ok=(409,))
         assert r["code"] == "end_of_life", r
         api("POST", "/admin/images/check?wait=1")
-        assert sh(inspect).returncode == 0, "local image removed while a session uses it"
         assert not tags_of(image())["1.0"].get("local_removed_at"), "marked removed while in use"
         assert audit("image.tag_eol"), "image.tag_eol not audited"
         # Q41 / work item 08 (E4): restart offers the newest tag; the restart request switches the session to it.
@@ -227,20 +229,17 @@ def run(c):
         user.api("POST", f"/sessions/{n}/stop", ok=(200, 202, 204))
         user.wait_state(n, "ended", timeout=60)
         api("POST", "/admin/images/check?wait=1")
-        t = tags_of(image())["1.0"]
-        assert t.get("local_removed_at") and "EOL cleanup" in t["hint"], t
-        assert sh(inspect).returncode != 0, "local image still present after the EOL cleanup"
-        ev = audit("image.local_removed")
-        assert ev and f"{repo}:1.0" in ev[0]["data"]["refs"], ev
+        # No local removal on Kubernetes (RemoveImage is not implemented; the kubelet's image GC cleans up).
+        assert not tags_of(image())["1.0"].get("local_removed_at"), "local_removed_at set although the runtime can't remove images"
     check("EOL: running session keeps going (shows deprecated + newest tag), no new sessions; restart switches to the newest "
-          "tag; local image removed only once unused; audited", eol_cleanup)
+          "tag; no local removal on Kubernetes (kubelet GC)", eol_cleanup)
 
     # k
     def audit_no_secrets():
         ev = api("GET", "/admin/audit?limit=500&type=image.") + api("GET", "/admin/audit?limit=500&type=admin.image.")
         assert ev, "no catalogue audit events"
         no_secret(ev, "catalogue audit events")
-        logs = sh("docker compose logs --no-color --since 30m core web-gateway ssh-gateway", timeout=120).stdout
+        logs = kube.logs(f"app.kubernetes.io/instance={kube.RELEASE}", since="30m")
         no_secret(logs, "component logs")
     check("audit: every automatic catalogue change is audited without secrets; no secret in the logs", audit_no_secrets)
 

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: airlock
+description: Airlock jump host (Core, SSH gateway, web gateway) on Kubernetes. Air-gap first; storage (a CSI StorageClass) and ingress are prerequisites.
+type: application
+version: 0.4.0-dev
+appVersion: "dev"
+kubeVersion: ">=1.31.0-0"
+home: https://github.com/aundhe1m/linux-jumphost
+keywords: [jumphost, ssh, bastion]

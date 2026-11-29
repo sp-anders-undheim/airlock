@@ -1,0 +1,118 @@
+# Airlock Helm chart (stage E §E7, minimal; work item 10). Every image comes from one registry with overrides, so
+# air-gapped installs work with values only. Dev values: deploy/dev/values-dev.yaml.
+
+global:
+  # Registry prefix for every Airlock image, including airlock-init (session pods) and the bundled PostgreSQL.
+  imageRegistry: ""
+  # Pull secrets for Airlock's own images. Never reused for session images (Q55: the Core manages those).
+  imagePullSecrets: []
+  # Extra CAs for the Core's outbound TLS (registries, LDAP, OIDC), added via SSL_CERT_DIR next to the system CAs.
+  caBundle:
+    existingConfigMap: ""
+    existingSecret: ""
+    inline: ""        # PEM; rendered into a ConfigMap
+
+images:
+  core:        {repository: airlock-core, tag: "", digest: "", pullPolicy: IfNotPresent}
+  sshGateway:  {repository: airlock-ssh-gateway, tag: "", digest: "", pullPolicy: IfNotPresent}
+  webGateway:  {repository: airlock-web-gateway, tag: "", digest: "", pullPolicy: IfNotPresent}
+  init:        {repository: airlock-init, tag: "", digest: ""}
+  postgresql:  {repository: postgres, tag: "17-alpine", digest: "", pullPolicy: IfNotPresent}
+
+# Airlock config file (Arch §9): either an object rendered to JSON here, or an existing ConfigMap with the file.
+# Mounted as a directory (no subPath), so edits hot-reload. When the chart renders the config, it fills in
+# runtime.kubernetes.namespace and init_image from the values below.
+config: {}
+existingConfigMap: ""
+configFile: airlock.jsonc
+
+# One Secret with the Core's secret files (mounted at /secrets): core_api_secret, postgres_password, user password
+# files, registry passwords, registry_credentials_key, LDAP bind password, OIDC client secret, SCIM token …
+# The gateways get only core_api_secret from it.
+secrets:
+  existingSecret: ""
+
+database:
+  host: ""            # external PostgreSQL (default). Ignored when postgresql.enabled.
+  port: 5432
+  name: airlock
+  user: airlock
+  sslmode: require
+  passwordKey: postgres_password   # key in secrets.existingSecret
+
+# Bundled single-instance PostgreSQL (Q51): test and single-host installs only. No backups, no HA.
+postgresql:
+  enabled: false
+  storageClass: ""
+  size: 2Gi
+  resources: {}
+
+sessions:
+  namespace: airlock-sessions
+  createNamespace: true
+  # Pod Security for the session namespace (Q52): baseline enforced so the prepare-home helper can run; sessions
+  # themselves are kept "restricted" by the Core's validator.
+  podSecurity: {enforce: baseline, warn: restricted, audit: restricted}
+  serviceAccount: airlock-session
+
+core:
+  podAnnotations: {}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 512Mi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+
+sshGateway:
+  replicas: 1
+  podAnnotations: {}
+  tz: UTC
+  # Shared ed25519 host key (all replicas must use the same one). Key name: ssh_host_ed25519_key.
+  hostKey:
+    existingSecret: ""
+  service:
+    type: LoadBalancer
+    port: 2222
+    nodePort: null
+    loadBalancerIP: ""
+    externalTrafficPolicy: Local    # source IPs in the audit log
+    annotations: {}
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 256Mi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+
+webGateway:
+  replicas: 1
+  podAnnotations: {}
+  secureCookie: false
+  service:
+    type: ClusterIP
+    port: 8080
+    nodePort: null
+    annotations: {}
+  ingress:
+    enabled: false
+    className: ""
+    host: ""
+    annotations: {}
+    tlsSecret: ""
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 256Mi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+
+networkPolicy:
+  enabled: true
+
+rbac:
+  # Optional cluster-scope read (Q53): nodes and storageclasses (node names in outage details, expansion check).
+  clusterRead: false

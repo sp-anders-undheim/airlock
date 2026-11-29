@@ -1,0 +1,81 @@
+{{- $fn := include "airlock.fullname" . -}}
+{{- $ns := .Values.sessions.namespace -}}
+{{- if .Values.sessions.createNamespace }}
+# Session namespace (Q52): sessions, homes, prepare-home helper pods and pull secrets.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $ns }}
+  labels:
+    {{- include "airlock.labels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: {{ .Values.sessions.podSecurity.enforce }}
+    pod-security.kubernetes.io/warn: {{ .Values.sessions.podSecurity.warn }}
+    pod-security.kubernetes.io/audit: {{ .Values.sessions.podSecurity.audit }}
+---
+{{- end }}
+# Session pods and the helper get an empty ServiceAccount without a token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.sessions.serviceAccount }}
+  namespace: {{ $ns }}
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+# The Core's rights in the session namespace (Q53: namespace-scoped only).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fn }}-core
+  namespace: {{ $ns }}
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [pods/exec, pods/attach]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [list, watch]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [create, get, list, watch, patch, delete]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, get, list, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fn }}-core
+  namespace: {{ $ns }}
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $fn }}-core}
+subjects:
+  - {kind: ServiceAccount, name: {{ $fn }}-core, namespace: {{ .Release.Namespace }}}
+{{- if .Values.rbac.clusterRead }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fn }}-{{ .Release.Namespace }}-core-read
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fn }}-{{ .Release.Namespace }}-core-read
+  labels: {{- include "airlock.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $fn }}-{{ .Release.Namespace }}-core-read}
+subjects:
+  - {kind: ServiceAccount, name: {{ $fn }}-core, namespace: {{ .Release.Namespace }}}
+{{- end }}

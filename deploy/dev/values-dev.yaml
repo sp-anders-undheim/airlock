@@ -1,0 +1,32 @@
+# Dev values for the kind cluster (make up). Images are built on the host and loaded with `kind load`; secrets,
+# the host key, the dev CA and the config ConfigMap are created by the Makefile from .secrets/ and config/.
+images:
+  core:       {repository: airlock-core, tag: dev}
+  sshGateway: {repository: airlock-ssh-gateway, tag: dev}
+  webGateway: {repository: airlock-web-gateway, tag: dev}
+  init:       {repository: airlock-init, tag: dev}
+
+existingConfigMap: airlock-config
+configFile: airlock.jsonc          # make up-ldap / up-oidc: airlock.ldap.jsonc / airlock.oidc.jsonc
+
+secrets:
+  existingSecret: airlock-secrets
+
+global:
+  caBundle:
+    existingConfigMap: airlock-dev-ca
+
+postgresql:
+  enabled: true                    # Q51: bundled for dev; production uses an external database
+
+sshGateway:
+  hostKey:
+    existingSecret: airlock-ssh-hostkey
+  service:
+    type: NodePort
+    nodePort: 30022                # kind extraPortMappings: localhost:2222
+    externalTrafficPolicy: Local   # the port mapping is on the worker, where the gateways run
+webGateway:
+  service:
+    type: NodePort
+    nodePort: 30080                # localhost:8080

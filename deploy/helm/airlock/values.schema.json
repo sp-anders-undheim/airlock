@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["images", "secrets", "sessions"],
+  "properties": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {"type": "string"},
+        "imagePullSecrets": {"type": "array", "items": {"type": "string"}},
+        "caBundle": {
+          "type": "object",
+          "properties": {
+            "existingConfigMap": {"type": "string"},
+            "existingSecret": {"type": "string"},
+            "inline": {"type": "string"}
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["repository"],
+        "properties": {
+          "repository": {"type": "string", "minLength": 1},
+          "tag": {"type": "string"},
+          "digest": {"type": "string", "pattern": "^(|sha256:[a-f0-9]{64})$"},
+          "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
+        }
+      }
+    },
+    "config": {"type": "object"},
+    "existingConfigMap": {"type": "string"},
+    "configFile": {"type": "string", "minLength": 1},
+    "secrets": {"type": "object", "properties": {"existingSecret": {"type": "string"}}},
+    "database": {
+      "type": "object",
+      "properties": {
+        "host": {"type": "string"},
+        "port": {"type": "integer"},
+        "sslmode": {"enum": ["disable", "require", "verify-ca", "verify-full"]}
+      }
+    },
+    "postgresql": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "size": {"type": "string"}}},
+    "sessions": {
+      "type": "object",
+      "required": ["namespace"],
+      "properties": {
+        "namespace": {"type": "string", "minLength": 1},
+        "createNamespace": {"type": "boolean"},
+        "podSecurity": {
+          "type": "object",
+          "properties": {
+            "enforce": {"enum": ["privileged", "baseline", "restricted"]},
+            "warn": {"enum": ["privileged", "baseline", "restricted"]},
+            "audit": {"enum": ["privileged", "baseline", "restricted"]}
+          }
+        }
+      }
+    },
+    "sshGateway": {
+      "type": "object",
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 0},
+        "service": {"type": "object", "properties": {
+          "type": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
+          "externalTrafficPolicy": {"enum": ["Local", "Cluster"]}
+        }}
+      }
+    },
+    "webGateway": {
+      "type": "object",
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 0},
+        "service": {"type": "object", "properties": {"type": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]}}}
+      }
+    },
+    "networkPolicy": {"type": "object", "properties": {"enabled": {"type": "boolean"}}},
+    "rbac": {"type": "object", "properties": {"clusterRead": {"type": "boolean"}}}
+  }
+}
