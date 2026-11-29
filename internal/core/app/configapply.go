@@ -10,8 +10,8 @@ import (
 	"github.com/lib/pq"
 
 	"airlock/internal/core/audit"
-	"airlock/internal/core/catalogue"
 	"airlock/internal/core/auth"
+	"airlock/internal/core/catalogue"
 	"airlock/internal/core/config"
 	"airlock/internal/core/settings"
 	"airlock/internal/sshkeys"

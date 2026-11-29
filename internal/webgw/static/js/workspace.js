@@ -445,6 +445,7 @@
       else l2 = 'ended · ' + (s.ended_text || s.ended_reason);
       const badges = [];
       if (s.newer_digest) badges.push(h('span', { class: 'badge' }, 'newer image'));
+      if (s.tag_deprecated) badges.push(h('span', { class: 'badge warn', title: 'Restart offers ' + (s.newest_tag || 'a newer tag') }, '! deprecated' + (s.tag_eol ? ' · EOL ' + s.tag_eol : '')));
       if (s.idle_ends_at && !s.attached && A.until(s.idle_ends_at) < Math.min(1800, me.policy.idle_timeout_sec * 0.8)) badges.push(h('span', { class: 'badge warn' }, '! ' + A.dur(Math.max(60, A.until(s.idle_ends_at))) + ' left'));
       list.appendChild(h('button', { class: 'sitem' + (ft && ft.n === s.number ? ' current' : ''), title: A.label(s), on: { click: () => (s.state === 'ended' ? A.relaunch(s, false).then((r) => r && openSession(s.number)) : openSession(s.number)) } },
         h('div', { class: 'l1' }, h('span', { class: 'num' }, '#' + s.number), h('b', {}, s.ref), h('span', { class: 'dot ' + (s.state === 'running' ? '' : s.state) })),
@@ -479,7 +480,7 @@
   async function restartTab(s) {
     const t = tabs.get(s.number);
     let r;
-    if (s.newer_digest) r = await A.relaunch(s, true); else r = await A.confirmRestart(s);
+    if (s.newer_digest || (s.tag_deprecated && s.newest_tag)) r = await A.relaunch(s, true); else r = await A.confirmRestart(s);
     if (r && t) { if (t.ws) { t.intentional = true; t.ws.close(); } showStarting(t); }
   }
 
@@ -538,6 +539,7 @@
           h('span', { class: 'dim' }, 'Image'), h('span', { class: 'mono' }, s.repository + ':' + s.tag + (s.version ? ' = ' + s.version : '')),
           h('span', { class: 'dim' }, 'Digest'), h('span', { class: 'mono' }, A.short(s.digest) || '-'),
           h('span', { class: 'dim' }, 'Update'), h('span', { class: s.newer_digest ? 'warn' : '' }, s.newer_digest ? 'newer image available' + (s.newer_version ? ' (' + s.newer_version + ')' : '') + ': Restart to use it' : 'up to date'),
+          s.tag_deprecated ? [h('span', { class: 'dim' }, 'Tag'), h('span', { class: 'warn' }, '! deprecated' + (s.tag_eol ? ' · EOL ' + s.tag_eol : '') + (s.newest_tag ? ': Restart offers ' + s.newest_tag : ''))] : null,
           h('span', { class: 'dim' }, 'Limits'), h('span', {}, s.cpus + ' CPU · ' + A.quota(s.memory_mib * 1048576) + ' RAM'),
           h('span', { class: 'dim' }, 'Home'), h('span', { class: 'mono' }, '/home/' + A.me.user.username)));
       document.body.appendChild(hoverEl);
@@ -611,19 +613,21 @@
     if (me.home.full) { A.alert('Your home is full', 'Free up space in your home directory before starting a new session.'); return; }
     let cat;
     try { cat = await A.api('GET', '/catalogue'); } catch (e) { A.alert('Can\'t load the image catalogue', A.errText(e)); return; }
-    const st = { img: null, tag: null, col: 0, filter: '' };
-    const filterIn = h('input', { type: 'text', placeholder: 'Filter images…  /' });
+    const C = A.cat;
+    const st = { img: null, tag: null, col: 0, filter: '', tool: '', all: false };
+    const filterIn = h('input', { type: 'text', placeholder: 'Search images, tools…  /' });
+    const toolSel = h('select', { 'aria-label': 'Tool filter', style: 'width:100%;margin-top:6px' }, h('option', { value: '' }, 'Tool: any'), C.allTools(cat).map((t) => h('option', { value: t }, 'Tool: ' + t)));
     const nameIn = h('input', { type: 'text', maxLength: 32, placeholder: 'optional', style: 'width:100%' });
     const imgCol = h('div', {}), tagCol = h('div', {}), detCol = h('div', {});
     const err = h('div', { class: 'error-line' });
     const crumbs = h('span', { class: 'crumbs' });
-    const visible = () => cat.filter((c) => !st.filter || c.name.includes(st.filter) || (c.description || '').toLowerCase().includes(st.filter));
-    const pickDefaultTag = (c) => (c.tags.find((t) => t.tag === 'latest' && !t.end_of_life) || c.tags.find((t) => !t.end_of_life) || {}).tag || null;
+    const visible = () => cat.filter((c) => C.matches(c, st.filter, st.tool));
+    const pickDefaultTag = (c) => { st.all = false; return (C.defaultTag(c) || {}).tag || null; };
     const selImg = () => cat.find((c) => c.name === st.img);
     const draw = () => {
       const vis = visible();
       if (!vis.find((c) => c.name === st.img)) { st.img = vis[0] ? vis[0].name : null; st.tag = vis[0] ? pickDefaultTag(vis[0]) : null; }
-      A.clear(imgCol).append(h('div', { class: 'pf' }, filterIn));
+      A.clear(imgCol).append(h('div', { class: 'pf' }, filterIn, toolSel));
       const favs = vis.filter((c) => c.favourite), rest = vis.filter((c) => !c.favourite);
       const row = (c) => h('div', { class: 'pi' + (c.name === st.img ? ' active' : ''), on: { click: () => { st.img = c.name; st.tag = pickDefaultTag(c); st.col = 1; draw(); } } },
         h('button', { class: 'star' + (c.favourite ? ' on' : ''), title: c.favourite ? 'Remove from favourites' : 'Add to favourites', on: { click: async (e) => { e.stopPropagation(); try { await A.api(c.favourite ? 'DELETE' : 'PUT', '/favourites/' + encodeURIComponent(c.name)); c.favourite = !c.favourite; cat.sort((a, b) => b.favourite - a.favourite); draw(); A.loadMe(); } catch (er) { err.textContent = A.errText(er); } } } }, '★'),
@@ -636,16 +640,16 @@
       A.clear(tagCol);
       A.clear(detCol);
       if (!c) return;
-      tagCol.append(h('div', { class: 'ps' }, 'Tags · ' + c.name));
-      for (const t of c.tags) {
-        let info = '', cls = '';
-        if (t.end_of_life) { info = '✗ end of life'; }
-        else if (t.deprecated) { info = '! deprecated' + (t.eol ? ' · EOL ' + t.eol : ''); cls = 'warn'; }
-        else if (t.version && t.version !== t.tag) info = '= ' + t.version + (t.published_at ? ' · ' + A.since(t.published_at) : '');
-        else if (t.published_at) info = A.since(t.published_at);
-        tagCol.append(h('div', { class: 'pi' + (t.tag === st.tag ? ' active' : '') + (t.end_of_life ? ' disabled' : ''), title: t.end_of_life ? 'End of life since ' + t.eol + ': not available for new sessions' : '',
-          on: { click: () => { if (!t.end_of_life) { st.tag = t.tag; st.col = 2; draw(); } } } }, h('span', {}, t.tag), h('span', { class: 'pinfo ' + cls }, info)));
+      const n = C.counts(c), def = (C.defaultTag(c) || {}).tag;
+      tagCol.append(h('div', { class: 'ps' }, 'Tags · ' + c.name + (n.total > C.NEWEST && !st.all ? ' · ' + C.NEWEST + ' newest' : '')));
+      for (const t of C.visibleTags(c, st.all, st.tag)) {
+        const info = t.end_of_life ? [h('span', {}, '✗ end of life')] : t.deprecated ? [h('span', { class: 'warn' }, '! deprecated' + (t.eol ? ' · EOL ' + t.eol : ''))]
+          : [t.version && t.version !== t.tag ? '= ' + t.version : '', t.moving ? (t.version && t.version !== t.tag ? ' · ' : '') + 'moving' : t.published_at ? (t.version && t.version !== t.tag ? ' · ' : '') + A.since(t.published_at) : ''];
+        const newer = C.newerThan(c, t);
+        tagCol.append(h('div', { class: 'pi' + (t.tag === st.tag ? ' active' : '') + (t.end_of_life ? ' disabled' : ''), title: t.end_of_life ? 'End of life since ' + t.eol + ': not available for new sessions' : newer ? 'Newer than your session #' + newer.number : '',
+          on: { click: () => { if (!t.end_of_life) { st.tag = t.tag; st.col = 2; draw(); } } } }, h('span', {}, t.tag, t.tag === def ? h('span', { class: 'tbadge', style: 'margin-left:6px' }, 'default') : null, newer ? h('span', { class: 'acc' }, ' ↑') : null), h('span', { class: 'pinfo' }, info)));
       }
+      if (n.total > C.NEWEST) tagCol.append(h('button', { class: 'btn link showall', style: 'margin-left:6px', on: { click: () => { st.all = !st.all; draw(); } } }, st.all ? '▴ Show the ' + C.NEWEST + ' newest only' : '▾ ' + C.showAllLabel(c)));
       const tg = c.tags.find((t) => t.tag === st.tag) || {};
       detCol.append(h('div', {}, h('b', { class: 'mono' }, c.repository.replace(/^[^/]*[.:][^/]*\//, '') + ':' + (st.tag || '?')), tg.version ? h('span', { class: 'dim' }, ' = ' + tg.version + (tg.published_at ? ' · published ' + A.since(tg.published_at) : '')) : null),
         h('p', { style: 'margin:6px 0' }, c.description || ''), c.tools && c.tools.length ? h('div', { class: 'chips' }, c.tools.map((x) => h('span', {}, x))) : null,
@@ -656,6 +660,7 @@
       A.clear(crumbs).append(h(st.col === 0 ? 'b' : 'span', {}, '① Image'), '›', h(st.col === 1 ? 'b' : 'span', {}, '② Tag'), '›', h(st.col === 2 ? 'b' : 'span', {}, '③ Name'));
     };
     filterIn.addEventListener('input', () => { st.filter = filterIn.value.toLowerCase().trim(); draw(); });
+    toolSel.addEventListener('change', () => { st.tool = toolSel.value; draw(); });
     const start = async (close) => {
       if (!st.img || !st.tag) return true;
       try {
@@ -682,6 +687,7 @@
     m.el.querySelector('.mh').insertBefore(crumbs, m.el.querySelector('.mh .x'));
     m.el.addEventListener('keydown', (e) => {
       if (e.target === nameIn && !['Enter', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      if (e.target === toolSel) return;
       const c = selImg();
       const vis = visible();
       if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); start(m.close); }
@@ -696,7 +702,7 @@
           const nx = order[Math.min(order.length - 1, Math.max(0, i + d))];
           if (nx) { st.img = nx.name; st.tag = pickDefaultTag(nx); }
         } else if (c) {
-          const ok = c.tags.filter((t) => !t.end_of_life);
+          const ok = C.visibleTags(c, st.all, st.tag).filter((t) => !t.end_of_life);
           const i = ok.findIndex((t) => t.tag === st.tag);
           const nx = ok[Math.min(ok.length - 1, Math.max(0, i + d))];
           if (nx) st.tag = nx.tag;

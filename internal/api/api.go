@@ -96,14 +96,14 @@ type Session struct {
 	NewerCreated  *time.Time `json:"newer_created,omitempty"`
 	// TagDeprecated / TagEOL: the catalogue deprecated the session's tag (Q41: the session keeps running);
 	// NewestTag is the newest usable approved tag of the image, offered on restart (set only when deprecated).
-	TagDeprecated bool   `json:"tag_deprecated,omitempty"`
-	TagEOL        string `json:"tag_eol,omitempty"`
-	NewestTag     string `json:"newest_tag,omitempty"`
-	Steps         []Step     `json:"steps,omitempty"`
-	Error         string     `json:"error,omitempty"`
-	ErrorRef      string     `json:"error_ref,omitempty"`
-	CPUs          float64    `json:"cpus"`
-	MemoryMiB     int        `json:"memory_mib"`
+	TagDeprecated bool    `json:"tag_deprecated,omitempty"`
+	TagEOL        string  `json:"tag_eol,omitempty"`
+	NewestTag     string  `json:"newest_tag,omitempty"`
+	Steps         []Step  `json:"steps,omitempty"`
+	Error         string  `json:"error,omitempty"`
+	ErrorRef      string  `json:"error_ref,omitempty"`
+	CPUs          float64 `json:"cpus"`
+	MemoryMiB     int     `json:"memory_mib"`
 }
 
 // Limits are the effective quotas for a user.

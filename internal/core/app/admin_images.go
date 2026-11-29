@@ -132,7 +132,9 @@ func orAdmin(s string) string {
 }
 
 // AdminListImages lists the whole catalogue including unapproved entries.
-func (a *App) AdminListImages(ctx context.Context) ([]AdminImage, error) { return a.adminImages(ctx, `TRUE`) }
+func (a *App) AdminListImages(ctx context.Context) ([]AdminImage, error) {
+	return a.adminImages(ctx, `TRUE`)
+}
 
 // AdminGetImage returns one image.
 func (a *App) AdminGetImage(ctx context.Context, name string) (*AdminImage, error) {

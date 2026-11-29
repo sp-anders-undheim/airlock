@@ -74,6 +74,9 @@ type UI struct {
 	nName         []rune
 	nImage, nTagS string
 	nCustom       []rune
+	nFilter       []rune // image search (work item 08, E3)
+	nFiltering    bool   // typing goes to the search field
+	nScroll       int
 
 	// starting
 	stN    int

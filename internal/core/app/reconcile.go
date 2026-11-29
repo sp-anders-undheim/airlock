@@ -311,4 +311,3 @@ func (a *App) checkImages(ctx context.Context) {
 		FROM images i JOIN image_tags t ON t.image_id=i.id
 		WHERE s.state='running' AND i.registry=s.registry AND i.path=s.path AND t.tag=s.tag AND t.digest=s.digest AND s.newer_digest<>''`)
 }
-

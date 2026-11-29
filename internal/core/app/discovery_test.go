@@ -18,7 +18,7 @@ func TestSelectEOLRemovals(t *testing.T) {
 		{ImageID: 1, Registry: "local", Path: "ansible", Repo: repo, Tag: "2.18", Digest: "sha256:e"},
 	}
 	used := []sessionUse{
-		{Registry: "local", Path: "ansible", Tag: "2.13", Digest: "sha256:a"}, // running on the EOL tag
+		{Registry: "local", Path: "ansible", Tag: "2.13", Digest: "sha256:a"},   // running on the EOL tag
 		{Registry: "local", Path: "ansible", Tag: "latest", Digest: "sha256:b"}, // latest pinned to 2.12's digest
 		{Registry: "other", Path: "ansible", Tag: "2.9"},                        // another registry: no match
 	}

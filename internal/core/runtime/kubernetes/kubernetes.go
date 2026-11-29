@@ -29,6 +29,7 @@ func (Driver) List(context.Context) ([]runtime.Container, error) {
 func (Driver) Inspect(context.Context, string) (*runtime.Container, error) {
 	return nil, runtime.ErrNotImplemented
 }
+
 // RemoveImage is not implemented: on Kubernetes the kubelet's image garbage collection removes unused images.
 func (Driver) RemoveImage(context.Context, string) error { return runtime.ErrNotImplemented }
 func (Driver) Exec(context.Context, string, int, []string, []string) (runtime.Stream, error) {

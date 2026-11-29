@@ -303,10 +303,10 @@ func (a *App) AdminCheckImage(ctx context.Context, act *Actor, name string) (*Di
 
 // eolTag is one tag of an image with at least one EOL tag, for the cleanup selection.
 type eolTag struct {
-	ImageID              int64
+	ImageID               int64
 	Image, Registry, Path string
-	Repo, Tag, Digest    string
-	EOLPassed, Removed   bool
+	Repo, Tag, Digest     string
+	EOLPassed, Removed    bool
 }
 
 // sessionUse is a non-ended session's image use.

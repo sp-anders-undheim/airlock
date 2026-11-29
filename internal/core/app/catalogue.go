@@ -58,13 +58,13 @@ func (c *catalogueState) noteRateLimit(key string, err error) {
 
 // imageInfo is a catalogue image as needed by discovery and rules.
 type imageInfo struct {
-	ID                        int64
-	Name, Registry, Path, MB  string
-	Rules                     *catalogue.Rules
-	CheckedAt                 sql.NullTime
-	CheckError                string
-	Detected                  catalogue.Detected
-	Overrides                 catalogue.Overrides
+	ID                       int64
+	Name, Registry, Path, MB string
+	Rules                    *catalogue.Rules
+	CheckedAt                sql.NullTime
+	CheckError               string
+	Detected                 catalogue.Detected
+	Overrides                catalogue.Overrides
 }
 
 const imageInfoCols = `id, name, registry, path, managed_by, rules, checked_at, check_error, detected, overrides`

@@ -177,4 +177,6 @@ func newer(a, b Tag) bool {
 }
 
 // SortNewest sorts tags newest first (push time, then version-aware tag name).
-func SortNewest(tags []Tag) { sort.SliceStable(tags, func(i, j int) bool { return newer(tags[i], tags[j]) }) }
+func SortNewest(tags []Tag) {
+	sort.SliceStable(tags, func(i, j int) bool { return newer(tags[i], tags[j]) })
+}

@@ -325,7 +325,7 @@ type BulkTagRequest struct {
 
 // BulkTagResult reports per item.
 type BulkTagResult struct {
-	Done   int               `json:"done"`
+	Done   int              `json:"done"`
 	Failed []map[string]any `json:"failed"`
 }
 

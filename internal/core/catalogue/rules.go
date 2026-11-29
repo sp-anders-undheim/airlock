@@ -173,7 +173,9 @@ func (r *Rules) Clone() *Rules {
 }
 
 // IsRelease reports whether tag matches the release pattern.
-func (r *Rules) IsRelease(tag string) bool { return r != nil && r.release != nil && r.release.MatchString(tag) }
+func (r *Rules) IsRelease(tag string) bool {
+	return r != nil && r.release != nil && r.release.MatchString(tag)
+}
 
 // IsIgnored reports whether tag matches the ignore pattern (tracked tags are never ignored).
 func (r *Rules) IsIgnored(tag string) bool {

@@ -1,8 +1,7 @@
-/* Image catalogue (UX §4) and Help & SSH access pages. */
+/* Help & SSH access page. (The image catalogue is catalogue.js.) */
 'use strict';
 (function () {
   const A = window.Airlock, h = A.h;
-  const page = document.body.dataset.page;
   const nav = A.$('#pnav'), body = A.$('#pbody');
   A.newSession = () => (location.href = '/workspace?new=1');
 
@@ -12,32 +11,6 @@
       h('a', { href: '/catalogue', class: active === 'catalogue' ? 'active' : '' }, A.icon('box'), 'Image catalogue'),
       h('a', { href: '/help', class: active === 'help' ? 'active' : '' }, A.icon('help'), 'Help & SSH access'),
       h('a', { href: '/settings' }, A.icon('gear'), 'All settings…'));
-  }
-
-  async function catalogue() {
-    navLinks('catalogue');
-    let cat;
-    try { cat = await A.api('GET', '/catalogue'); } catch (e) { body.append(h('p', { class: 'err' }, A.errText(e))); return; }
-    const draw = () => {
-      A.clear(body).append(h('h2', {}, 'Image catalogue'), h('p', { class: 'lead' }, 'Approved images and tags. latest is the default; older tags can be pinned. Favourites (★) are listed first in the new-session picker, on the web and over SSH. Deprecated tags show their end-of-life date and can\'t be used for new sessions after it.'));
-      for (const c of cat) {
-        body.append(h('div', { class: 'panel' },
-          h('div', { style: 'display:flex;align-items:center;gap:10px' }, h('button', { class: 'star' + (c.favourite ? ' on' : ''), style: 'font-size:18px', title: c.favourite ? 'Remove from favourites' : 'Add to favourites',
-            on: { click: async () => { await A.api(c.favourite ? 'DELETE' : 'PUT', '/favourites/' + encodeURIComponent(c.name)); c.favourite = !c.favourite; cat.sort((a, b) => b.favourite - a.favourite); draw(); A.loadMe(); } } }, '★'),
-          h('b', { class: 'mono', style: 'font-size:16px' }, c.name), h('span', { class: 'dim mono' }, c.repository)),
-          h('p', { style: 'margin:6px 0' }, c.description), c.tools && c.tools.length ? h('div', { class: 'chips' }, c.tools.map((t) => h('span', {}, t))) : null,
-          h('table', { class: 't' }, h('tr', {}, ['Tag', 'Version', 'Published', 'Status', ''].map((x) => h('th', {}, x))),
-            c.tags.map((t) => h('tr', {}, h('td', { class: 'mono' }, t.tag), h('td', {}, t.version || '-'), h('td', {}, t.published_at ? A.since(t.published_at) : '-'),
-              h('td', {}, t.end_of_life ? h('span', { class: 'badge err' }, 'end of life ' + t.eol) : t.deprecated ? h('span', { class: 'badge warn' }, 'deprecated' + (t.eol ? ', EOL ' + t.eol : '')) : h('span', { class: 'badge' }, t.tag === 'latest' ? 'default' : 'available')),
-              h('td', { class: 'r' }, t.end_of_life ? null : h('button', { class: 'btn sm', on: { click: () => start(c, t) } }, 'Start')))))));
-      }
-      if (!cat.length) body.append(h('p', { class: 'dim' }, 'No images are approved for you yet.'));
-    };
-    const start = async (c, t) => {
-      try { const s = await A.api('POST', '/sessions', { image: c.name, tag: t.tag, name: '' }); location.href = '/workspace?open=' + s.number; }
-      catch (e) { A.alert('Can\'t start a new session', A.errText(e)); }
-    };
-    draw();
   }
 
   function help() {
@@ -68,6 +41,6 @@
   }
 
   let booted = false;
-  A.onMe(() => { if (booted) return; booted = true; if (page === 'catalogue') catalogue(); else help(); });
-  A.boot({ crumb: page === 'catalogue' ? 'Image catalogue' : 'Help', poll: 15000 }).catch(() => {});
+  A.onMe(() => { if (booted) return; booted = true; help(); });
+  A.boot({ crumb: 'Help', poll: 15000 }).catch(() => {});
 })();

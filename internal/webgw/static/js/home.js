@@ -78,7 +78,8 @@
         }
         list.append(h('div', { class: 'srow' }, h('span', { class: 'dot ' + (s.state === 'running' ? '' : s.state) }), h('span', { class: 'num' }, '#' + s.number),
           h('span', { class: 'img mono' }, s.ref), h('span', { class: 'nm' }, s.name || ''),
-          s.newer_digest ? h('span', { class: 'badge' }, 'newer image') : null, h('span', { class: 'st' }, st), go));
+          s.newer_digest ? h('span', { class: 'badge' }, 'newer image') : null,
+          s.tag_deprecated ? h('span', { class: 'badge warn', title: 'Restart offers ' + (s.newest_tag || 'a newer tag') }, '! deprecated' + (s.tag_eol ? ' · EOL ' + s.tag_eol : '')) : null, h('span', { class: 'st' }, st), go));
       }
       root.append(list);
     }

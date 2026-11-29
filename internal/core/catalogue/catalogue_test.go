@@ -174,9 +174,9 @@ func TestEvaluateDeprecationGuards(t *testing.T) {
 	r := mustRules(t, Rules{ReleasePreset: PresetXY, Tracked: []string{"1.0"}, KeepNewest: 1, EOLDays: 7})
 	tags := []Tag{
 		{Tag: "1.5", State: StateApproved, Pushed: ago(1)},
-		{Tag: "1.4", State: StateApproved, Pushed: ago(2), Pinned: true},               // config tag
+		{Tag: "1.4", State: StateApproved, Pushed: ago(2), Pinned: true},                  // config tag
 		{Tag: "1.3", State: StateApproved, Pushed: ago(3), DeprecatedSource: SourceAdmin}, // admin undeprecated it
-		{Tag: "1.2", State: StateApproved},                                             // not checked yet
+		{Tag: "1.2", State: StateApproved},                                                // not checked yet
 		{Tag: "1.1", State: StateApproved, Pushed: ago(5)},
 		{Tag: "1.0", State: StateApproved, Pushed: ago(6)}, // tracked: a moving tag is never deprecated
 		{Tag: "0.9", State: StateDiscovered, Pushed: ago(7)},

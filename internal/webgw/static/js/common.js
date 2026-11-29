@@ -75,6 +75,10 @@
     inbox: '<path d="M3.5 13.5 6 5h12l2.5 8.5V19h-17z"/><path d="M3.5 13.5H9a3 3 0 0 0 6 0h5.5"/>',
     checkc: '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>',
     hdd: '<rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M5.5 13 8 5h8l2.5 8M7 16.5h.01"/>',
+    play: '<path d="M8 5.5v13l10.5-6.5z" class="fill"/>',
+    columns: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.5 4.5v15M14.5 4.5v15"/>',
+    db: '<ellipse cx="12" cy="6" rx="7.5" ry="2.5"/><path d="M4.5 6v12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5V6M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
+    robot: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4.5V8M9 13h.01M15 13h.01M9.5 16.5h5"/>',
     palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.5-.7 1.5-1.4 0-1.3-1.2-1.4-1.2-2.6 0-.9.7-1.5 1.6-1.5h2.3a4.3 4.3 0 0 0 4.3-4.3c0-4-3.8-7.2-8.5-7.2z"/><circle cx="8" cy="11" r="1" class="fill"/><circle cx="11" cy="7.5" r="1" class="fill"/><circle cx="15.5" cy="8.5" r="1" class="fill"/>',
   };
   A.icon = function (name, extra) {
@@ -473,18 +477,32 @@
   };
 
   // ---------------------------------------------------------------- session actions shared by home + workspace
-  // relaunch: restart (running) or recreate (ended); asks "use newer / keep current" when the tag moved.
-  A.relaunch = async function (s, restart, useNewer) {
+  // relaunch: restart (running) or recreate (ended); asks "use newer / keep current" when the tag moved, and offers the
+  // newest tag of the image when the session's tag was deprecated (Q41, work item 08 E4). tag: '' = keep, else switch.
+  A.relaunch = async function (s, restart, useNewer, tag) {
     const action = restart ? 'restart' : 'recreate';
+    const verb = restart ? 'Restart' : 'Recreate';
+    if (tag === undefined && s.tag_deprecated && s.newest_tag && s.newest_tag !== s.tag) {
+      const pick = await new Promise((resolve) => {
+        let done = false;
+        A.modal({ title: verb + ' #' + s.number + ' ' + s.ref, warn: true, onClose: () => { if (!done) resolve(null); },
+          body: h('div', {}, h('p', {}, h('code', {}, s.tag), ' is deprecated' + (s.tag_eol ? ' and reaches its end of life on ' + s.tag_eol : '') + '. The newest tag of ', h('code', {}, s.image), ' is ', h('code', {}, s.newest_tag), '.'),
+            h('p', { class: 'dim' }, verb + ' recreates the container: your home is kept, everything else is reset.')),
+          buttons: [{ label: 'Cancel', link: true }, { label: 'Keep ' + s.tag, onClick: () => { done = true; resolve(''); } },
+            { label: 'Use ' + s.newest_tag, primary: true, onClick: () => { done = true; resolve(s.newest_tag); } }] });
+      });
+      if (pick === null) return null;
+      tag = pick;
+    }
     try {
       const body = useNewer === undefined ? {} : { use_newer: useNewer };
+      if (tag) body.tag = tag;
       const res = await A.api('POST', '/sessions/' + s.number + '/' + action, body);
       await A.loadMe().catch(() => {});
       return res;
     } catch (e) {
       if (e.code === 'newer_available') {
         const d = e.details || {};
-        const verb = restart ? 'Restart' : 'Recreate';
         const choice = await new Promise((resolve) => {
           let done = false;
           A.modal({ title: verb + ' #' + s.number + ' ' + s.ref, warn: true, onClose: () => { if (!done) resolve(null); },
@@ -496,7 +514,7 @@
               { label: 'Use newer', primary: true, onClick: () => { done = true; resolve(true); } }] });
         });
         if (choice === null) return null;
-        return A.relaunch(s, restart, choice);
+        return A.relaunch(s, restart, choice, tag || '');
       }
       if (e.code === 'limit') A.alert('Can\'t start a new session', 'You already have ' + (e.details ? e.details.active + ' of ' + e.details.max : 'the maximum number of') + ' sessions. Stop or remove one you don\'t need, or ask an admin to raise your limit.');
       else A.alert('Can\'t ' + action + ' #' + s.number, A.errText(e));

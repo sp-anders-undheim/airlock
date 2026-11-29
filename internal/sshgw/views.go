@@ -307,6 +307,9 @@ func (u *UI) drawSessions(s *tui.Screen) {
 			if ss.NewerDigest != "" {
 				extra = "newer image"
 			}
+			if ss.TagDeprecated {
+				extra = "! deprecated"
+			}
 			if u.idleWarn(&ss) {
 				extra = "! " + agoShort(time.Until(*ss.IdleEndsAt)) + " left"
 			}
@@ -510,6 +513,11 @@ func (u *UI) confirmRelaunch(s *api.Session) {
 		u.relaunch(s, nil, false)
 	case api.StateRunning:
 		cp := *s
+		if offerNewestTag(s) {
+			// The tag question below is the confirmation.
+			u.relaunch(&cp, nil, true)
+			return
+		}
 		u.dlg = &dialog{title: fmt.Sprintf("Restart #%d %s?", s.Number, s.Ref), lines: []string{
 			"Restart recreates the container: running processes are killed,",
 			"your home (~) is kept and everything else is reset.",
@@ -527,14 +535,56 @@ func (u *UI) confirmRelaunch(s *api.Session) {
 	}
 }
 
-// relaunch calls restart/recreate; when the tag moved it asks "use newer / keep current".
+// offerNewestTag: the session's tag is deprecated and the image has a newer usable tag (Q41, work item 08 E4).
+func offerNewestTag(s *api.Session) bool {
+	return s.TagDeprecated && s.NewestTag != "" && s.NewestTag != s.Tag
+}
+
+// relaunch calls restart/recreate; it first offers the newest tag when the session's tag is deprecated, and asks
+// "use newer / keep current" when the tag moved.
 func (u *UI) relaunch(s *api.Session, useNewer *bool, restart bool) {
+	if !offerNewestTag(s) {
+		u.relaunchTag(s, useNewer, "", restart)
+		return
+	}
+	cp := *s
+	verb := "Recreate"
+	if restart {
+		verb = "Restart"
+	}
+	eol := ""
+	if s.TagEOL != "" {
+		eol = " (end of life " + s.TagEOL + ")"
+	}
+	u.dlg = &dialog{title: fmt.Sprintf("%s #%d %s", verb, s.Number, s.Ref), warn: true, lines: []string{
+		fmt.Sprintf("Tag %s is deprecated%s.", s.Tag, eol),
+		fmt.Sprintf("The newest tag of %s is %s.", s.Image, s.NewestTag), "",
+		verb + " recreates the container: home is kept, everything else is reset.",
+	}, legend: fmt.Sprintf("[U] Use %s   [K] Keep %s   [Esc] Cancel", s.NewestTag, s.Tag), keys: func(k tui.Key) bool {
+		switch {
+		case k.Type == tui.KRune && (k.Rune == 'u' || k.Rune == 'U'):
+			u.dlg = nil
+			u.relaunchTag(&cp, useNewer, cp.NewestTag, restart)
+			return false
+		case k.Type == tui.KRune && (k.Rune == 'k' || k.Rune == 'K'):
+			u.dlg = nil
+			u.relaunchTag(&cp, useNewer, "", restart)
+			return false
+		case k.Type == tui.KEsc || (k.Type == tui.KRune && k.Rune == 'q'):
+			return true
+		}
+		return false
+	}}
+}
+
+// relaunchTag calls restart/recreate; tag switches the session to another tag ("" = keep).
+func (u *UI) relaunchTag(s *api.Session, useNewer *bool, tag string, restart bool) {
 	action := "recreate"
 	if restart {
 		action = "restart"
 	}
 	var out api.Session
-	err := u.call("POST", fmt.Sprintf("/v1/sessions/%d/%s", s.Number, action), api.ActionRequest{UseNewer: useNewer}, &out)
+	err := u.call("POST", fmt.Sprintf("/v1/sessions/%d/%s", s.Number, action), api.ActionRequest{UseNewer: useNewer, Tag: tag}, &out)
 	if err != nil {
 		var ae interface{ Error() string } = err
 		if code := coreErrCode(err); code == "newer_available" {
@@ -560,12 +610,12 @@ func (u *UI) relaunch(s *api.Session, useNewer *bool, restart bool) {
 				case k.Type == tui.KRune && (k.Rune == 'u' || k.Rune == 'U'):
 					t := true
 					u.dlg = nil
-					u.relaunch(&cp, &t, restart)
+					u.relaunchTag(&cp, &t, tag, restart)
 					return false
 				case k.Type == tui.KRune && (k.Rune == 'k' || k.Rune == 'K'):
 					f := false
 					u.dlg = nil
-					u.relaunch(&cp, &f, restart)
+					u.relaunchTag(&cp, &f, tag, restart)
 					return false
 				case k.Type == tui.KEsc || (k.Type == tui.KRune && k.Rune == 'q'):
 					return true
@@ -605,27 +655,49 @@ type pickRow struct {
 	img    int // index into u.cat, -1 for headers, -2 for custom path
 }
 
+// catMatches reports whether an image matches the picker search: name, description or a tool, case-insensitive.
+func catMatches(c api.CatalogueImage, q string) bool {
+	q = strings.ToLower(strings.TrimSpace(q))
+	if q == "" || strings.Contains(strings.ToLower(c.Name), q) || strings.Contains(strings.ToLower(c.Description), q) {
+		return true
+	}
+	for _, t := range c.Tools {
+		if strings.Contains(strings.ToLower(t), q) {
+			return true
+		}
+	}
+	return false
+}
+
 func (u *UI) pickRows() []pickRow {
 	var rows []pickRow
-	fav := false
-	for _, c := range u.cat {
-		if c.Favourite {
-			fav = true
-		}
-	}
-	if fav {
-		rows = append(rows, pickRow{header: "★ Favourites", img: -1})
-		for i, c := range u.cat {
-			if c.Favourite {
-				rows = append(rows, pickRow{img: i})
-			}
-		}
-	}
-	rows = append(rows, pickRow{header: "All approved images", img: -1})
+	q := string(u.nFilter)
+	var favs, rest []int
 	for i, c := range u.cat {
-		if !c.Favourite {
+		if !catMatches(c, q) {
+			continue
+		}
+		if c.Favourite {
+			favs = append(favs, i)
+		} else {
+			rest = append(rest, i)
+		}
+	}
+	if len(favs) > 0 {
+		rows = append(rows, pickRow{header: "★ Favourites", img: -1})
+		for _, i := range favs {
 			rows = append(rows, pickRow{img: i})
 		}
+	}
+	head := "All approved images"
+	if q != "" {
+		head = "Matches"
+	}
+	if len(rest) > 0 || len(favs) == 0 {
+		rows = append(rows, pickRow{header: head, img: -1})
+	}
+	for _, i := range rest {
+		rows = append(rows, pickRow{img: i})
 	}
 	if u.ov != nil && u.ov.User.Has("image:custom") && !u.catMode {
 		rows = append(rows, pickRow{img: -2})
@@ -659,13 +731,20 @@ func (u *UI) openPicker(view string) {
 	}
 	u.view = view
 	u.nFocus = 0
-	u.nImg = 0
+	u.nFilter, u.nFiltering, u.nScroll = nil, false, 0
+	u.firstMatch()
+}
+
+// firstMatch selects the first image row (after a new search or when the picker opens).
+func (u *UI) firstMatch() {
+	u.nImg = -1
 	for _, r := range u.pickRows() {
-		if r.img >= 0 {
+		if r.img != -1 {
 			u.nImg = r.img
 			break
 		}
 	}
+	u.nScroll = 0
 	u.defaultTag()
 }
 
@@ -700,9 +779,53 @@ func (u *UI) drawPicker(s *tui.Screen) {
 	if u.nFocus == 1 {
 		leftStyle, rightStyle = "pane", "frame"
 	}
-	s.Box(1, 2, lw, bh, leftStyle, "Images", map[bool]string{true: "title", false: "dim"}[u.nFocus == 0])
-	y := 3
-	for _, r := range u.pickRows() {
+	rows := u.pickRows()
+	shown := 0
+	for _, r := range rows {
+		if r.img >= 0 {
+			shown++
+		}
+	}
+	boxTitle := "Images"
+	if len(u.nFilter) > 0 {
+		boxTitle = fmt.Sprintf("Images %d/%d", shown, len(u.cat))
+	}
+	s.Box(1, 2, lw, bh, leftStyle, boxTitle, map[bool]string{true: "title", false: "dim"}[u.nFocus == 0])
+	switch {
+	case u.nFiltering:
+		s.Put(3, 3, "/ ", "acc")
+		s.Put(5, 3, tui.Pad(tui.Trunc(string(u.nFilter), lw-8), lw-8), "input")
+		u.cursorPos = [2]int{5 + len([]rune(tui.Trunc(string(u.nFilter), lw-8))), 3}
+	case len(u.nFilter) > 0:
+		s.Put(3, 3, tui.Trunc("/ "+string(u.nFilter), lw-4), "acc")
+	default:
+		s.Put(3, 3, "/ search", "dim")
+	}
+	// Scroll the list so the selected image stays visible.
+	avail := bh - 3
+	selRow := 0
+	for i, r := range rows {
+		if r.img == u.nImg && r.img != -1 {
+			selRow = i
+		}
+	}
+	if selRow < u.nScroll {
+		u.nScroll = selRow
+		if selRow > 0 && rows[selRow-1].img == -1 {
+			u.nScroll = selRow - 1
+		}
+	}
+	if selRow >= u.nScroll+avail {
+		u.nScroll = selRow - avail + 1
+	}
+	if u.nScroll > len(rows)-1 {
+		u.nScroll = 0
+	}
+	y := 4
+	if shown == 0 && len(u.nFilter) > 0 {
+		s.Put(3, y+1, tui.Trunc("No images match.", lw-4), "dim")
+	}
+	for _, r := range rows[u.nScroll:] {
 		if y >= 2+bh-1 {
 			break
 		}
@@ -802,12 +925,14 @@ func (u *UI) drawPicker(s *tui.Screen) {
 		}
 	}
 	ly := u.h - 4
-	if u.nFocus == 0 {
-		if u.catMode {
-			u.legend(s, ly, "[Enter] Tags", "[f] ★ Favourite", "[Esc] Back")
-		} else {
-			u.legend(s, ly, "[Enter] Tags", "[f] ★ Favourite", "[Esc] Back")
+	if u.nFocus == 0 && u.nFiltering {
+		u.legend(s, ly, "[Enter] Done", "[↑↓] Images", "[Esc] Clear search")
+	} else if u.nFocus == 0 {
+		esc := "[Esc] Back"
+		if len(u.nFilter) > 0 {
+			esc = "[Esc] Clear search"
 		}
+		u.legend(s, ly, "[Enter] Tags", "[/] Search", "[f] ★ Favourite", esc)
 	} else {
 		u.legend(s, ly, "[Enter] "+map[bool]string{true: "New session", false: "Continue"}[u.catMode], "[↑↓] Tag", "[Esc] Images")
 	}
@@ -830,8 +955,32 @@ func (u *UI) keyPicker(k tui.Key) {
 			pos = i
 		}
 	}
+	if u.nFocus == 0 && u.nFiltering {
+		switch k.Type {
+		case tui.KEsc:
+			u.nFilter, u.nFiltering = nil, false
+			u.firstMatch()
+		case tui.KEnter, tui.KDown, tui.KUp, tui.KTab:
+			u.nFiltering = false
+		default:
+			if buf, ok := editField(u.nFilter, k, 40, func(r rune) bool { return r >= ' ' }); ok {
+				u.nFilter = buf
+				u.firstMatch()
+			}
+		}
+		return
+	}
 	if u.nFocus == 0 {
 		switch {
+		case k.Type == tui.KRune && (k.Rune == '/' || isSearchStart(k.Rune)):
+			u.nFiltering = true
+			if k.Rune != '/' {
+				u.nFilter = append(u.nFilter, k.Rune)
+				u.firstMatch()
+			}
+		case k.Type == tui.KEsc && len(u.nFilter) > 0:
+			u.nFilter = nil
+			u.firstMatch()
 		case k.Type == tui.KUp || (k.Type == tui.KRune && k.Rune == 'k'):
 			if pos > 0 {
 				u.nImg = sel[pos-1]
@@ -905,6 +1054,14 @@ func (u *UI) keyPicker(k tui.Key) {
 	case k.Type == tui.KEsc || k.Type == tui.KLeft || (k.Type == tui.KRune && k.Rune == 'q'):
 		u.nFocus = 0
 	}
+}
+
+// isSearchStart: typing a letter or digit that is not a picker hotkey (j k f q) starts the search.
+func isSearchStart(r rune) bool {
+	if strings.ContainsRune("jkfFq", r) {
+		return false
+	}
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-'
 }
 
 func (u *UI) back() {
