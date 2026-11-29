@@ -78,10 +78,10 @@ func TestParseURLAndReferences(t *testing.T) {
 func TestTokenFlowTwoFeedsOneHost(t *testing.T) {
 	ctx := context.Background()
 	f := newFake(t, "token")
-	f.users["ops-bot"], f.users["dev-bot"] = "ops-secret", "dev-secret"
-	f.access["ops-bot"], f.access["dev-bot"] = "docker-ops/", "docker-dev/"
-	f.addImage("docker-ops/airlock/ansible", "2.18", nil)
-	f.addImage("docker-dev/airlock/ansible", "2.19-rc1", nil)
+	f.Users["ops-bot"], f.Users["dev-bot"] = "ops-secret", "dev-secret"
+	f.Access["ops-bot"], f.Access["dev-bot"] = "docker-ops/", "docker-dev/"
+	f.AddImage("docker-ops/airlock/ansible", "2.18", nil)
+	f.AddImage("docker-dev/airlock/ansible", "2.19-rc1", nil)
 
 	ops := f.client(t, "docker-ops", AuthToken, "ops-bot", "ops-secret")
 	dev := f.client(t, "docker-dev", AuthToken, "dev-bot", "dev-secret")
@@ -102,20 +102,20 @@ func TestTokenFlowTwoFeedsOneHost(t *testing.T) {
 		t.Fatalf("bad password: %v", err)
 	}
 	// Tokens are cached per scope.
-	before := f.tokenRequests
+	before := f.TokenRequests()
 	if _, err := ops.Tags(ctx, "airlock/ansible"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ops.Digest(ctx, "airlock/ansible", "2.18"); err != nil {
 		t.Fatal(err)
 	}
-	if f.tokenRequests != before {
-		t.Errorf("token not reused: %d new token requests", f.tokenRequests-before)
+	if f.TokenRequests() != before {
+		t.Errorf("token not reused: %d new token requests", f.TokenRequests()-before)
 	}
 	// An expired token is refreshed.
 	ops.now = func() time.Time { return time.Now().Add(time.Hour) }
-	if _, err := ops.Tags(ctx, "airlock/ansible"); err != nil || f.tokenRequests != before+1 {
-		t.Errorf("expired token: err=%v requests=%d", err, f.tokenRequests-before)
+	if _, err := ops.Tags(ctx, "airlock/ansible"); err != nil || f.TokenRequests() != before+1 {
+		t.Errorf("expired token: err=%v requests=%d", err, f.TokenRequests()-before)
 	}
 	// Ping answers the challenge without a scope.
 	if err := dev.Ping(ctx); err != nil {
@@ -126,9 +126,9 @@ func TestTokenFlowTwoFeedsOneHost(t *testing.T) {
 func TestTagsPagination(t *testing.T) {
 	ctx := context.Background()
 	f := newFake(t, "anonymous")
-	f.pageSize = 2
+	f.PageSize = 2
 	for _, tg := range []string{"1.0", "1.1", "1.2", "2.0", "latest"} {
-		f.addImage("airlock/base", tg, nil)
+		f.AddImage("airlock/base", tg, nil)
 	}
 	c := f.client(t, "airlock", AuthAnonymous, "", "")
 	tags, err := c.Tags(ctx, "base")
@@ -156,9 +156,9 @@ func TestNextLinkStaysOnOrigin(t *testing.T) {
 func TestBasicAuth(t *testing.T) {
 	ctx := context.Background()
 	f := newFake(t, "basic")
-	f.users["airlock"] = "pw"
-	f.access["airlock"] = ""
-	f.addImage("airlock/base", "1.0", nil)
+	f.Users["airlock"] = "pw"
+	f.Access["airlock"] = ""
+	f.AddImage("airlock/base", "1.0", nil)
 	if _, err := f.client(t, "airlock", AuthBasic, "airlock", "pw").Tags(ctx, "base"); err != nil {
 		t.Fatalf("basic: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestBasicAuth(t *testing.T) {
 		t.Errorf("anonymous on a basic registry: %v", err)
 	}
 	// Credentials that can't be read (missing file, lost key) are reported as such.
-	ep, _ := ParseURL("http://" + f.host() + "/airlock")
+	ep, _ := ParseURL("http://" + f.Host() + "/airlock")
 	c, _ := New(Options{Key: "x", Endpoint: ep, Auth: AuthBasic, Creds: func() (Creds, error) { return Creds{}, errors.New("key missing") }})
 	if _, err := c.Tags(ctx, "base"); ErrorKind(err) != KindCredentials {
 		t.Errorf("unreadable credentials: %v", err)
@@ -178,8 +178,8 @@ func TestBasicAuth(t *testing.T) {
 
 func TestAnonymousTokenFlow(t *testing.T) {
 	f := newFake(t, "token")
-	f.access[""] = "library/"
-	f.addImage("library/alpine", "3.20", nil)
+	f.Access[""] = "library/"
+	f.AddImage("library/alpine", "3.20", nil)
 	c := f.client(t, "library", AuthToken, "", "")
 	if tags, err := c.Tags(context.Background(), "alpine"); err != nil || len(tags) != 1 {
 		t.Fatalf("anonymous token: %v %v", tags, err)
@@ -189,11 +189,11 @@ func TestAnonymousTokenFlow(t *testing.T) {
 func TestImageConfigAndDigest(t *testing.T) {
 	ctx := context.Background()
 	f := newFake(t, "token")
-	f.users["bot"] = "pw"
-	f.access["bot"] = "airlock/"
+	f.Users["bot"] = "pw"
+	f.Access["bot"] = "airlock/"
 	labels := map[string]string{"airlock.description": "Ansible toolbox", "airlock.tools": "ansible,git", "org.opencontainers.image.version": "2.18"}
-	idx := f.addImage("airlock/ansible", "2.18", labels, "linux/arm64", "linux/amd64")
-	single := f.addImage("airlock/base", "1.0", map[string]string{"airlock.version": "1.0"})
+	idx := f.AddImage("airlock/ansible", "2.18", labels, "linux/arm64", "linux/amd64")
+	single := f.AddImage("airlock/base", "1.0", map[string]string{"airlock.version": "1.0"})
 	c := f.client(t, "", AuthToken, "bot", "pw")
 
 	ic, err := c.ImageConfig(ctx, "airlock/ansible", "2.18", DefaultPlatform)
@@ -220,13 +220,13 @@ func TestImageConfigAndDigest(t *testing.T) {
 // Blob downloads that redirect to another host (CDN, S3) must not carry the registry credentials.
 func TestRedirectDropsAuthorization(t *testing.T) {
 	f := newFake(t, "basic")
-	f.users["bot"] = "pw"
-	f.access["bot"] = ""
-	f.addImage("airlock/base", "1.0", map[string]string{"a": "b"})
+	f.Users["bot"] = "pw"
+	f.Access["bot"] = ""
+	f.AddImage("airlock/base", "1.0", map[string]string{"a": "b"})
 	var seen []string
 	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.Header.Get("Authorization"))
-		if b, ok := f.repos["airlock/base"].blobs[strings.TrimPrefix(r.URL.Path, "/blob/")]; ok {
+		if b, ok := f.Repos["airlock/base"].Blobs[strings.TrimPrefix(r.URL.Path, "/blob/")]; ok {
 			_, _ = w.Write(b)
 			return
 		}
@@ -234,7 +234,7 @@ func TestRedirectDropsAuthorization(t *testing.T) {
 	}))
 	defer cdn.Close()
 	// Same machine, different host name: net/http compares host names when deciding to forward credentials.
-	f.blobRedirect = strings.Replace(cdn.URL, "127.0.0.1", "localhost", 1)
+	f.BlobRedirect = strings.Replace(cdn.URL, "127.0.0.1", "localhost", 1)
 	ic, err := f.client(t, "airlock", AuthBasic, "bot", "pw").ImageConfig(context.Background(), "base", "1.0", DefaultPlatform)
 	if err != nil || ic.Labels["a"] != "b" {
 		t.Fatalf("redirected blob: %+v %v", ic, err)
@@ -292,9 +292,9 @@ func TestRateLimitAndHTTPRealm(t *testing.T) {
 func TestCatalog(t *testing.T) {
 	ctx := context.Background()
 	f := newFake(t, "token")
-	f.users["bot"] = "pw"
-	f.pageSize = 2
-	f.catalog = []string{"docker-ops/airlock/ansible", "docker-ops/airlock/base", "docker-dev/airlock/x", "docker-ops/tools/kubectl"}
+	f.Users["bot"] = "pw"
+	f.PageSize = 2
+	f.Catalog = []string{"docker-ops/airlock/ansible", "docker-ops/airlock/base", "docker-dev/airlock/x", "docker-ops/tools/kubectl"}
 	c := f.client(t, "docker-ops", AuthToken, "bot", "pw")
 	got, err := c.Catalog(ctx, 0)
 	if err != nil || !reflect.DeepEqual(got, []string{"airlock/ansible", "airlock/base", "tools/kubectl"}) {

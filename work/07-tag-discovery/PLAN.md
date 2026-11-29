@@ -39,7 +39,7 @@ Everything that decides something is a pure function, so it is unit-tested witho
   "release_pattern": "^\\d+\\.\\d+$",   // custom only; presets fill it in. Go regexp, wrapped as ^(?:…)$, ≤ 200 chars
   "auto_approve": true,                 // approve discovered tags matching the release pattern
   "tracked": ["latest", "production"],  // tracked moving tags: auto-approved, never deprecated
-  "ignore_pattern": "^sha-|^pr-",       // never reach the inbox (state ignored); "" = none; same limits
+  "ignore_pattern": "^sha-|^pr-",       // searched, not anchored (^sha- = prefix): matching tags never reach the inbox; "" = none
   "keep_newest": 4,                     // auto-deprecate: keep the newest N approved release tags; 0 = off
   "older_than_days": 0,                 // also deprecate release tags older than X days; 0 = off (never the newest one)
   "eol_days": 30                        // grace: end of life = deprecation date + N days (1–3650)
