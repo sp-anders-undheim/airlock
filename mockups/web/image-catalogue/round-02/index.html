@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airlock · image-catalogue · round 02</title>
+<style>
+body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#2e3440; color:#e5e9f0; }
+.wrap { padding:20px 24px; }
+h1 { margin:0 0 4px; font-size:20px; } p { margin:4px 0; color:#9aa3b5; }
+a { color:#88c0d0; }
+.v { background:#3b4252; border:1px solid #4c566a; border-radius:8px; overflow:hidden; margin-top:16px; }
+.v h2 { margin:0; padding:10px 14px 2px; font-size:15px; } .v > p { padding:0 14px 6px; font-size:13px; }
+.states { padding:0 14px 10px; font-size:12.5px; } .states div { margin:2px 0; } .states b { color:#e5e9f0; font-weight:600; display:inline-block; width:132px; }
+.states a { white-space:nowrap; margin-right:8px; } .states a.new::after { content:" new"; font-size:10px; font-weight:700; color:#222; background:#ffe066; border-radius:3px; padding:0 3px; margin-left:3px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(640px,1fr)); border-top:1px solid #4c566a; }
+.cell { border-right:1px solid #4c566a; border-bottom:1px solid #4c566a; }
+.cell .cap { padding:4px 10px; font-size:12.5px; } .cell .cap a { font-weight:600; }
+.frame { position:relative; height:432px; overflow:hidden; }
+.frame iframe { width:1440px; height:900px; border:0; transform:scale(.48); transform-origin:0 0; position:absolute; pointer-events:none; }
+.note { margin-top:14px; font-size:12.5px; color:#9aa3b5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>image-catalogue · round 02</h1>
+  <p>One variant: round-01 <b>A · Console</b>, reworked from the feedback. List only (no cards), name sort, column chooser, always-visible ▶ Start button that opens a Start session modal (3 newest tags, expandable), a minimal add-image preview, and registries edited in a modal. See <a href="README.md">README.md</a> for what changed and the decisions to confirm; feedback goes in <a href="FEEDBACK.md">FEEDBACK.md</a>.</p>
+  <div class="v">
+    <h2><a href="variant-a.html">Variant A · Console (round 02)</a></h2>
+    <p>Dense table first, full-width pages, modals for the two focused tasks (start a session, edit a registry).</p>
+    <div class="states">
+      <div><b>User catalogue</b><a href="variant-a.html#user">list (A–Z)</a><a class="new" href="variant-a.html#user-za">Z–A</a><a class="new" href="variant-a.html#user-cols">column chooser</a><a class="new" href="variant-a.html#user-hidden">columns hidden</a><a class="new" href="variant-a.html#user-start">start modal</a><a class="new" href="variant-a.html#user-start-all">start modal: all tags</a><a href="variant-a.html#user-search">search</a><a href="variant-a.html#user-tools">tool filter</a><a href="variant-a.html#user-registry">by registry</a><a href="variant-a.html#user-empty">no match</a></div>
+      <div><b>Admin catalogue</b><a href="variant-a.html#admin">images</a><a href="variant-a.html#admin-image">image</a><a href="variant-a.html#admin-rules">rules</a><a href="variant-a.html#admin-discovered">discovered</a></div>
+      <div><b>Add image</b><a href="variant-a.html#add-suggest">suggest</a><a href="variant-a.html#add-detecting">detecting</a><a href="variant-a.html#add-detected">detected</a><a href="variant-a.html#add-manual">manual</a><a href="variant-a.html#add-err-auth">auth error</a><a href="variant-a.html#add-err-path">not found</a></div>
+      <div><b>Registries</b><a href="variant-a.html#reg">list</a><a class="new" href="variant-a.html#reg-edit">edit modal</a><a class="new" href="variant-a.html#reg-edit~jfrog-platform">replace credentials</a><a class="new" href="variant-a.html#reg-new">add modal</a><a class="new" href="variant-a.html#reg-test-fail">add: test fails</a><a class="new" href="variant-a.html#reg-view">config: read-only modal</a><a href="variant-a.html#reg-locked">config only</a></div>
+    </div>
+    <div class="grid">
+      <div class="cell"><div class="cap"><a href="variant-a.html#user">User list</a> · ▶ on every row, sortable Image header</div><div class="frame"><iframe src="variant-a.html#user" loading="lazy" title="user list"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#user-start">Start session modal</a> · 3 newest tags</div><div class="frame"><iframe src="variant-a.html#user-start" loading="lazy" title="start modal"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#user-start-all">Start modal expanded</a> · deprecated and end of life</div><div class="frame"><iframe src="variant-a.html#user-start-all" loading="lazy" title="start modal all"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#user-cols">Column chooser</a> · Image is always shown</div><div class="frame"><iframe src="variant-a.html#user-cols" loading="lazy" title="column chooser"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#user-hidden">Columns hidden</a> · description, tags, registry off</div><div class="frame"><iframe src="variant-a.html#user-hidden" loading="lazy" title="columns hidden"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#user-za">Sorted Z–A</a> · within each section</div><div class="frame"><iframe src="variant-a.html#user-za" loading="lazy" title="sorted Z-A"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#add-detected">Add image</a> · preview = one user list row</div><div class="frame"><iframe src="variant-a.html#add-detected" loading="lazy" title="add image"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#reg-edit">Edit registry modal</a> · UI-managed</div><div class="frame"><iframe src="variant-a.html#reg-edit" loading="lazy" title="registry edit"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#reg-new">Add registry modal</a> · same modal, test OK</div><div class="frame"><iframe src="variant-a.html#reg-new" loading="lazy" title="registry new"></iframe></div></div>
+      <div class="cell"><div class="cap"><a href="variant-a.html#reg-view">Config-file registry</a> · read-only modal</div><div class="frame"><iframe src="variant-a.html#reg-view" loading="lazy" title="registry view"></iframe></div></div>
+    </div>
+  </div>
+  <p class="note">Icons are placeholders (emoji/unicode). No image logos. Inside the mockup, hover the yellow <b>Mockup state</b> pill (bottom-left) to switch states. Every row's ▶ button opens that image's Start modal. Screenshots: <a href="screenshots/">screenshots/</a>. Previous round: <a href="../round-01/index.html">round 01</a>.</p>
+</div>
+</body>
+</html>
