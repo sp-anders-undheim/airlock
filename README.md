@@ -444,6 +444,7 @@ Each design doc has a detailed version (for AI agents) and a short `.summary.md`
 | 2 | [UX flows](docs/02-ux-flows.md) | [summary](docs/02-ux-flows.summary.md) | SSH menu, web UI, admin UI, session lifecycle |
 | 3 | [Architecture](docs/03-architecture.md) | [summary](docs/03-architecture.summary.md) | Components, modules, image contract, config rules |
 | 4 | [Open questions](docs/04-open-questions.md) | [summary](docs/04-open-questions.summary.md) | Decided, open and pinned topics |
+| – | [Air-gapped k3s/RKE2 install](docs/guides/airgap-k3s-rke2.md) | [summary](docs/guides/airgap-k3s-rke2.summary.md) | Intended production install procedure (draft, **not validated**; only kind is tested) |
 
 ## Working with AI agents
 

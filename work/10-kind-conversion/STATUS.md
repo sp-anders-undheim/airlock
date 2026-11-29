@@ -1,7 +1,7 @@
 # STATUS — 10-kind-conversion
 
 **State:** done
-**Last updated:** 2026-11-29 18:25 by Implementer
+**Last updated:** 2026-11-29 19:05 by Implementer
 
 ## Checklist
 - [x] Plan written (human decisions H1–H3)
@@ -17,11 +17,13 @@
 - [x] LDAP (49/49) / OIDC (55/55) suites green
 - [x] compose.yaml removed, README/docs updated
 - [x] HANDOVER.md and SUMMARY.md updated
+- [x] Air-gapped k3s/RKE2 guide (`docs/guides/airgap-k3s-rke2.md`, draft, not validated)
 
 ## Blockers
 - none
 
 ## Log
+- 2026-11-29 19:05 Default E2E re-check on the running cluster: 36/36. Air-gapped k3s/RKE2 guide + summary; example values render with `helm template`; README links it.
 - 2026-11-29 18:25 Final clean `make down && make up && make e2e`: 36/36; `make down` leaves 0 LVs.
 - 2026-11-29 18:05 OIDC 55/55 after the harness fix (connection reset = unreachable).
 - 2026-11-29 17:58 Clean run 36/36; found a leaked LV after `make down` → down deletes homes first.

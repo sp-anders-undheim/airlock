@@ -19,6 +19,8 @@ flowchart LR
   kubelet -->|pull with Core-made Secret| reg[(registry:5000<br/>dev CA)]
 ```
 
+- 📦 **Air-gapped k3s/RKE2 guide** written ([docs/guides/airgap-k3s-rke2.md](../../docs/guides/airgap-k3s-rke2.md)). ⚠️ Not validated: only kind has been tested.
+
 ## How a session starts now
 - **Resolving:** the Core asks the registry for the digest. There's no "docker pull" any more.
 - **Preparing home:** creates the PVC, and on first use a tiny root helper pod with *only* CHOWN fixes the owner.

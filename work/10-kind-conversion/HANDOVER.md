@@ -80,6 +80,7 @@ Client auth (`internal/core/kube/client.go`): `InCluster()` (token file re-read 
 | `Makefile` | Same target names on kind.sh; new `host-check`, `host-storage`, `config`, `seed-images`, `helm-check` (part of `make test`) |
 | `scripts/e2e.sh`, `scripts/e2e/kube.py`, `scripts/e2e/*.py` | E2E on kubectl |
 | `images/samba-ad/entrypoint.sh` | Uses a mounted dev-CA certificate from `/tls` when present |
+| `docs/guides/airgap-k3s-rke2.md` (+ `.summary.md`) | Air-gapped k3s/RKE2 install guide, Draft v0.1, **not validated** (Q54). Its example `values-airgap.yaml` renders with `helm template` |
 | Removed | `compose.yaml`, `images/seed.sh`, `internal/core/runtime/docker/`, `storage.DockerVolumes`, `runtime.docker` config |
 
 ## How to run / test
@@ -149,7 +150,8 @@ Always pass `--context kind-airlock` (kind switches the current context, but don
 3. Two workers: second VG + device class; cordon test for the *home unavailable* message.
 4. Admin UI: node and pull state where v1 showed the container (stage E scope, small, no mockup round).
 5. Reconciler sweep for finished/leftover helper pods.
-6. Then the hardening item: Q56 (per-gateway secrets, SSH login tickets), optional admission policy, air-gap checklist.
+6. Production validation (later item): follow `docs/guides/airgap-k3s-rke2.md` on k3s or RKE2 with TopoLVM on a real disk and fix the guide where it is wrong; then drop its "not validated" banner.
+7. Then the hardening item: Q56 (per-gateway secrets, SSH login tickets), optional admission policy, air-gap checklist.
 
 ## References
 - Design: `docs/roadmap/E-kubernetes.md` v0.4, `docs/03-architecture.md` §4, §7.1, `docs/04-open-questions.md` Q18, Q49–Q56
