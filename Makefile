@@ -2,9 +2,10 @@
 # Every target is bounded by a timeout.
 
 COMPOSE ?= docker compose
+comma := ,
 T ?= timeout
 
-.PHONY: help up up-ldap reset-ldap up-oidc reset-oidc down logs ps test vet fmt e2e vendor reset creds publish
+.PHONY: help up up-ldap reset-ldap up-oidc reset-oidc down logs ps test vet fmt e2e vendor reset creds publish publish-tag
 
 help:
 	@echo "make up       build and start the stack (first run: a few minutes)"
@@ -20,6 +21,7 @@ help:
 	@echo "make e2e      end-to-end smoke test against the running stack"
 	@echo "make vendor   go mod tidy + go mod vendor"
 	@echo "make publish IMAGE=base VERSION=1.2   publish a newer sample image (moves latest)"
+	@echo "make publish-tag IMAGE=base DEST=demo TAGS=2.1,latest [VERSION=..] [DESCRIPTION=..]   push extra tags (tag discovery)"
 	@echo "make reset    stop and wipe ALL state (volumes, generated secrets)"
 
 up:
@@ -81,6 +83,9 @@ vendor:
 
 publish:
 	$(T) 600 $(COMPOSE) run --rm seed-images publish $(IMAGE) $(VERSION)
+
+publish-tag:
+	$(T) 600 $(COMPOSE) run --rm seed-images publish-tag $(IMAGE) $(DEST) $(TAGS) "$(or $(VERSION),$(firstword $(subst $(comma), ,$(TAGS))))" "$(DESCRIPTION)"
 
 reset:
 	$(T) 300 $(COMPOSE) --profile auth-sim down -v --remove-orphans

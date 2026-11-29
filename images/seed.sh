@@ -5,6 +5,10 @@
 #   seed                     first run: base 1.0 + 1.1 (latest=1.1), net-tools 1.0, ansible 1.0, and base 1.1 in the
 #                            second feed registry:5000/dev (registry key local-dev) (skips if present)
 #   publish IMAGE VERSION    build images/IMAGE with VERSION, push it as VERSION and move latest to it
+#   publish-tag IMAGE PATH TAGS [VERSION [DESCRIPTION]]
+#                            build images/IMAGE (labels: VERSION, default the first tag; DESCRIPTION, default the
+#                            Dockerfile's) and push it to registry:5000/airlock/PATH under each comma-separated tag,
+#                            e.g. "2.1,latest" or "sha-1a2b3c" or "2.2-rc1" (tag discovery tests, work item 07)
 set -eu
 REG=registry:5000/airlock
 DEV=registry:5000/dev
@@ -59,6 +63,23 @@ case "${1:-seed}" in
     echo "seed: $2:latest now points to $3. Running sessions on $2:latest will show 'newer image' within a minute."
     echo "seed: add the tag to the catalogue (config file or admin UI) if users should be able to pin $3."
     ;;
+  publish-tag)
+    [ $# -ge 4 ] && [ $# -le 6 ] || { echo "usage: publish-tag IMAGE PATH TAGS [VERSION [DESCRIPTION]]"; exit 2; }
+    img=$2; path=$3; tags=$4
+    [ -d "/images/$img" ] || { echo "seed: unknown image $img"; exit 2; }
+    first=${tags%%,*}
+    ver=${5:-$first}
+    login
+    for base in $(sed -n 's/^FROM \([^ ]*\).*/\1/p' "/images/$img/Dockerfile"); do docker pull -q "$base" >/dev/null; done
+    set -- --build-arg VERSION="$ver"
+    [ -n "${6:-}" ] && set -- "$@" --build-arg DESCRIPTION="$6"
+    docker build -q "$@" -t "$REG/$path:$first" "/images/$img" >/dev/null
+    for t in $(echo "$tags" | tr ',' ' '); do
+      docker tag "$REG/$path:$first" "$REG/$path:$t"
+      docker push -q "$REG/$path:$t" >/dev/null
+      echo "seed: pushed $REG/$path:$t (version $ver)"
+    done
+    ;;
   *)
-    echo "usage: seed | publish IMAGE VERSION"; exit 2 ;;
+    echo "usage: seed | publish IMAGE VERSION | publish-tag IMAGE PATH TAGS [VERSION [DESCRIPTION]]"; exit 2 ;;
 esac

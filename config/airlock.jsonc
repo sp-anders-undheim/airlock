@@ -41,7 +41,10 @@
     "registries": [
       // Two feeds on the same host with different logins (registry:5000 stands in for ProGet/JFrog feeds).
       { "key": "local", "url": "http://registry:5000/airlock", "auth": "basic",
-        "username": "airlock", "password_file": "/secrets/registry_password" },
+        "username": "airlock", "password_file": "/secrets/registry_password",
+        // Tag rules new images of this registry start from (Q40/Q41). Set here, they are locked in the UI.
+        "rule_defaults": { "release_preset": "x.y", "auto_approve": true, "tracked": ["latest"],
+                           "ignore_pattern": "^sha-|^pr-", "keep_newest": 4, "eol_days": 30 } },
       { "key": "local-dev", "url": "http://registry:5000/dev", "auth": "basic",
         "username": "airlock-dev", "password_file": "/secrets/registry_dev_password" },
       { "key": "dockerhub", "url": "docker.io", "auth": "anonymous" }
@@ -111,7 +114,11 @@
       "path": "ansible",
       "description": "Ansible automation toolbox for patching and config runs.",
       "tools": ["ansible-core", "python3", "sshpass", "git", "openssh-client"],
-      "tags": [{ "tag": "latest" }, { "tag": "1.0" }]
+      "tags": [{ "tag": "latest" }, { "tag": "1.0" }],
+      // Tag discovery for a config image needs rules (decision D1): the tags above stay pinned; new x.y tags
+      // (make publish IMAGE=ansible VERSION=1.1) are approved by the rule and shown read-only in the admin UI.
+      "rules": { "release_preset": "x.y", "auto_approve": true, "tracked": ["latest"],
+                 "ignore_pattern": "^sha-|^pr-", "keep_newest": 4, "eol_days": 30 }
     }
   ]
 }
