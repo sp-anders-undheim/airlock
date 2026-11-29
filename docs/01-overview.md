@@ -1,6 +1,6 @@
 # Airlock — Overview
 
-> Status: **Draft v0.5** · Project name: **Airlock** (you pass through the airlock before reaching the target systems).
+> Status: **Draft v0.6** (v0.6: G7 — Kubernetes only, DinD removed in stage E) · Project name: **Airlock** (you pass through the airlock before reaching the target systems).
 > Spelling: `Airlock` in prose, `airlock` in code, CLI and container names. A long-form/product name (e.g. "Airlock Toolkit Service") is still open.
 
 ## 1. Problem statement
@@ -35,7 +35,7 @@ Expected scale: up to about **40 users** of the new service (the old hosts had ~
 | G4 | **Persistent home** per user, mounted into every image. Home is the **only** persistent storage; everything else is lost when a session ends. |
 | G5 | **Pluggable authentication**: static users first, then LDAP, OIDC and SAML/PingFederate later. |
 | G6 | **Admin interface** for users and roles, the image catalogue, quotas and usage statistics. |
-| G7 | **Pluggable runtime**: Docker-in-Docker (DinD) for local development and the PoC **only**, Kubernetes for every production deployment (including single-host, on single-node k3s). Both drivers are first-class in the code. |
+| G7 | **Kubernetes runtime** behind a pluggable driver interface: kind for development and CI, any conformant cluster in production. The Docker-in-Docker (DinD) driver of v1–v3 was removed in stage E (Q49). |
 | G8 | **Auditability**: session lifecycle and outbound connection logs, forwarded to a SIEM. |
 | G9 | **Airlock never builds images.** It only pulls approved images and starts containers from them. |
 | G10 | **Sessions outlive the front-end.** Restarting or upgrading the gateways must not kill running sessions. (Sessions do **not** survive outages of the host, node or runtime; they end and the user can recreate them.) |
@@ -49,7 +49,7 @@ Expected scale: up to about **40 users** of the new service (the old hosts had ~
 - No packet capture (`tcpdump`) or other tools that need `NET_RAW` in v1.
 - No serial console access.
 - No high availability for the single-host setup.
-- DinD in production. It is for development and the PoC only.
+- Running without Kubernetes (Docker/DinD support was dropped in stage E).
 - Preserving anything outside home across a session end: no scratch volume, no saved container layer, no process checkpointing.
 - SFTP/SCP in v1 (pinned for later, Q32).
 - No migration of existing home directories. Users start fresh.
@@ -73,14 +73,14 @@ Typical session: a working day (a few hours). Work done from Airlock includes on
 | **Session** | A container that belongs to one user and is created from one image. States: `starting`, `running` (attached or detached) and `ended` (container removed, only the record is kept so the user can **Recreate** or **Remove** it). A user can have a limited number of non-ended sessions (default 3, configurable). |
 | **Attachment** | A terminal connected to a session over SSH or the web. A session has **one active attachment**, and a new attach takes over the old one. |
 | **Home** | The user's persistent volume (default **10 GiB**, expandable by admins), mounted at `/home/<user>` in every session. The only persistent storage. |
-| **Storage backend** | The system that stores the bytes, for example Longhorn or Dell PowerScale. Airlock doesn't manage it. |
+| **Storage backend** | The system that stores the bytes, for example TopoLVM, Longhorn or Dell PowerScale. Airlock doesn't manage it. |
 | **Storage driver** | Airlock code that asks one kind of backend for volumes: `kubernetes` (PVCs through CSI) or `docker` (named volumes, dev only). |
 | **Storage pool** | A named, configured connection to a backend through a driver, comparable to a database connection string. v1 supports **one pool**, but every volume records its pool so that more pools can be added later. |
 | **Volume** | One home (or later shared) space in a pool, with a size limit. |
 | **Shared directory** | *(Nice to have)* A persistent directory that is owned by one user, shared with members and mounted into their sessions. |
 | **Gateway** | The SSH and web front doors. They authenticate the user and proxy the terminal into the session. |
 | **SSH key** | A public key that a user registers in Airlock (SSH Options or web settings) to **log in to Airlock** over SSH. Not copied into sessions. See [UX §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web). |
-| **Runtime driver** | The pluggable backend that creates and runs containers (Docker API for DinD, Kubernetes). |
+| **Runtime driver** | The pluggable backend that creates and runs containers (Kubernetes; a Docker API driver existed until v3). |
 | **Recreate** | Starts a new container for a session from its image (same version, or the newer one if the tag has moved). The image is pulled, never built. Home is kept and everything else is fresh. **Restart** is the same thing for a running session. |
 | **Ended** | A session whose container is gone: stopped by the user, by the idle policy, by an admin or by an outage. Never recreated automatically. |
 

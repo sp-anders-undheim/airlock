@@ -1,6 +1,6 @@
 # Airlock — Roadmap
 
-> Status: **Draft v0.7**. v0.7: work item 08 done, stage C **done** (v3). v0.6: work items 06 and 07 of stage C done. v0.5: stage C started as **v3** (work items 06–08). Lists the planned stages after the v1 PoC. Each stage is described briefly in its own file; the detailed design is written when the stage starts (in a work item `PLAN.md` and, where needed, the design docs). v0.2: stage B started as **v2**. v0.3: stage B **done** (work items 03 and 04). v0.4: stage B extended with provisioning (B7–B9, work item 05), back to in-progress, then done again (work item 05 finished).
+> Status: **Draft v0.8**. v0.8: stage E **started as v4** on the branch `stage-e` (plan v0.3: DinD removed, kind for dev and CI, RWO homes with TopoLVM, Helm chart; Q49–Q56 decided; work items 09–11). The last DinD state is the tag `dind-edition`. v0.7: work item 08 done, stage C **done** (v3). v0.6: work items 06 and 07 of stage C done. v0.5: stage C started as **v3** (work items 06–08). Lists the planned stages after the v1 PoC. Each stage is described briefly in its own file; the detailed design is written when the stage starts (in a work item `PLAN.md` and, where needed, the design docs). v0.2: stage B started as **v2**. v0.3: stage B **done** (work items 03 and 04). v0.4: stage B extended with provisioning (B7–B9, work item 05), back to in-progress, then done again (work item 05 finished).
 
 ## 1. Stages, versions and work items
 
@@ -26,10 +26,10 @@ Rules:
 | B | Auth providers (LDAP, OIDC, provisioning/SCIM; SAML dropped) | **done** | **v2** | — | `work/02-auth-mockups` ✅, `work/03-auth-ldap-requests` ✅, `work/04-auth-oidc` ✅, `work/05-auth-provisioning` ✅ | [B-auth-providers.md](B-auth-providers.md) |
 | C | Image catalogue: registries, tags, auto-detection, UI | **done** | **v3** | — (D's scope merged in) | `work/06-registry-client` ✅, `work/07-tag-discovery` ✅, `work/08-catalogue-ui` ✅ | [C-image-catalogue.md](C-image-catalogue.md) |
 | D | *Image catalogue frontend* | **merged into C** | — | — | — | see [C](C-image-catalogue.md) |
-| E | Kubernetes runtime and storage drivers | planned | — | — | — | [E-kubernetes.md](E-kubernetes.md) |
+| E | Kubernetes runtime and storage drivers; DinD removed; kind for dev | **in-progress** (branch `stage-e`) | **v4** | — | `work/09-kind-bootstrap`, `work/10-kind-conversion`, `work/11-kind-stabilize` | [E-kubernetes.md](E-kubernetes.md) |
 | F | Users and roles UI at scale | planned | — | B (access requests, provider column) | — | [F-users-roles-ui.md](F-users-roles-ui.md) |
 | G | Admin operations: live sessions, maintenance mode, broadcast | planned | — | F mockups (shared admin layout) | — | [G-admin-operations.md](G-admin-operations.md) |
-| H | SFTP/SCP to home (Q32) | planned | — | E (for production mounts) | — | [H-sftp.md](H-sftp.md) |
+| H | SFTP/SCP to home (Q32) | planned | — | E | — | [H-sftp.md](H-sftp.md) |
 | X | Research: workspace virtualization (VM isolation) | research | — | E | — | [X-workspace-virtualization.md](X-workspace-virtualization.md) |
 
 D was merged into C on the human's request (2026-11-28): the frontend changes depend on the backend data model (registry key + path, tag rules), so they are designed (mockups first) and implemented together.

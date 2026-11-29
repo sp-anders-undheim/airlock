@@ -1,6 +1,6 @@
 # Stage H — SFTP/SCP to home (the short version)
 
-> Status: **Draft v0.1** · Human edition · Planned · Full version: [H-sftp.md](H-sftp.md) · Resolves Q32
+> Status: **Draft v0.2** · Human edition · Planned · Full version: [H-sftp.md](H-sftp.md) · Resolves Q32
 
 ## What you get
 - `sftp` and `scp` straight into **your home**, through the SSH gateway, **no session needed**.
@@ -26,4 +26,4 @@ sequenceDiagram
 
 ## Things you need to decide / look at
 - Vendor `pkg/sftp` (into `airlock-init`, which has zero `x/*` dependencies today), or write our own? Decided when H starts.
-- Production needs E first. A DinD version can come earlier for testing.
+- Needs E first (no DinD shortcut any more). With RWO homes the helper runs on your home's node.

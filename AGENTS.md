@@ -56,6 +56,8 @@ If you change a full doc, update its `.summary.md` in the same commit.
 ## 5. Git
 
 - Commit directly to `main`. Make small, logical commits with a descriptive message prefixed with the work item, e.g. `[03-ssh-gateway] add session takeover`.
+- **Exception: stage branches.** A stage that replaces a large part of the system is built on its own branch, and the roadmap says so. **Currently: stage E is built on `stage-e`** (DinD → kind). While a stage branch is open, commit that stage's work items to the branch, not to `main`; merge to `main` only when the stage's merge criteria pass (stage E: `make test` and the full E2E suite on kind). The tag `dind-edition` marks the last DinD state of `main`.
+- Check the branch before committing (`git branch --show-current`).
 - Include the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 - Never commit secrets, real credentials or large binaries. Test logs belong in `work/*/test-logs/` (git-ignored).
 
@@ -77,8 +79,8 @@ A hung command blocks the whole session with no visible progress. To avoid that:
 
 ## 7. Role agents
 
-The role files in [.github/agents/](.github/agents/) describe five roles: Web Designer, CLI Designer, Implementer, Tester and Doc Writer. The human may not be able to pick one from a dropdown, so roles are used like this:
+The role files in [.github/agents/](.github/agents/) describe five roles: Web Designer, CLI Designer, Implementer, Tester and Doc Writer. Roles are **adopted, never delegated**:
 
-- **Adopt the role yourself.** When the human says something like "act as the CLI Designer" or "follow `cli-designer.agent.md`", read that file and follow it for the rest of the session, together with this file. This applies to the Web Designer, CLI Designer, Implementer and Doc Writer, because their work involves back-and-forth with the human.
-- **Delegate only the Tester.** If you can start subagents, hand heavy, slow or E2E test runs to the **Tester** instead of running them in your own context. Give it the work item path, what to test, and what "done" looks like, since it does not see this chat. It writes `TEST-REPORT.md` and returns a short summary. If you can't start subagents, follow `tester.agent.md` yourself and keep noisy output in `work/*/test-logs/`.
-- Don't delegate anything that needs the human's input. Subagents can't easily ask the human questions.
+- **Adopt the role yourself.** When the human says something like "act as the Implementer" or "follow `tester.agent.md`", read that file and follow it for the rest of the session, together with this file. A session may switch roles when the task needs it (for example Implementer, then Tester for the E2E run), as long as the work item files record what was done in which role.
+- **Never start subagents.** Decided by the human (2026-11-29) after repeated problems with implementation and E2E subagents: do **not** spawn subagents or background agents for any kind of work: not for implementation, testing, E2E runs, research, exploration or review. Do the work in your own session. Keep your context small instead with the rules in §6.1 (logs to `work/*/test-logs/`, `tail`/`grep` the output, small steps).
+- **Hand over through files, not agents.** When work should continue in another session (for example a separate Tester session), write the work item's `HANDOVER.md` (and `TEST-REPORT.md` for test runs) so that the next session can start cold. The human starts that session.

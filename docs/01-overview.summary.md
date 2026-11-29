@@ -1,6 +1,6 @@
 # Airlock — Overview (the short version)
 
-> Status: **Draft v0.5** · Human edition · Full version: [01-overview.md](01-overview.md)
+> Status: **Draft v0.6** · Human edition · Full version: [01-overview.md](01-overview.md)
 
 ## The problem, in one breath
 - 160 accounts, a few RHEL jump hosts, **everyone has root**. 🔥 *This is fine.* 🔥 (Realistically about 40 will use Airlock.)
@@ -28,7 +28,7 @@ flowchart LR
 - 💾 Persistent home (10 GiB). That's the *only* thing that persists.
 - 🔌 Pluggable login (static users now, LDAP/OIDC/SAML later)
 - 🛠️ Admin UI for users, images, quotas and stats
-- ☸️ DinD for development and the PoC **only**. Kubernetes for production, even on one host (k3s).
+- ☸️ Kubernetes everywhere: kind on your laptop, a real cluster in production. DinD retired in stage E.
 - 🧾 Audit logs to the SIEM
 - 🧘 Restarting the front-end doesn't kill sessions
 - 📦 Tiny supply chain: Go, standard library first, a handful of vendored dependencies
@@ -36,7 +36,7 @@ flowchart LR
 ## Not doing (yet)
 - MFA, network restrictions, session recording, tcpdump, serial consoles, SFTP (later, Q32)
 - High availability for the single-host setup (one VM is a single point of everything)
-- DinD in production. Saving anything outside home when a session ends.
+- Running without Kubernetes. Saving anything outside home when a session ends.
 - Migrating old home directories. Fresh start, Marie Kondo style.
 
 ## Words we use

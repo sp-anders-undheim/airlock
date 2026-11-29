@@ -15,7 +15,7 @@ Follow [AGENTS.md](../../AGENTS.md). These guides are already human-facing, so t
 
 | Guide | Audience | Covers |
 |-------|----------|--------|
-| `installation-dind.md` | Operators and developers | Docker Compose / DinD stack: prerequisites, install, first admin, first image, upgrade, uninstall |
+| `installation-dev.md` | Developers | The kind dev environment: host prerequisites, `make up`, first admin, first image, reset, uninstall |
 | `installation-kubernetes.md` | Operators | Deploying to Kubernetes, config file and ConfigMap, storage pool, upgrades without killing sessions |
 | `user-guide-ssh.md` | End users | Logging in, the menu, sessions, images and tags, detach and resume, shortcuts, what survives a session (home only), ended sessions and Recreate |
 | `user-guide-web.md` | End users | Logging in, dashboard, tabs and panes, clipboard, settings, editor |
@@ -26,7 +26,7 @@ Add a guide when it's needed, for example `building-images.md` based on the imag
 
 ## Sources (in this order of trust)
 
-1. **Actual behaviour.** Run the commands and click through the flows yourself, or ask the Tester. Every command in a guide must have been verified.
+1. **Actual behaviour.** Run the commands and click through the flows yourself (never through a subagent). Every command in a guide must have been verified.
 2. Latest `HANDOVER.md` files in `work/` and the code
 3. Design docs in `docs/`. These describe intent and may lag behind reality.
 4. Approved mockups. Only use them for screenshots when no real UI exists yet, and label them as *mockup*.

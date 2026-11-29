@@ -1,6 +1,6 @@
 # Stage X — Workspace virtualization research (the short version)
 
-> Status: **Draft v0.1** · Human edition · Research only · Full version: [X-workspace-virtualization.md](X-workspace-virtualization.md)
+> Status: **Draft v0.2** · Human edition · Research only · Full version: [X-workspace-virtualization.md](X-workspace-virtualization.md)
 
 ## The worry
 - Containers share the host kernel. One good kernel bug and "unprivileged container" becomes "root on the host, next to the admin zone". 😬

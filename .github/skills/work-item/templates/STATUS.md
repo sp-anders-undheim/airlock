@@ -7,7 +7,7 @@
 - [ ] Plan written
 - [ ] …
 - [ ] Unit tests passing
-- [ ] Tester run (if needed), see TEST-REPORT.md
+- [ ] E2E / heavy suites run (if in scope), see TEST-REPORT.md
 - [ ] HANDOVER.md and SUMMARY.md updated
 
 ## Blockers

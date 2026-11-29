@@ -1,6 +1,6 @@
 # Airlock — Architecture (conceptual)
 
-> Status: **Draft v0.12**. v0.12 (work item 08): image metadata fields are all optional (the description is no longer required). v0.11 (work item 07, stage C3/C4): OCI labels in the image contract (C5), metadata detection, tag discovery and rules (§6.2), the EOL cleanup (§2, §4 `RemoveImage`), catalogue audit events (§8), `catalogue.discovery_interval` and the config keys `rules`, `group`, `rule_defaults` (§9). v0.10 (work item 06, stage C1/C2): named registries and the Core's own registry client (§6.1), credential encryption (Q42), C6 and the registry config (§9), §10.2 rows. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39). v0.7 (work item 03): the provider set and the LDAP provider as built (§3), key logins for every provider (§3.1), auth audit events (§8), the bootstrap-only `auth`/`server` sections (§9) and the LDAP client modules (§10.2). v0.8 (work item 04): the OIDC provider and the gateway/Core split of the redirect flow (§3), SAML not planned (§10.2, pending the human). v0.9 (work item 05): provisioning (§3.2: auto-provisioning rules, access-request switch, SCIM 2.0, LDAP directory sync, username mapping, RP-initiated logout), the new audit events (§8) and settings (§9), SAML dropped (§10.2, decided).
+> Status: **Draft v0.13**. v0.13 (stage E planning, 2026-11-29): Kubernetes is the only runtime, DinD and the Docker drivers removed (§4, §4.1, §10.2, §10.3; Q49); kind for development; RWO homes with TopoLVM as the reference backend (§4.2, §4.3, §7.1; Q18); backups required before production (§7.2; Q11); session pull Secrets (§6.1; Q55); per-gateway secrets and SSH login tickets (§10.3; Q56); Helm chart (§10.3; Q50, Q51). v0.12 (work item 08): image metadata fields are all optional (the description is no longer required). v0.11 (work item 07, stage C3/C4): OCI labels in the image contract (C5), metadata detection, tag discovery and rules (§6.2), the EOL cleanup (§2, §4 `RemoveImage`), catalogue audit events (§8), `catalogue.discovery_interval` and the config keys `rules`, `group`, `rule_defaults` (§9). v0.10 (work item 06, stage C1/C2): named registries and the Core's own registry client (§6.1), credential encryption (Q42), C6 and the registry config (§9), §10.2 rows. §1–§9 are conceptual. The language, dependency policy and packaging are decided in §10. v0.4 added user-managed SSH keys (§3.1). v0.5 records the dependencies actually vendored by the v1 PoC (§10.2: `golang.org/x/sys` as a transitive dependency of `x/crypto`, the pinned xterm.js versions) and the PoC choice for the internal API authentication (§10.3). v0.6 (stage B): static + at most one external auth provider (§3, Q39). v0.7 (work item 03): the provider set and the LDAP provider as built (§3), key logins for every provider (§3.1), auth audit events (§8), the bootstrap-only `auth`/`server` sections (§9) and the LDAP client modules (§10.2). v0.8 (work item 04): the OIDC provider and the gateway/Core split of the redirect flow (§3), SAML not planned (§10.2, pending the human). v0.9 (work item 05): provisioning (§3.2: auto-provisioning rules, access-request switch, SCIM 2.0, LDAP directory sync, username mapping, RP-initiated logout), the new audit events (§8) and settings (§9), SAML dropped (§10.2, decided).
 
 ## 1. Component overview
 
@@ -10,7 +10,7 @@
   (ssh/sftp)       │  (menu TUI)  │                                                          │
   │              │     ┌──────────────┐    ┌────────────────┐               │
                  │              ├────▶│ Core / API   │───▶│ Runtime driver │──▶ [session   │──▶ Target
-  Browser ──────▶│ Web Gateway ─┘     │ (sessions,   │    │ Docker | K8s   │     containers]│    systems
+  Browser ──────▶│ Web Gateway ─┘     │ (sessions,   │    │ Kubernetes     │     containers]│    systems
   (HTTPS/WS)     │  (UI, terminal     │  catalogue,  │    └────────────────┘       │        │   (admin zone)
                  │   over WebSocket,  │  quotas,     │    ┌────────────────┐       │        │
                  │   admin UI)        │  audit)      │───▶│ Storage driver │──▶ home / shared 
@@ -111,7 +111,7 @@ UX: [02-ux-flows.md §2.8](02-ux-flows.md#28-ssh-keys-shared-by-ssh-and-web). De
 
 ## 4. Runtime drivers
 
-One interface, two implementations. **Both are first-class in the code**, but they serve different deployments: the Docker driver (DinD) is for **local development and the PoC only**, and Kubernetes is for **every production deployment, including single-host** (single-node k3s, see §4.2).
+One interface behind which the runtime sits. Since stage E (v4) there is **one implementation, Kubernetes**, used for **every** environment: development and CI on kind, production on any conformant cluster (§4.2). The Docker driver (DinD) existed for development and the PoC until v3 and was removed (Q49); its last state is the git tag `dind-edition`.
 
 ```
 RuntimeDriver
@@ -121,48 +121,40 @@ session_spec = { image@digest, user uid/gid, cpu, memory, mounts[home, shared…
 
 Airlock never builds images. It only pulls them and starts containers.
 
-**Sessions never restart on their own.** Containers are created with restart policy `no` (Docker) and pods with `restartPolicy: Never` (Kubernetes). A container that exits or disappears for any reason ends the session (§5.1); it is never started again. "Stop" in the driver interface therefore means stop **and remove** the container.
+**Sessions never restart on their own.** Pods are created with `restartPolicy: Never`. A session container that exits or disappears for any reason ends the session (§5.1); it is never started again. "Stop" in the driver interface therefore means stop **and remove** (delete the pod).
 
-### 4.1 Docker driver (DinD)
+### 4.1 Docker driver (DinD) — removed in v4
 
-- The Docker driver only talks to the **Docker API** (REST over a socket, no Docker SDK, see §10.2). Where the daemon runs is a deployment choice, not separate code.
-- **Supported mode: Docker-in-Docker (DinD), for local development and the PoC only.** DinD is **not** a supported production mode. A Docker Compose stack contains the Airlock components (one container per component, §10.3), PostgreSQL and a `docker:dind` daemon. Home volumes are Docker named volumes inside the DinD daemon (§7.1).
-  - Only the Airlock core talks to the DinD daemon. The gateways and session containers can never reach the Docker API.
-  - Known limitations: the DinD container is privileged, **all sessions end if the DinD container restarts**, storage that is overlay on overlay is slower, and home sizes are **soft quotas** only (§7.1).
-- *Future, not yet supported:* host daemon with user-namespace remapping, rootless Docker, Podman. All of them use the same Docker API.
-- Session containers run with:
-  - a non-root UID that matches the user
-  - `--cap-drop=ALL` with no capabilities added back in v1
-  - `no-new-privileges`
-  - a read-only root filesystem where the image allows it, with a small writable `/tmp` (tmpfs) in that case
-  - CPU, memory and PID limits
+Until v3 a Docker driver talked to a Docker-in-Docker daemon in a Docker Compose stack (dev/PoC only, soft home quotas, all sessions ended when DinD restarted). Stage E removed it, together with Compose and the `docker` storage driver (Q49, Q19 dropped). The last DinD state is the git tag `dind-edition`; its design is in that tag's version of this section.
 
 ### 4.2 Kubernetes driver
 
-The Kubernetes driver talks to the Kubernetes REST API directly (no `client-go`, see §10.2). It supports any conformant distribution (OpenShift, RKE2, kubeadm, AKS/EKS/GKE). Testing and the reference deployments use **RKE2 / k3s**. A **single-host production** deployment is a single-node k3s with Longhorn at 1 replica (§7.1).
+The Kubernetes driver talks to the Kubernetes REST API directly (no `client-go`, see §10.2). It targets any conformant distribution (version floor 1.31). **Development and CI run on kind**, which is the only environment documented as tested until a production validation on k3s or RKE2 has passed (Q54). Details of the driver, the pod spec and the Helm chart: [stage E](roadmap/E-kubernetes.md).
 
-| Concept | Docker (DinD, dev/PoC) | Kubernetes |
-|---------|---------------|------------|
-| Session | Container | Pod (one per session) in a dedicated namespace, created directly (not through a Deployment) |
-| Home | Docker named volume in DinD | RWX PVC per user, from the pool's StorageClass |
-| `/tmp` with a read-only root fs | tmpfs | `emptyDir` (memory-backed or with `sizeLimit`) |
-| Storage pool | `docker` storage driver | `kubernetes` storage driver + StorageClass (Longhorn by default) |
-| Size limits | Soft (measured by the Core) | Hard (enforced by the CSI backend) |
-| Limits | `--cpus`, `--memory` | requests/limits, ResourceQuota |
-| Hardening | cap-drop, `no-new-privileges` | Pod Security "restricted", runAsNonRoot, seccomp |
-| Unprivileged ping | Default in Docker (`net.ipv4.ping_group_range`) | Set the safe sysctl `net.ipv4.ping_group_range` on the pod |
-| Network policy (later) | Docker networks / iptables | NetworkPolicy |
-| Attach | Docker attach/exec API (hijacked HTTP) | `pods/attach` / `exec` over WebSocket (`v5.channel.k8s.io`, default since Kubernetes 1.31) |
+| Concept | Kubernetes |
+|---------|------------|
+| Session | Pod (one per session) in the session namespace, created directly (not through a Deployment) |
+| Home | One PVC per user (`home-u<uid>`), **ReadWriteOnce** by default, from the pool's StorageClass (§7.1). All of a user's sessions run on the node where the home is attached |
+| `/tmp` with a read-only root fs | `emptyDir` with `sizeLimit` |
+| Storage pool | `kubernetes` storage driver + StorageClass (TopoLVM is the reference) |
+| Size limits | Hard (enforced by the CSI backend) |
+| Limits | requests/limits incl. `ephemeral-storage` |
+| Hardening | Pod Security "restricted"-compliant pods (validated by the Core; the namespace enforces "baseline" so the home-ownership helper can run, Q52), runAsNonRoot, seccomp, drop ALL, read-only root fs, no ServiceAccount token |
+| `airlock-init` and passwd | Init containers: one copies `airlock-init` into an `emptyDir`, one builds `/etc/passwd`/`/etc/group` from the session image's own files |
+| Unprivileged ping | The safe sysctl `net.ipv4.ping_group_range` on the pod |
+| Network policy | NetworkPolicy: no ingress to sessions; control plane reachable only along the gateway → Core → PostgreSQL path. Egress rules per role later (Q4) |
+| Pull credentials | Core-managed `dockerconfigjson` Secrets per registry key in the session namespace (Q55) |
+| Attach | `pods/exec` over WebSocket (`v5.channel.k8s.io`) |
 
 ### 4.3 Resilience: sessions outlive the gateways, not outages
 
 - Gateways and core **keep no session state in memory**. Everything lives in the state store and the runtime, where session containers and pods are found by their labels.
 - If a gateway crashes or is upgraded, only the **attachments** drop. Sessions keep running, and users simply resume.
 - On Kubernetes, gateways can run as several replicas behind a load balancer. All SSH gateway replicas must share the **same SSH host key**, otherwise users get host key warnings.
-- **Outages end sessions.** If the container is lost (DinD or host restart, node drain or failure, a storage outage that kills the container, OOM), the session **ends** with a recorded reason. Everything outside the user's home is gone. Airlock does **not** auto-recreate it: when the user reconnects, they are offered **Recreate** (§5.1, UX §1).
-  - After a DinD or host restart, the reconciler **removes** any leftover session containers (so nothing comes back half-alive) and marks their sessions `ended` with reason `outage`.
-  - On Kubernetes, a pod on a failed node is ended by the reconciler once the node is `NotReady`/unreachable or the pod is gone. RWX home volumes let a recreated session start on another node right away, without the ReadWriteOnce detach delay (about 6 minutes).
-- Single host: there is no high availability. Gateway restarts are safe, but a restart of the host (or the DinD daemon in dev) ends all sessions.
+- **Outages end sessions.** If the container is lost (node restart, drain or failure, a storage outage that kills the container, OOM), the session **ends** with a recorded reason. Everything outside the user's home is gone. Airlock does **not** auto-recreate it: when the user reconnects, they are offered **Recreate** (§5.1, UX §1).
+  - A pod on a lost node (`Ready=Unknown` or `DisruptionTarget` for longer than `outage_grace`, default 60 s) or a pod that is gone is ended by the reconciler with reason `outage`; leftover pods without a live session are deleted.
+  - With ReadWriteOnce homes, Recreate waits until the home is free again. With node-local volumes (TopoLVM) that means until the node is back; the user gets a clear "home unavailable" message meanwhile. Accepted by the human for maintenance and failures (Q18).
+- No high availability for homes on node-local storage: a node restart ends its sessions and makes its users wait. Gateway restarts are always safe.
 
 ### 4.4 Network capabilities
 
@@ -177,7 +169,7 @@ The Kubernetes driver talks to the Kubernetes REST API directly (no `client-go`,
 
 ## 5. Session & terminal model
 
-- Each session container runs **`airlock-init`** as PID 1: a small static binary (§10.3) that sets up the user and runs a **persistent terminal multiplexer process** (Airlock's own, not tmux). The shell therefore survives detach, and a re-attach (SSH ↔ web) reconnects to the same shell. Because the binary is static, it works in any image that meets the contract. How it is injected into the image (for example a Kubernetes image volume, an init container that copies it into an `emptyDir`, or a Docker volume) is an implementation detail.
+- Each session container runs **`airlock-init`** as PID 1: a small static binary (§10.3) that sets up the user and runs a **persistent terminal multiplexer process** (Airlock's own, not tmux). The shell therefore survives detach, and a re-attach (SSH ↔ web) reconnects to the same shell. Because the binary is static, it works in any image that meets the contract. How it is injected into the image is an implementation detail: on Kubernetes an init container copies it into an `emptyDir` (image volumes later, stage E §E3).
 - Only **one attachment** at a time. A new attach takes over the old one, and the old client gets a message.
 - The hostname and prompt show the image and session number.
 - **No SSH server inside the session.** The gateway reaches the shell through a stream relayed by the Core, which uses the runtime API (attach/exec). Images only need the SSH *client*, to reach target systems.
@@ -226,12 +218,12 @@ Stage C1/C2 (work item 06). Airlock pulls from **named registries**; registries 
 | **Image** | Registry **key + path** (`proget-ops` + `airlock/ansible`). The full reference is computed: `proget.example.com/docker-ops/airlock/ansible`. Moving an image to a mirror changes the key, not its tags. `docker.io` references use the API host `registry-1.docker.io`, and one-segment paths get `library/`. |
 | **Reference prefix** | `host[:port]/feed/path/`; unique per registry, so a custom reference maps to exactly one registry (longest prefix wins). |
 
-- **Credentials are picked by registry key, not by host**, so two feeds on one host can use different logins. The Core resolves them per use and hands them to the runtime **per pull** (Docker: `X-Registry-Auth` per request; Kubernetes: `imagePullSecrets`, stage E). They never leave the Core: not in API responses (the API shows *set* / *not set*, and the `password_file` path for config registries), not to the gateways, not in logs or audit data.
+- **Credentials are picked by registry key, not by host**, so two feeds on one host can use different logins. The Core resolves them per use and hands them to the runtime (Kubernetes: `imagePullSecrets`, stage E; until v3 Docker: `X-Registry-Auth` per pull). They never leave the Core: not in API responses (the API shows *set* / *not set*, and the `password_file` path for config registries), not to the gateways, not in logs or audit data. **One exception (Q55):** on Kubernetes the kubelet pulls, so the Core keeps one `dockerconfigjson` Secret per registry key in the session namespace, readable only by the Core's ServiceAccount.
 - **Registry client** (`internal/core/registry`, Core only, standard library): `/v2/` ping, Docker **token flow** (`WWW-Authenticate: Bearer realm,service,scope` → token request with Basic credentials, cached per scope until it expires; the realm must be https unless the registry itself is http), Basic and anonymous access, `tags/list` and `_catalog` with `Link` pagination (same origin only, bounded), manifest digests (HEAD with a GET fallback), and image config blobs through the manifest (OCI index / Docker manifest list → the runtime's platform, `linux/amd64` by default; blobs verified by digest). Redirects to another host (CDN, S3) never carry the credentials. Errors are classified (`auth_failed`, `not_found`, `rate_limited`, `tls_error`, `unreachable`, `bad_response`, `credentials_unavailable`, `key_missing`) and shown as the registry's connection status.
 - **Digest checks** for moving tags use this client (no longer the Docker daemon's `/distribution` endpoint), so they work the same on Kubernetes.
 - **Sources:** registries come from the config file (`managed_by: config`, read-only in the UI, hot reload) and, when `registry.ui_managed` is on, from the admin UI (`managed_by: ui`). A config registry removed from the file stays and becomes UI-managed (Q7a default), keeping its password file until an admin replaces the credential.
 - **UI-entered credentials (Q42):** stored in PostgreSQL sealed with **AES-256-GCM** (ciphertext = version, key id, nonce, sealed data; the registry key is bound as additional data). The key comes from a Core-only file (`registry.credentials_key_files`, base64 of 32 random bytes; a Compose secret or a Kubernetes Secret). **Rotation:** the first file encrypts and every listed file decrypts; at start-up the Core re-encrypts rows sealed with an older key (`registry.credentials_rekeyed`), then the old file can be removed. **Lost key:** the Core starts anyway; affected registries get status `key_missing` (*credentials unreadable, re-enter*), pulls from them fail with a clear error, `registry.credentials_unreadable` is audited, and an admin re-enters the credential. There is no recovery path.
-- **Custom CA and the runtime:** the Core's client trusts the registry's custom CA, but the runtime that pulls must trust it too (DinD: `/etc/docker/certs.d/<host>/ca.crt`; Kubernetes: the nodes' containerd). Airlock does not distribute CAs to the runtime.
+- **Custom CA and the runtime:** the Core's client trusts the registry's custom CA, but the runtime that pulls must trust it too (the nodes' containerd; kind: `containerdConfigPatches`). Airlock does not distribute CAs to the runtime. The Core's own extra CAs (registries, LDAP, OIDC) can also come from a Helm-mounted CA bundle (`SSL_CERT_DIR`, stage E §E7).
 
 ### 6.2 Metadata detection, tag discovery and rules
 
@@ -265,7 +257,7 @@ Stage C3/C4 (work item 07). Pure logic in `internal/core/catalogue` (no database
 
 **Digest checks** (every minute, approved tags): `HEAD` the manifest; when a tag moved, read version, labels and created time from the config blob, prefetch the image (unless deprecated), flag running sessions as *newer available* and audit `image.tag_moved`.
 
-**End of life** (§2): a tag past its EOL date can't start sessions; running sessions continue and show *deprecated* with the newest usable tag (restart/recreate may switch to it). Once **no non-ended session** uses the tag (by tag or digest), the reconciler removes the local image (`repo:tag`, and `repo@digest` unless a live tag shares the digest) through `RuntimeDriver.RemoveImage` (Docker: not forced, a container still using it blocks it; Kubernetes: not implemented, the kubelet's image GC applies). Work item 07, D4: immediately, no extra grace.
+**End of life** (§2): a tag past its EOL date can't start sessions; running sessions continue and show *deprecated* with the newest usable tag (restart/recreate may switch to it). Once **no non-ended session** uses the tag (by tag or digest), the reconciler removes the local image (`repo:tag`, and `repo@digest` unless a live tag shares the digest) through `RuntimeDriver.RemoveImage` (Kubernetes: not implemented, the kubelet's image GC applies; the removed Docker driver removed it without force). Work item 07, D4: immediately, no extra grace.
 
 ## 7. Storage layout inside a session
 
@@ -285,10 +277,10 @@ Stage C3/C4 (work item 07). Pure logic in `internal/core/catalogue` (no database
 
 | Term | Meaning | Example |
 |------|---------|---------|
-| **Storage backend** | The system that actually stores the bytes. Airlock does not install or manage it. | Longhorn, Ceph, Dell PowerScale, NetApp |
-| **Storage driver** | Airlock code that knows how to ask one *kind* of backend for volumes. | `kubernetes` (creates PVCs), `docker` (creates named volumes) |
-| **Storage pool** | A named, configured **connection**: one driver plus its parameters. Comparable to a database connection string. | `main` → driver `kubernetes`, StorageClass `longhorn-airlock` |
-| **Volume** | One home (or later shared) space, created **in** a pool, with a size limit. Records the pool it lives in. | `home-alice`, 10 GiB |
+| **Storage backend** | The system that actually stores the bytes. Airlock does not install or manage it. | TopoLVM (local LVM), Longhorn, Ceph, Dell PowerScale, NetApp |
+| **Storage driver** | Airlock code that knows how to ask one *kind* of backend for volumes. | `kubernetes` (creates PVCs) |
+| **Storage pool** | A named, configured **connection**: one driver plus its parameters. Comparable to a database connection string. | `main` → driver `kubernetes`, StorageClass `topolvm-airlock` |
+| **Volume** | One home (or later shared) space, created **in** a pool, with a size limit. Records the pool it lives in. | `home-u10001` (alice), 10 GiB |
 
 - **v1 supports exactly one pool**, i.e. one storage connection. Every volume still **records which pool it lives in**, so that multiple pools can be added later without changing the data model.
 - Airlock creates, resizes and deletes **volumes** through the driver. It never creates or deletes **pools** or anything inside the backend beyond its own volumes. Pools are defined by an operator in the config file.
@@ -298,43 +290,44 @@ Stage C3/C4 (work item 07). Pure logic in `internal/core/catalogue` (no database
 
 ```
 StorageDriver
-  create_volume(name, size, access: rwx) · resize(name, size) · delete(name) · usage(name) · mount_spec(name) → for the runtime driver
+  create_volume(name, size, access: rwo|rwx) · resize(name, size) · delete(name) · usage(name) · mount_spec(name) → for the runtime driver
 ```
 
 | Driver | Used with | Backend | Size limit |
 |--------|-----------|---------|------------|
-| `kubernetes` | Kubernetes runtime (production, incl. single-node k3s) | Any **CSI** driver, through a StorageClass | **Hard**, enforced by the backend |
-| `docker` | Docker runtime (DinD, dev/PoC only) | Docker named volumes (`local` driver) in the DinD daemon | **Soft**: the Core measures usage periodically, warns the user and blocks new sessions when home is full |
+| `kubernetes` | The Kubernetes runtime (every environment, incl. kind) | Any **CSI** driver, through a StorageClass | **Hard**, enforced by the backend. A pool flag `hard_quota: false` (dev-only fallback, e.g. `local-path-provisioner`) switches to **soft** quotas: the Core measures usage, warns the user and blocks new sessions when home is full |
 
-**Why CSI:** CSI is to Kubernetes storage what the S3 API is to object storage, a standard interface with many providers. The `kubernetes` driver only creates and resizes PVCs (`accessModes: [ReadWriteMany]`, `storageClassName` from the pool config) and deletes them. It contains **no vendor-specific code**, so the backend can be replaced by changing the StorageClass.
+The `docker` storage driver (named volumes in DinD, soft quotas) was removed in v4 together with the Docker runtime (§4.1).
 
-**A StorageClass is Airlock-compatible when it supports all of:**
+**Why CSI:** CSI is to Kubernetes storage what the S3 API is to object storage, a standard interface with many providers. The `kubernetes` driver only creates and resizes PVCs (`accessModes` from the pool, `ReadWriteOnce` by default; `storageClassName` from the pool config) and deletes them. It contains **no vendor-specific code**, so the backend can be replaced by changing the StorageClass.
+
+**A StorageClass is Airlock-compatible when it supports all of** (Q18, re-decided in stage E):
 
 1. Dynamic provisioning
-2. `ReadWriteMany` (sessions of one user can run on different nodes, and a session can be recreated on another node at once)
+2. `ReadWriteOnce` (`ReadWriteMany` optional). With RWO a home is attached to one node at a time: all of a user's sessions run on that node (node-local volumes pin pods by PV node affinity; for network RWO volumes the Core adds pod affinity and serialises a user's session starts), different users spread across nodes, and during maintenance or a node failure the affected users wait until their home is available again.
 3. **Enforced** size limits (writes fail with `ENOSPC`/`EDQUOT` at the PVC size)
 4. Online volume expansion (`allowVolumeExpansion: true`)
 5. Normal filesystem semantics: POSIX permissions, file locking, atomic rename. **Object storage such as S3 is not suitable** for live volumes.
 
-| Backend | RWX | Hard size limit | Verdict |
-|---------|-----|-----------------|---------|
-| **Longhorn** | Yes, via one NFSv4.1 share-manager pod per RWX volume | Yes (block device) | **Default in-stack backend.** Simple on RKE2/k3s, online RWX expansion since 1.8, built-in backup target (S3 or NFS). Needs `open-iscsi` and an NFSv4 client on every node. |
-| Rook-Ceph (CephFS) | Native | Yes (subvolume quotas) | Compatible, but heavy (3+ nodes, high RAM) for this size. |
-| JuiceFS CE | Native | Yes (directory quotas) | Compatible. POSIX filesystem on any S3 plus a metadata DB. More moving parts (FUSE, metadata DB). Note: the MinIO community edition is end of life, so an S3 service would be something else. |
-| Dell PowerScale CSI, NetApp Trident, other enterprise CSI | Yes | Yes (e.g. PowerScale SmartQuotas) | Compatible. Plug in later through a StorageClass, no Airlock code. |
-| `csi-driver-nfs`, `nfs-subdir-external-provisioner` | Yes | **No** | **Not compatible**: the PVC size is not enforced. |
+| Backend | Access | Hard size limit | Verdict |
+|---------|--------|-----------------|---------|
+| **TopoLVM** | RWO, node-local LVM volumes | Yes (logical volume size) | **Reference backend** (pending the stage E spike). Online expansion, capacity-aware scheduling, no NFS/iSCSI, runs on kind with loop devices, so dev = production. The base of Red Hat's OpenShift LVM Storage. **Not replicated**: a node down makes its users wait, a lost disk loses those homes (backups required, Q11). Needs `lvm2` and a volume group on every node. |
+| OpenEBS LVM LocalPV | RWO, node-local | Yes | Fallback with the same model. |
+| `local-path-provisioner` | RWO (RWX with a shared path) | **No** | Dev-only fallback with `hard_quota: false`. |
+| Longhorn | RWO, or RWX via one NFS share-manager pod per volume | Yes | Compatible, replicated; the upgrade path when homes must survive a node. Not the default: needs `open-iscsi` on every node and cannot run on kind. |
+| Rook-Ceph (RBD / CephFS) | RWO / RWX | Yes | Compatible, but heavy (3+ nodes, high RAM) for this size. |
+| JuiceFS CE | RWX | Yes (directory quotas) | Compatible. Needs S3 plus a metadata DB and FUSE. |
+| Dell PowerScale CSI, NetApp Trident, other enterprise CSI | RWX | Yes (e.g. PowerScale SmartQuotas) | Compatible. Plug in later through a StorageClass, no Airlock code. |
+| OpenEBS Hostpath with XFS quotas | RWO | Yes | **Not compatible**: no resize. |
+| `csi-driver-nfs`, `nfs-subdir-external-provisioner` | RWX | **No** | **Not compatible**: the PVC size is not enforced. |
 
-**Longhorn deployment notes:**
+**Home ownership (Q52):** a new volume's root is owned by root. A short-lived `prepare-home` helper pod (root with only `CHOWN`, volume root only, no network, no token) runs once per new volume in the session namespace; `fsGroup` is not used. Details in [stage E §E4](roadmap/E-kubernetes.md#e4-storage-q18-q52).
 
-- Longhorn needs Kubernetes. It **cannot** run in Docker Compose or DinD (it is built on Kubernetes CRDs and needs host `iscsiadm` and shared mount propagation; even k3s-in-Docker (k3d) is not a supported setup). This is why the dev stack uses the `docker` driver with soft quotas instead.
-- **Single-host production:** single-node k3s with Longhorn at `numberOfReplicas: 1`.
-- Each RWX volume gets its own share-manager pod. With about 40 users that's about 40 small NFS server pods, which is acceptable. A share-manager pod failure briefly interrupts I/O for that user's home.
-
-**Docker driver notes (dev/PoC):** home volumes are named volumes `airlock-home-<user>` in the DinD daemon. Hard quotas would need XFS project quotas inside DinD and privileged helper containers; this was rejected as too complex and risky for a dev setup.
+**Encryption at rest** is the storage layer's job (LUKS under the volume group, encrypted arrays, encrypted backups) and an operator requirement; per-user home encryption is not planned.
 
 ### 7.2 Backups and offloading
 
-Backups of home and shared volumes will be needed. They should go to an **external system**, separate from the pools. The design is deferred (Q11). Candidate for the default stack: **Longhorn's backup target** (S3-compatible or NFS), which could point at enterprise object storage such as Dell ObjectScale/ECS. Offloading or tiering home data to a data lake is a nice-to-have, not a requirement (Q33).
+Backups of home and shared volumes go to an **external system**, separate from the pools. They are **required before production** (Q11), because the reference backend is not replicated; the design is its own stage after E (candidates: CSI volume snapshots exported to S3/NFS, or a file-level backup job per home). Offloading or tiering home data to a data lake is a nice-to-have, not a requirement (Q33).
 
 ## 8. Audit & observability
 
@@ -432,7 +425,7 @@ Rejected alternatives:
 | Password hashing | `golang.org/x/crypto` (argon2id or bcrypt) | v1 (argon2id) |
 | CPU feature detection | `golang.org/x/sys` (only the `cpu` package), pulled in **transitively** by `x/crypto` (argon2, blake2b, chacha20). Not imported by Airlock code; `airlock-init` uses the standard `syscall` package for its PTY | v1 (indirect) |
 | PostgreSQL (Core only) | `github.com/lib/pq` (`database/sql` driver, no transitive dependencies) | v1 |
-| Docker API (Core only) | **No SDK.** Own REST client over the Unix or TCP socket, including hijacked attach streams | v1 |
+| Docker API (Core only) | **No SDK.** Own REST client over the Unix or TCP socket, including hijacked attach streams | v1–v3; **removed in v4** (Q49) |
 | Kubernetes API (Core only) | **No `client-go`.** Own REST client for the few resources we need (Pod, PVC, Secret, Node, watch), in-cluster service account auth, exec and attach over WebSocket (`v5.channel.k8s.io`) | v1 |
 | WebSocket (web gateway, and the Kubernetes exec client) | **Own implementation** of RFC 6455 | v1 |
 | Config file comments | Own string-aware comment stripper in front of `encoding/json` | v1 |
@@ -463,19 +456,19 @@ Shared code lives in `internal/`. The gateways only use the Core API client pack
 Why separate images instead of one image with subcommands (both were considered):
 - **Smaller blast radius:** a bug in the SSH or HTTP parser gives the attacker no DB password or runtime credentials, and no core code to reuse. A single binary would contain all of it.
 - **Meaningful scanning:** CVE scanners and `govulncheck` report per binary, so a vulnerability in core-only code doesn't flag the user-facing images.
-- **Network segmentation:** NetworkPolicy and Compose networks can make sure only the Core reaches PostgreSQL and the runtime API.
+- **Network segmentation:** NetworkPolicy makes sure only the Core reaches PostgreSQL and the runtime API.
 - **Failure isolation:** each component crashes and restarts on its own (G10), and gateways scale independently.
 
 The trade-offs we accept:
-- **An authenticated internal API** between the gateways and the Core. The v1 PoC uses a **shared secret read from a file** (`Authorization: Bearer`), the PoC default pending a decision; mTLS remains the candidate for production.
+- **An authenticated internal API** between the gateways and the Core. The v1 PoC uses a **shared secret read from a file** (`Authorization: Bearer`), the same for both gateways, and the Core trusts the gateway's `X-Airlock-User` header. **Decided for stage E (Q56):** separate secrets per gateway (the web gateway's secret can't assert a user; web requests carry a Core-verified web token) and one-time Core-issued tickets for SSH password logins. SSH key logins remain trusted to the hardened SSH gateway. mTLS remains a later option.
 - **N-1 compatibility:** the Core API must accept requests from gateways one release behind, because a rolling upgrade on Kubernetes briefly runs mixed versions.
 - **Request IDs** that are carried across components, so logs can be correlated.
 
 An optional all-in-one demo image can be added later without changing this boundary.
 
 **Deployment:**
-- **Docker Compose (dev/PoC):** services `core`, `ssh-gateway` and `web-gateway`, plus `postgres` and `dind`.
-- **Kubernetes:** one Deployment per gateway (scalable) and one Core Deployment with a single replica (leader election can come later).
+- **Helm chart** (`deploy/helm/airlock`, Q50), air-gap first: every image path/digest, pull secret, CA bundle and secret is a value; no chart dependencies. One Deployment per gateway (scalable) and one Core Deployment with a single replica and `strategy: Recreate` (leader election can come later). PostgreSQL external by default, optionally bundled for test/single-host installs (Q51). Details: [stage E §E7](roadmap/E-kubernetes.md#e7-deployment-helm-chart-air-gap-first-q50-q51).
+- **Development and CI:** a kind cluster running the same chart plus the dev tools from `deploy/dev/` (Samba AD, Keycloak, local registry with a dev CA, demo target, image seeding), which are never part of the released chart. Docker Compose with DinD was the dev/PoC stack until v3 (tag `dind-edition`).
 
 **Base image:** `FROM scratch` with CA certificates, or a distroless static `nonroot` image. Either way there's no shell and no package manager. The binaries are built with `CGO_ENABLED=0` and `-trimpath`.
 

@@ -1,6 +1,6 @@
 # Stage X — Research: workspace virtualization
 
-> Status: **Draft v0.1** · Stage status: **research** · Index: [README.md](README.md) · Output: **a research report only** (no spike, no implementation).
+> Status: **Draft v0.2** (v0.2: DinD removed, RWO homes, after stage E v0.3) · Stage status: **research** · Index: [README.md](README.md) · Output: **a research report only** (no spike, no implementation).
 
 ## Goal
 
@@ -25,9 +25,9 @@ Find out whether user sessions should run with **VM-level isolation** instead of
 | **Firecracker directly** | microVMs managed by Airlock | Would need a new runtime driver and a lot of code; likely too much |
 
 3. **Infrastructure:** the production nodes are **mixed (bare metal and VMs)**. VM-based options need hardware virtualization: nested virtualization on VM nodes (performance and support caveats) or only bare-metal nodes. Can a per-node-pool `RuntimeClass` (with node selectors) handle a mixed cluster, and what happens to sessions when no capable node is free?
-4. **Storage and networking** inside the VM: RWX PVC mounts (Longhorn, other CSI) with Kata (virtio-fs), unprivileged ping (`ping_group_range`), DNS, and future NetworkPolicy (Q4).
+4. **Storage and networking** inside the VM: PVC mounts (RWO by default, TopoLVM reference, other CSI) with Kata (virtio-fs), unprivileged ping (`ping_group_range`), DNS, and future NetworkPolicy (Q4).
 5. **Terminal path:** does exec/attach (`v5.channel.k8s.io`) and the `airlock-init` multiplexer work unchanged?
-6. **DinD:** is there any equivalent for the dev stack, or is VM isolation Kubernetes-only (Docker supports gVisor as an OCI runtime)?
+6. **Dev on kind:** can the chosen option run in the kind dev cluster (e.g. gVisor as a containerd runtime handler, Kata needs nested virtualization), or only on real nodes? (DinD was removed in stage E.)
 7. **"VM connected to a tooling container"** (the KubeVirt-inspired idea): is there a benefit over Kata's model (the container *is* inside the VM)?
 8. **Recommendation:** an option, a default (on for everyone, per role, per image), the cost, and the follow-up stage if it's worth doing.
 

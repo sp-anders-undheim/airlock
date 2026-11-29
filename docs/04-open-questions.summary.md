@@ -1,6 +1,6 @@
 # Airlock — Open Questions (the short version)
 
-> Status: **Draft v0.13** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
+> Status: **Draft v0.15** · Human edition · Full version: [04-open-questions.md](04-open-questions.md)
 
 ## ✅ Decided (look at us, making decisions)
 - **Q1:** disconnect behaviour is an admin setting. v1 idle = "no terminal attached".
@@ -8,11 +8,11 @@
 - **Q7:** the config file wins. UI values are kept as "shadowed" and come back when the config key is removed. The file is **JSON with comments**.
 - **Q12:** ping and traceroute work without extra capabilities. No tcpdump in v1.
 - **Q13:** no serial. **Q14:** no HA on a single host. On Kubernetes, sessions survive gateway restarts.
-- **Q18:** storage = **any compatible CSI StorageClass**, with **Longhorn** by default. Dev on DinD gets soft quotas.
+- **Q18:** storage = **any compatible CSI StorageClass**, now with **RWO** as the baseline and **TopoLVM** as the reference (re-decided in stage E; Longhorn is out). ⚠️ Not replicated, so backups (Q11) are **required before production**.
 - **Storage words:** backend / driver / pool (= one connection, one in v1) / volume.
 - **Home is the only persistent thing.** Scratch is dead, long live 10 GiB homes.
 - **Sessions:** `starting → running → ended`. Outages and idle timeouts end sessions, and nothing is auto-recreated. You get a *Recreate* button.
-- **DinD = dev/PoC only.** Production = Kubernetes, even on one host (k3s).
+- **Kubernetes everywhere**, dev included (kind). DinD was retired in stage E.
 - **Go**, standard library first, vendored, about 2 dependencies in v1. Vanilla JS + xterm.js on the web. PostgreSQL everywhere.
 - **Separate images** (core, ssh-gateway, web-gateway, init), one repo, one version tag.
 - No SSH server in sessions. Restart = recreate, with a "newer image?" prompt.
@@ -26,6 +26,13 @@
 - **Q48 (SAML):** not happening. OIDC broker if a SAML-only IdP ever shows up.
 - **Q40 / Q41 (tag rules, stage C):** per image: release-tag pattern + tracked moving tags + ignore pattern, from per-registry defaults; keep the newest 4, end of life 30 days later, moving tags never deprecated, dry run first.
 - **Q42 (registry password key):** AES-256-GCM with a key file only the Core sees. Rotate by listing a new key first. Lose it and admins re-type the passwords; nothing crashes.
+- **Stage E (2026-11-29), the Kubernetes package deal:**
+  - **Q49:** everything dev on **kind**; DinD and Compose are deleted (tag `dind-edition` keeps the memories). Samba AD and Keycloak move into kind too, never into the real chart.
+  - **Q50:** Helm only. **Q51:** PostgreSQL external, optional bundled one for test/single host.
+  - **Q52:** a one-trick chown helper for new homes; sessions stay "restricted" by Core rule, with an optional API-server rule "UID X mounts only `home-uX`".
+  - **Q53:** namespace-only RBAC, optional cluster read. **Q54:** we only claim kind until k3s/RKE2 is validated.
+  - **Q55:** the Core keeps session pull Secrets; Airlock's own pull secret is a separate thing, configured twice if needed.
+  - **Q56:** separate secrets per gateway + one-time SSH password tickets. (One gateway bug used to = anyone, admin included. Not any more.)
 
 ## ❓ Open, and needed fairly soon
 | # | Question |
@@ -56,15 +63,16 @@ Not blockers, but the implementer will trip over them. Details in [04-open-quest
 | Q43 | X | VM isolation when nodes are a mix of bare metal and VMs |
 
 ## 📌 Pinned for later
-- SSH login with SSO (Q2; keys are the v1 route, LDAP password over SSH comes in stage B, certificates and device code later), MFA (Q3, the IdP's job for web logins), network restrictions (Q4), backups (Q11, maybe via Longhorn's backup target), credentials (Q15)
+- SSH login with SSO (Q2; keys are the v1 route, LDAP password over SSH comes in stage B, certificates and device code later), MFA (Q3, the IdP's job for web logins), network restrictions (Q4), credentials (Q15)
+- ⚠️ **Backups (Q11): required before production** (TopoLVM homes aren't replicated)
 - SSH key expiry and stricter key rules (Q34)
 - SFTP to home and shared volumes (Q32, now roadmap stage H), offloading to a data lake (Q33)
 - Multiple storage pools: placement and removal (Q16–Q17)
-- More Docker modes (Q19), more idle rules (Q20), a net-diag image (Q21)
+- More idle rules (Q20), a net-diag image (Q21). More Docker modes (Q19): dropped with DinD.
 - Backlog from stage B: group → role re-sync on every sign-in, ending sessions when an *admin* disables someone, and web login brute-force throttling
 
 ## Things you need to decide / look at
 - **Stage B (v2)** grew provisioning (work item 05): auto-provisioning, SCIM, directory sync. Nothing waiting on you here right now; the backlog items above are yours to prioritise whenever.
-- **Q18 is done**, so storage is no longer blocking the PoC. 🎉
+- **Q18 is done** (again), and stage E's questions Q49–Q56 too. 🎉
 - Q8 (ended session retention) and Q7a are the next ones the implementer will hit.
 - Then skim Q23–Q31 before anyone implements the web workspace.

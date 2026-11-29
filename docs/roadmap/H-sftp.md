@@ -1,6 +1,6 @@
 # Stage H — SFTP/SCP to home
 
-> Status: **Draft v0.1** · Stage status: **planned** · Index: [README.md](README.md) · Open question: **Q32** (pinned).
+> Status: **Draft v0.2** (v0.2: DinD removed and RWO homes, after stage E v0.3) · Stage status: **planned** · Index: [README.md](README.md) · Open question: **Q32** (pinned).
 
 ## Goal
 
@@ -19,9 +19,9 @@ Let users transfer files to and from their **home** (later also shared directori
 ## In scope
 
 - **Transport path:** the gateway accepts the `sftp` subsystem (and `scp` via SFTP-backed `scp -s`, the OpenSSH 9 default) and relays the byte stream through the Core to a **file-transfer helper** that has the user's home mounted, running as the user's UID with the same hardening as a session (no network, cap-drop ALL, small limits). The gateway still never touches volumes.
-- **Helper lifecycle:** started on demand per transfer connection, removed when it closes; it does not count toward the session limit. On Kubernetes this is a short-lived Pod mounting the RWX PVC; on DinD a helper container (like v1's prepare-home helper).
+- **Helper lifecycle:** started on demand per transfer connection, removed when it closes; it does not count toward the session limit. A short-lived Pod mounting the user's PVC; with RWO homes (Q18) it must run on the node where the home is attached (same placement rules as sessions, stage E §E3).
 - **SFTP server:** inside the helper, either `airlock-init` gets an SFTP server mode or the helper image ships one. Candidate library from Q32: `github.com/pkg/sftp` (dependency policy applies; it would live in `airlock-init`, which today has no `x/*` dependencies — that boundary decision is part of H).
-- **Quota:** writes fail with a clear error when the home is full (hard quota on Kubernetes; soft quota on DinD checked before start).
+- **Quota:** writes fail with a clear error when the home is full (hard quota from the CSI backend; with a soft-quota dev pool, checked before start).
 - **Audit:** connection start/end and file operations (open for write, remove, rename) with paths and sizes — the "file transfer audit" backlog item.
 - Classic `scp` (the legacy protocol) is out unless trivial.
 
@@ -32,7 +32,7 @@ Let users transfer files to and from their **home** (later also shared directori
 
 ## Dependencies
 
-- **E** for the production path (Pod helper with PVC). A DinD-only version can be built first for development.
+- **E** (Kubernetes runtime and storage; there is no DinD path any more).
 
 ## Mockups / research needed
 
@@ -54,5 +54,4 @@ Let users transfer files to and from their **home** (later also shared directori
 
 ## Candidate work items
 
-1. SFTP relay + helper on DinD + audit + E2E.
-2. Kubernetes helper Pod (after E).
+1. SFTP relay + helper Pod + audit + E2E on kind.

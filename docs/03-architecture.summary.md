@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.12** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.13** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -9,11 +9,11 @@ flowchart LR
   web([Browser]) --> wg[airlock-web-gateway<br/>UI + terminals]
   sg & wg -->|internal API| core[airlock-core]
   core --> auth[Auth modules<br/>static + one of LDAP/OIDC]
-  core --> rt[Runtime driver<br/>DinD or Kubernetes]
+  core --> rt[Runtime driver<br/>Kubernetes]
   core --> st[Storage driver<br/>one pool: home volumes]
   core --> db[(PostgreSQL)]
   core --> audit[Audit → SIEM]
-  rt --> sess[Session containers<br/>airlock-init as PID 1] --> targets[Target systems]
+  rt --> sess[Session pods<br/>airlock-init as PID 1] --> targets[Target systems]
 ```
 - **Gateways** only log you in and pipe your terminal into a container. No host shell for you, sorry.
 - **Only the core** holds the keys to the database and the runtime. A hacked gateway gets a host key and a sad face.
@@ -74,7 +74,8 @@ flowchart LR
 - Registries come from the config file (hot reload, read-only in the UI) and, with `registry.ui_managed`, from the admin UI.
 - **Credentials never leave the Core.** The API says *set* (or shows the password *file path*), never the secret.
 - **Q42:** UI-entered passwords are AES-256-GCM-encrypted with a key file only the Core reads. Rotate by putting the new key first; lose it and admins re-type the passwords (status *key_missing*), but nothing falls over.
-- A custom CA must also be trusted by whatever pulls (DinD / the nodes). We don't push CAs around.
+- A custom CA must also be trusted by whatever pulls (the nodes' containerd). We don't push CAs around.
+- **Exception (Q55):** on Kubernetes the kubelet pulls, so the Core keeps pull Secrets in the session namespace. Only the Core can read them.
 
 ## Tag discovery and rules (stage C, work item 07)
 ```mermaid
@@ -91,33 +92,34 @@ flowchart LR
 - Every automatic change is **audited** and the reason is kept on the tag (*auto-approved by rule …*). Users only ever see approved tags, newest first.
 
 ## Runtimes
-- **DinD = dev/PoC only.** One Docker Compose stack, easy, and not for production.
-- **Kubernetes = every production deployment**, including single-host (single-node k3s). Any flavour; we test on RKE2/k3s.
+- ⚠️ **Kubernetes only, everywhere.** Dev and CI run on **kind**. DinD and Compose were retired in stage E (tag `dind-edition`, for nostalgia).
+- Only kind is claimed as tested until a k3s or RKE2 cluster has been validated.
+- Helm chart, air-gap first: every image, digest, pull secret, CA and secret is a value.
 
 ## Sessions don't come back from the dead
-- An outage (host or node down, DinD restart) **ends** sessions. Everything outside `~` is gone.
+- An outage (node down, drain, OOM) **ends** sessions. Everything outside `~` is gone.
 - **No auto-recreate.** When you reconnect you get *"#1 ended: outage at 03:12. [Recreate] [Remove]"*. Idle timeouts work the same way.
+- With node-local homes, Recreate waits until the node is back ("your home is on a node in maintenance").
 - States: `starting → running → ended`. Stop = ended. Remove only works on ended sessions.
 
 ## Storage
 ```mermaid
 flowchart LR
-  pool[Pool 'main'<br/>= one connection] --> drv{Driver}
-  drv -->|kubernetes| sc[StorageClass → CSI<br/>Longhorn by default]
-  drv -->|docker, dev only| dv[Docker named volumes<br/>soft quota]
-  sc --> v[(home-alice 10 GiB)]
-  dv --> v
+  pool[Pool 'main'<br/>= one connection] --> drv[kubernetes driver]
+  drv --> sc[StorageClass → CSI<br/>TopoLVM reference]
+  sc --> v[(home-u10001 10 GiB<br/>RWO, one node)]
 ```
 - **Backend** = the thing storing bytes. **Driver** = our code for one kind of backend. **Pool** = one configured connection (like a DB connection string). **Volume** = one home.
 - v1: **one pool**. Airlock creates, resizes and deletes *volumes*, never pools.
-- **CSI is the "S3 API" of Kubernetes storage.** Swap Longhorn for Ceph or Dell PowerScale by changing the StorageClass, no code changes.
-- A compatible StorageClass needs: dynamic provisioning, RWX, **enforced** sizes, online expansion. Plain NFS provisioners fail the "enforced" part.
+- **CSI is the "S3 API" of Kubernetes storage.** Swap TopoLVM for Longhorn, Ceph or Dell PowerScale by changing the StorageClass, no code changes.
+- A compatible StorageClass needs: dynamic provisioning, **RWO** (RWX optional), **enforced** sizes, online expansion. All your sessions live on your home's node; other users spread out.
+- **TopoLVM** runs on kind too, so dev = prod storage. ⚠️ Not replicated: **backups (Q11) are required before production.**
+- A tiny chown-only helper prepares each new home once. Encryption at rest = the storage layer's job.
 - **Home is the only persistent storage. Scratch is gone.** Home is now 10 GiB by default.
-- Longhorn can't run in Docker Compose (it needs Kubernetes), so dev gets soft quotas. Honour system, but with a meter.
 
 ## Tech stack
 - **Go**, standard library first. FIPS 140-3 built in, static binaries, AI writes it well.
-- Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** (`x/sys/cpu` tags along inside `x/crypto`; we don't call it.) No Docker SDK, no `client-go`, our own WebSocket, our own TUI. Everything is vendored.
+- Dependency budget for v1: `x/crypto` (SSH, password hashing) and `lib/pq`. **That's about it.** (`x/sys/cpu` tags along inside `x/crypto`; we don't call it.) No `client-go`, our own WebSocket, our own TUI (and, until v3, our own Docker client). Everything is vendored.
 - Stage B adds **`go-ldap/ldap/v3`** (Q35, approved) and its three hangers-on: `asn1-ber`, `go-ntlmssp`, `google/uuid`. Core only. OIDC and SCIM are standard library.
 - Stage C's registry client and credential encryption: standard library too. Zero new modules.
 - **Web:** vanilla HTML/CSS/JS, no build step, plus xterm.js 6.0.0 and its fit addon. Your `node_modules` folder stays a myth.
@@ -125,8 +127,9 @@ flowchart LR
 - **Supply chain:** `govulncheck` in CI, an SBOM per image, signed images.
 
 ## Security defaults
-- Non-root user, **all capabilities dropped**, `no-new-privileges`, CPU/RAM/PID limits, read-only root filesystem where possible.
+- Non-root user, **all capabilities dropped**, `no-new-privileges`, CPU/RAM/disk limits, read-only root filesystem, no Kubernetes token in session pods.
 - `ping` and `traceroute` work anyway. `tcpdump` doesn't, and that's on purpose for v1.
+- **Q56:** each gateway gets its own secret, and SSH password logins get one-time tickets from the Core. A hacked web gateway can no longer pretend to be anyone.
 
 ## Config: who wins?
 ```mermaid
@@ -142,4 +145,4 @@ flowchart TD
 ## Things you need to decide / look at
 - What happens to *objects* removed from the config file (Q7a)?
 - How long ended sessions stay in the list (Q8).
-- Gateway ↔ core authentication: the PoC uses a **shared secret from a file**. Keep it, or mTLS for production?
+- Gateway ↔ core authentication: decided (Q56), per-gateway secrets + SSH tickets; mTLS maybe later.

@@ -4,6 +4,8 @@ A container-based replacement for our shared Linux jump hosts. Users connect ove
 
 This repository contains **Airlock v1 as a local proof of concept**: the whole thing runs on Docker Compose with Docker-in-Docker (DinD).
 
+> **Stage E in progress:** the branch `stage-e` replaces DinD and Compose with Kubernetes (kind for development). This README describes the DinD stack on `main`; the last DinD state is also kept as the tag `dind-edition`. See [docs/roadmap/E-kubernetes.md](docs/roadmap/E-kubernetes.md).
+
 - [Run it](#run-it) · [Demo credentials](#demo-credentials) · [LDAP mode](#ldap-mode-active-directory) · [OIDC mode](#oidc-mode-keycloak) · [Manual test checklist](#manual-test-checklist) · [Configuration](#configuration-hot-reload) · [Logs and audit](#logs-and-audit-events) · [Troubleshooting](#troubleshooting) · [Known limitations](#known-limitations-and-what-was-left-out)
 
 ## What this PoC is (and isn't)
@@ -440,7 +442,7 @@ This project is built mostly by AI agents.
   | **Web Designer** | HTML mockup variants of the web UI, in feedback rounds |
   | **CLI Designer** | Runnable throwaway TUI prototypes of the SSH interface, in feedback rounds |
   | **Implementer** | Writes the real code, plans first, runs unit tests |
-  | **Tester** | Heavy/E2E testing, writes `TEST-REPORT.md` for the Implementer |
+  | **Tester** | Heavy/E2E testing in its own session, writes `TEST-REPORT.md` |
   | **Doc Writer** | Installation and user guides, once the product is stable |
 
 - Skills in [.github/skills/](.github/skills/): `work-item`, `dual-docs`, `mockup-rounds`
