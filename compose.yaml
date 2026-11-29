@@ -94,7 +94,8 @@ services:
       REGISTRY_AUTH_HTPASSWD_REALM: airlock-registry
       REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
     volumes: ["registry-data:/var/lib/registry", "registry-auth:/auth:ro"]
-    networks: [sessions]
+    # sessions: DinD pulls through it. registries: the Core's own registry client (tags, digests, labels).
+    networks: [sessions, registries]
     depends_on:
       secrets-init: {condition: service_completed_successfully}
     healthcheck:
@@ -144,7 +145,8 @@ services:
       - dind-sock:/var/run/dind
       - audit-log:/var/log/airlock
       - auth-sim-ca:/auth-sim:ro
-    networks: [backend, frontend, directory]
+    # registries: the dev registry for the Core's registry client (production: the registries' real addresses).
+    networks: [backend, frontend, directory, registries]
     healthcheck:
       test: ["CMD", "/usr/local/bin/airlock-core", "healthcheck"]
       interval: 3s
@@ -303,3 +305,6 @@ networks:
   directory:
     internal: true
   idp: {}
+  # The Core and the dev registry only; session containers can't reach the Core through it.
+  registries:
+    internal: true
