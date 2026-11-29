@@ -307,7 +307,7 @@
     for (const tg of appr) {
       const auto = ['rule', 'tracked'].includes(tg.source) || tg.deprecated_source === 'rule';
       const st = tg.end_of_life ? h('span', { class: 'err' }, 'end of life · ' + tg.eol) : tg.deprecated ? h('span', { class: 'warn' }, 'deprecated' + (tg.eol ? ' · EOL ' + tg.eol : '')) : h('span', { class: 'ok' }, 'approved' + (tg.moving ? ' · moving' : ''));
-      at.append(h('tr', { class: tg.end_of_life ? 'faded' : '' }, h('td', { class: 'mono' }, h('b', {}, tg.tag), tg.pinned ? h('span', { class: 'dim', title: 'Pinned in the config file' }, ' 📌') : null),
+      at.append(h('tr', { class: tg.end_of_life ? 'faded' : '' }, h('td', { class: 'mono' }, h('b', {}, tg.tag), tg.pinned ? [' ', h('span', { class: 'cfg', title: 'Pinned in the config file' }, A.icon('lock'))] : null),
         h('td', { class: 'mono dim' }, tg.version ? (tg.moving ? '→ ' : '') + tg.version : '—'), h('td', { class: 'mono dim', title: tg.digest || '' }, tg.digest ? A.short(tg.digest) + '…' : '—'),
         h('td', { class: 'nowrap' }, tg.published_at ? A.since(tg.published_at) : '—'), h('td', { class: 'nowrap' }, st),
         h('td', { class: 'how' }, auto ? robot() : null, ' ', tg.hint || '', tg.local_removed_at ? h('span', { class: 'dim' }, ' · local image removed ' + A.date(tg.local_removed_at)) : null),
@@ -490,7 +490,7 @@
   // ---------------------------------------------------------------- add / edit image page
   const MFIELDS = [['description', 'Description', 'airlock.description'], ['tools', 'Tools', 'airlock.tools'], ['version', 'Version', 'airlock.version'],
     ['source_url', 'Source', 'org.opencontainers.image.source'], ['docs_url', 'Docs', 'org.opencontainers.image.documentation']];
-  const PLACE = { description: 'One line users see in the catalogue', tools: 'comma-separated, e.g. curl, dig, tcpdump', version: 'optional', source_url: 'https://… (optional)', docs_url: 'https://… (optional)' };
+  const PLACE = { description: 'One line users see in the catalogue (optional)', tools: 'comma-separated, e.g. curl, dig, tcpdump', version: 'optional', source_url: 'https://… (optional)', docs_url: 'https://… (optional)' };
   const fv = (src, f) => (f === 'tools' ? (src.tools || []).join(', ') : (src && src[f]) || '');
   const lastSeg = (p) => (p || '').replace(/\/+$/, '').split('/').pop().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
 
@@ -507,7 +507,7 @@
       registry: im ? im.registry : (regs.find((r) => r.status === 'ok') || regs[0]).key, path: im ? im.path : '', name: im ? im.name : '', nameTouched: !!im,
       group: im ? im.group : '', roles: im ? im.roles.slice() : [], approved: im ? im.approved : true,
       det: im ? { detected: im.detected || { labels: {} }, tag: im.detected_from, tags: [] } : null, detErr: null, detecting: false,
-      vals: {}, ov: new Set(im ? im.overrides : []), approve: null, presets: null,
+      vals: {}, ov: new Set(im ? im.overrides : []), approve: null, presets: null, manual: new Map(), ignorePattern: '', refreshing: false, ruleErr: '',
     };
     for (const [f] of MFIELDS) st.vals[f] = im ? fv(im, f) : '';
     const reg = () => regs.find((r) => r.key === st.registry) || {};
@@ -589,7 +589,7 @@
       const lb = labels();
       const nDet = MFIELDS.filter(([f]) => lb[f]).length;
       if (st.det.tag || nDet) metaExtra.append(nDet ? h('span', { class: 'mlab' }, h('span', { class: 'mdot' }), ' ' + nDet + ' of ' + MFIELDS.length + ' fields detected') : h('span', { class: 'warn' }, 'nothing detected'));
-      if (!nDet) metaBox.append(h('div', { class: 'wbox' }, h('b', { class: 'warn' }, 'Nothing detected. '), st.det.tag ? [h('span', { class: 'mono' }, st.path + ':' + st.det.tag), ' has no airlock.* or org.opencontainers.image.* labels. '] : null, 'Fill in the fields by hand.'));
+      if (!nDet) metaBox.append(h('div', { class: 'wbox' }, h('b', { class: 'warn' }, 'Nothing detected. '), st.det.tag ? [h('span', { class: 'mono' }, st.path + ':' + st.det.tag), ' has no labels. '] : null, 'Fill in the fields by hand.'));
       const t = h('table', { class: 't meta' }, h('colgroup', {}, h('col', { style: 'width:100px' }), h('col', {}), h('col', { style: 'width:110px' }), h('col', { style: 'width:220px' }), h('col', { style: 'width:130px' })),
         h('tr', {}, ['Field', 'Value used', 'State', 'Label', ''].map((x) => h('th', {}, x))));
       for (const [f, l, defLabel] of MFIELDS) {
@@ -613,66 +613,145 @@
           valCell = input();
           state = h('span', { class: 'dim' }, ov ? '✎ manual' : '— no label');
         }
-        t.append(h('tr', {}, h('td', { class: 'dim' }, l + (f === 'description' && !lbl ? ' *' : '')), h('td', {}, valCell), h('td', {}, state), h('td', { class: 'mono dim', style: 'font-size:11.5px' }, lbl || defLabel), h('td', { class: 'r' }, act)));
+        t.append(h('tr', {}, h('td', { class: 'dim' }, l), h('td', {}, valCell), h('td', {}, state), h('td', { class: 'mono dim', style: 'font-size:11.5px' }, lbl || defLabel), h('td', { class: 'r' }, act)));
       }
       metaBox.append(t, h('div', { class: 'dim', style: 'font-size:12px;margin-top:6px' }, st.det.tag ? ['Read from ', h('span', { class: 'mono' }, st.det.tag), st.det.platform ? ' · ' + st.det.platform : '', st.det.digest ? [' · ', h('span', { class: 'mono' }, A.short(st.det.digest) + '…')] : '', ' · no pull. '] : '',
         'An override sticks when later tags bring different labels.'));
     }
+    // Tags card: a searchable scroll box; the controls are built once so typing keeps the focus.
+    const tagQ = h('input', { type: 'text', placeholder: 'Search tags…', style: 'width:200px' });
+    const tagSize = h('select', { title: 'Rows visible in the list' }, [10, 20, 50, 100].map((n) => h('option', { value: n }, 'Show ' + n + ' rows')));
+    const tagInfo = h('div', { class: 'dim', style: 'font-size:12px;margin-bottom:6px' });
+    const tagCount = h('span', { class: 'dim', style: 'font-size:12px' });
+    const tagScroll = h('div', { class: 'tagscroll' });
+    const tagTool = h('div', { class: 'rowf', style: 'margin-bottom:6px' }, h('label', { class: 'csearch', style: 'width:auto' }, A.icon('search'), tagQ), tagSize, tagCount);
+    tagQ.addEventListener('input', () => drawTagRows());
+    tagSize.addEventListener('change', () => drawTagRows());
+    const tagMsg = h('div', { class: 'dim' });
     function drawTags() {
-      A.clear(tagsBox); A.clear(tagsExtra);
-      if (!isNew) { tagsBox.append(h('div', { class: 'dim' }, 'Approve, deprecate and ignore tags on the ', h('a', { href: '#images/i/' + name }, 'image page'), '.')); return; }
-      if (blocked()) { tagsBox.append(h('div', { class: 'dim' }, st.detecting ? 'Listing tags…' : st.detErr ? 'Waiting for an image the registry can serve.' : 'Pick a path to read its labels and tags.')); return; }
+      A.clear(tagsExtra);
+      const show = (els) => { if (els[0].parentNode !== tagsBox || tagsBox.childNodes.length !== els.length) { A.clear(tagsBox); tagsBox.append(els); } };
+      if (!isNew) { tagMsg.textContent = ''; tagMsg.append('Approve, deprecate and ignore tags on the ', h('a', { href: '#images/i/' + name }, 'image page'), '.'); show([tagMsg]); return; }
+      if (blocked()) { tagMsg.textContent = st.detecting ? 'Listing tags…' : st.detErr ? 'Waiting for an image the registry can serve.' : 'Pick a path to read its labels and tags.'; show([tagMsg]); return; }
       const d = st.det;
-      tagsExtra.append(h('span', { class: 'dim' }, st.approve.size + ' to approve'));
-      tagsBox.append(h('div', { class: 'dim', style: 'font-size:12px;margin-bottom:6px' }, d.tags_total + ' tag' + (d.tags_total === 1 ? '' : 's') + ' found', d.ignored ? [' · ' + d.ignored + ' hidden by the ignore pattern ', d.rules && d.rules.ignore_pattern ? code(d.rules.ignore_pattern) : null] : null, ' · ticked = approved when you add the image'));
-      const t = h('table', { class: 't' }, h('tr', {}, ['', 'Tag', 'Version', 'Rule result'].map((x) => h('th', {}, x))));
-      for (const tg of d.tags) {
-        const cb = h('input', { type: 'checkbox', checked: st.approve.has(tg.tag), on: { change: (e) => { e.target.checked ? st.approve.add(tg.tag) : st.approve.delete(tg.tag); drawTags(); drawPreview(); drawFoot(); } } });
-        t.append(h('tr', {}, h('td', { style: 'width:26px' }, cb), h('td', { class: 'mono' }, h('b', {}, tg.tag)), h('td', { class: 'mono dim' }, tg.moving ? (tg.version ? '→ ' + tg.version : 'moving') : tg.version || '—'),
+      const vis = d.tags.filter((t) => t.result !== 'ignored');
+      const ign = d.ignored + (d.tags.length - vis.length);
+      tagsExtra.append(st.refreshing ? h('span', { class: 'dim' }, h('span', { class: 'spin' }), 'updating the tag list · ') : null, st.ruleErr ? h('span', { class: 'err' }, st.ruleErr + ' · ') : null,
+        h('span', { class: 'dim' }, st.approve.size + ' to approve'));
+      A.clear(tagInfo).append(d.tags_total + ' tag' + (d.tags_total === 1 ? '' : 's') + ' found', ign ? [' · ' + ign + ' hidden by the ignore pattern ', st.ignorePattern ? code(st.ignorePattern) : null] : null, ' · ticked = approved when you add the image');
+      show([tagInfo, tagTool, tagScroll]);
+      drawTagRows();
+    }
+    function drawTagRows() {
+      if (!st.det) return;
+      const q = tagQ.value.trim().toLowerCase();
+      const vis = st.det.tags.filter((t) => t.result !== 'ignored');
+      const rows = q ? vis.filter((t) => t.tag.toLowerCase().includes(q)) : vis;
+      tagCount.textContent = (q ? rows.length + ' of ' : '') + vis.length + ' tag' + (vis.length === 1 ? '' : 's');
+      tagScroll.style.maxHeight = (Number(tagSize.value) * 31 + 34) + 'px';
+      const t = h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['', 'Tag', 'Version', 'Rule result'].map((x) => h('th', {}, x)))));
+      const tb = h('tbody', {});
+      for (const tg of rows) {
+        const cb = h('input', { type: 'checkbox', checked: st.approve.has(tg.tag), on: { change: (e) => {
+          st.manual.set(tg.tag, e.target.checked); e.target.checked ? st.approve.add(tg.tag) : st.approve.delete(tg.tag);
+          A.clear(tagsExtra).append(h('span', { class: 'dim' }, st.approve.size + ' to approve')); drawPreview(); drawFoot();
+        } } });
+        tb.append(h('tr', {}, h('td', { style: 'width:26px' }, cb), h('td', { class: 'mono' }, h('b', {}, tg.tag)), h('td', { class: 'mono dim' }, tg.moving ? (tg.version ? '→ ' + tg.version : 'moving') : tg.version || '—'),
           h('td', { class: 'dim' }, tg.reason || tg.result, tg.deprecate ? h('span', { class: 'warn' }, ' · would be deprecated at once') : null)));
       }
-      if (!d.tags.length) t.append(h('tr', {}, h('td', { colSpan: 4, class: 'dim' }, 'No tags (all ignored?).')));
-      tagsBox.append(t, d.tags.length >= 10 ? h('div', { class: 'dim', style: 'font-size:12px;margin-top:4px' }, 'Versions and push times are read for the first tags only; discovery fills in the rest.') : null);
+      if (!rows.length) tb.append(h('tr', {}, h('td', { colSpan: 4, class: 'dim' }, q ? 'No tags match "' + q + '".' : 'No tags (all ignored?).')));
+      t.append(tb);
+      A.clear(tagScroll).append(t);
+      if (vis.length >= 10 && !q) tagScroll.append(h('div', { class: 'dim', style: 'font-size:12px;padding:4px 8px' }, 'Versions and push times are read for the first tags only; discovery fills in the rest.'));
+    }
+    // Rule results in the browser, the same way the Core evaluates a new image (catalogue.Evaluate): ignore pattern
+    // (searched, never for tracked tags) → tracked → release pattern (anchored) → keep newest N / older than X days.
+    function classify(r) {
+      st.ruleErr = '';
+      const d = st.det;
+      let rel = null, ign = null;
+      if (r) {
+        try { rel = new RegExp('^(?:' + (r.release_pattern || '(?!)') + ')$'); ign = r.ignore_pattern ? new RegExp(r.ignore_pattern) : null; }
+        catch (e) { st.ruleErr = 'pattern not valid here: ' + e.message; return false; }
+      }
+      const tracked = new Set(r ? r.tracked || [] : []);
+      for (const t of d.tags) {
+        t.moving = tracked.has(t.tag); t.deprecate = false;
+        if (!r) { t.result = 'discovered'; t.reason = 'no auto-approve rule (manual image)'; continue; }
+        const isRel = rel.test(t.tag);
+        if (!t.moving && ign && ign.test(t.tag)) { t.result = 'ignored'; t.reason = 'ignore pattern'; }
+        else if (t.moving) { t.result = 'approve'; t.reason = 'tracked moving tag'; }
+        else if (r.auto_approve && isRel) { t.result = 'approve'; t.reason = 'matches ' + r.release_pattern; }
+        else { t.result = 'discovered'; t.reason = !r.auto_approve ? (isRel ? 'auto-approve is off' : 'auto-approve is off; doesn\'t match ' + r.release_pattern) : 'doesn\'t match ' + r.release_pattern; }
+        t.release = isRel;
+      }
+      if (r) {
+        const cands = d.tags.filter((t) => t.result === 'approve' && !t.moving && t.release && t.published_at);
+        cands.forEach((t, i) => { if (r.keep_newest > 0 && i >= r.keep_newest) t.deprecate = true; });
+        if (r.older_than_days > 0) {
+          const limit = Date.now() - r.older_than_days * 86400000;
+          cands.forEach((t, i) => { if (i > 0 && new Date(t.published_at).getTime() < limit) t.deprecate = true; });
+        }
+      }
+      st.approve = new Set(d.tags.filter((t) => (st.manual.has(t.tag) ? st.manual.get(t.tag) : t.result === 'approve' && !t.deprecate) && t.result !== 'ignored').map((t) => t.tag));
+      return true;
+    }
+    function onRules(r) {
+      const ok = classify(r);
+      const ign = r ? r.ignore_pattern || '' : '';
+      // Tags hidden by the old ignore pattern were never listed: fetch the list again (quietly) when it changes.
+      if (r && (!ok || ign !== st.ignorePattern)) { clearTimeout(st.rt); st.rt = setTimeout(() => refreshTags(r), 800); }
+      drawTags(); drawPreview(); drawFoot();
+    }
+    async function refreshTags(r) {
+      const seq = ++detSeq;
+      st.refreshing = true; drawTags();
+      try {
+        const d = await A.api('POST', '/admin/images/detect', { registry: st.registry, path: st.path, rules: r });
+        if (seq !== detSeq) return;
+        st.det = Object.assign(d, { rules: st.det.rules, rules_source: st.det.rules_source });
+        st.ignorePattern = r ? r.ignore_pattern || '' : '';
+        if (!classify(r)) st.approve = new Set(d.tags.filter((t) => t.result === 'approve' && !t.deprecate).map((t) => t.tag));
+      } catch (e) { st.ruleErr = A.errText(e); }
+      st.refreshing = false;
+      drawTags(); drawPreview(); drawFoot();
     }
     function drawRules() {
-      A.clear(rulesBox); A.clear(rulesExtra);
-      if (!isNew) { rulesBox.append(h('div', { class: 'dim' }, 'Edit the rules on the ', h('a', { href: '#images/i/' + name + '/rules' }, 'image page'), ' (with a dry run).')); return; }
-      if (blocked()) { rulesBox.append(h('div', { class: 'dim' }, 'Pick a path first.')); return; }
-      if (!rulesEd) {
-        rulesEd = M.rulesEditor({ rules: st.det.rules, presets: st.presets, allowNone: true, embedded: true, onChange: () => { clearTimeout(st.rt); st.rt = setTimeout(() => detect(true), 700); } });
-      }
+      A.clear(rulesExtra);
+      if (!isNew) { A.clear(rulesBox).append(h('div', { class: 'dim' }, 'Edit the rules on the ', h('a', { href: '#images/i/' + name + '/rules' }, 'image page'), ' (with a dry run).')); return; }
+      if (blocked()) { A.clear(rulesBox).append(h('div', { class: 'dim' }, st.detecting ? 'Reading the registry defaults…' : 'Pick a path first.')); return; }
+      if (!rulesEd) rulesEd = M.rulesEditor({ rules: st.det.rules, presets: st.presets, allowNone: true, embedded: true, onChange: onRules });
       rulesExtra.append(h('span', { class: 'dim' }, st.det.rules_source === 'registry' ? 'pre-filled from ' + st.registry + ' defaults' : st.det.rules_source === 'builtin' ? 'pre-filled from the built-in defaults' : ''));
-      rulesBox.append(rulesEd);
+      if (rulesEd.parentNode !== rulesBox) A.clear(rulesBox).append(rulesEd);
     }
     function drawFoot() {
       A.clear(footMsg);
       const n = nameIn.value.trim();
       if (isNew && !blocked()) footMsg.append('Adds ', h('b', { class: 'mono' }, n || '…'), ' with ' + st.approve.size + ' approved tag' + (st.approve.size === 1 ? '' : 's') + ' · audited as ', h('span', { class: 'mono' }, 'admin.image.saved'));
       else if (!isNew) footMsg.append('Saves ', h('b', { class: 'mono' }, name), ' · audited as ', h('span', { class: 'mono' }, 'admin.image.saved'));
-      const descMissing = !effective('description').trim();
-      if (descMissing && st.det) footMsg.append(h('span', { class: 'warn' }, ' · Description is required'));
-      saveBtn.disabled = (isNew && blocked()) || !n || descMissing;
+      saveBtn.disabled = (isNew && blocked()) || !n;
     }
     const drawAll = () => { drawPreview(); drawSource(); drawMeta(); drawTags(); drawRules(); drawFoot(); };
 
     // --- detection and suggestions
     let detSeq = 0;
-    async function detect(keepRules) {
+    async function detect() {
       const path = pathIn.value.trim();
       st.path = path;
       if (!path) { st.det = isNew ? null : st.det; st.detErr = null; drawAll(); return; }
       const seq = ++detSeq;
-      st.detecting = true; st.detErr = null;
-      if (keepRules !== true) rulesEd = null;
+      st.detecting = true; st.detErr = null; st.ruleErr = ''; st.refreshing = false;
+      rulesEd = null;
+      st.manual = new Map();
+      tagQ.value = '';
       drawAll();
       try {
-        const req = { registry: st.registry, path };
-        if (keepRules === true && rulesEd) req.rules = rulesEd.getRules();
-        const d = await A.api('POST', '/admin/images/detect', req);
+        const d = await A.api('POST', '/admin/images/detect', { registry: st.registry, path });
         if (seq !== detSeq) return;
         if (!st.presets) st.presets = (await A.api('GET', '/admin/registries/' + enc(st.registry) + '/rule-defaults').catch(() => ({}))).presets || {};
         st.det = d;
         st.approve = new Set(d.tags.filter((t) => t.result === 'approve' && !t.deprecate).map((t) => t.tag));
+        st.ignorePattern = d.rules ? d.rules.ignore_pattern || '' : '';
         if (d.existing && isNew) st.detErr = { error: 'This path is already in the catalogue as ' + d.existing + '.', code: 'exists' };
       } catch (e) {
         if (seq !== detSeq) return;
@@ -685,7 +764,7 @@
         }
       }
       st.detecting = false;
-      if (keepRules === true) { drawPreview(); drawSource(); drawMeta(); drawTags(); drawFoot(); } else drawAll();
+      drawAll();
     }
     let pt = null, sq = 0;
     function onPath(now) {
@@ -822,7 +901,7 @@
   M.openRegistry = async function (key, replace) {
     if (!M.regs) await M.counts();
     const uiOn = M.regs.ui_managed;
-    let r = key ? await A.api('GET', '/admin/registries/' + enc(key)) : { key: '', url: 'https://', auth: 'token', username: '', credential: { set: false }, ca: 'system', ca_pem: '', catalog: true, allow_custom: true, managed_by: 'ui', images: 0 };
+    let r = key ? await A.api('GET', '/admin/registries/' + enc(key)) : { key: '', url: 'https://', auth: 'anonymous', username: '', credential: { set: false }, ca: 'system', ca_pem: '', catalog: true, allow_custom: true, managed_by: 'ui', images: 0 };
     const isNew = !key;
     const ro = !uiOn || r.managed_by === 'config';
     const keyIn = h('input', { type: 'text', class: 'mono', value: r.key, disabled: !isNew, placeholder: 'e.g. proget-ops', style: 'width:200px' });

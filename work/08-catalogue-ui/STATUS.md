@@ -23,6 +23,7 @@
 - none
 
 ## Log
+- 2026-11-29 feedback round 1 (tags scroll box + search, client-side rule results, description optional, anonymous default, pin pill, search focus, tools tooltip); default E2E 36/36
 - 2026-11-29 E2E all modes green (default 35, LDAP 48, OIDC 54); stack back in default mode
 - 2026-11-29 first default run 34/35: the new SSH search check failed (ended-session notice over the menu; `expect` clears its buffer) → test fixed
 - 2026-11-29 admin catalogue, add/edit image, registries, docs; browser-checked at 1440/1024 with 50 images

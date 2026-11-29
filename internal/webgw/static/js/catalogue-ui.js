@@ -62,7 +62,8 @@
   const chips = (tools, max) => {
     const list = tools || [];
     const shown = list.slice(0, max);
-    return h('span', { class: 'tchips' }, shown.map((t) => h('span', {}, t)), list.length > max ? h('span', { class: 'more' }, '+' + (list.length - max)) : null);
+    return h('span', { class: 'tchips', title: list.length ? 'Tools: ' + list.join(', ') : null }, shown.map((t) => h('span', {}, t)),
+      list.length > max ? h('span', { class: 'more', title: 'Tools: ' + list.join(', ') }, '+' + (list.length - max)) : null);
   };
   C.chips = chips;
 

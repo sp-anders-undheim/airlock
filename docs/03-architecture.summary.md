@@ -1,6 +1,6 @@
 # Airlock — Architecture (the short version)
 
-> Status: **Draft v0.11** · Human edition · Full version: [03-architecture.md](03-architecture.md)
+> Status: **Draft v0.12** · Human edition · Full version: [03-architecture.md](03-architecture.md)
 
 ## The big picture
 ```mermaid
@@ -85,7 +85,7 @@ flowchart LR
   rec --> disc[2.19 → discovered] -->|rule x.y| ok[approved]
   ok -->|keep newest 4| dep[2.14 deprecated<br/>EOL +30 d] -->|EOL passed, nobody uses it| rm[local image removed]
 ```
-- **Labels fill in the catalogue:** `airlock.*` first, else the OCI labels (`org.opencontainers.image.description|version|source|documentation`). Admins can override any field, and an override **sticks** when the next tag says something else.
+- **Labels fill in the catalogue:** `airlock.*` first, else the OCI labels (`org.opencontainers.image.description|version|source|documentation`). Admins can override any field, and an override **sticks** when the next tag says something else. Every field is optional, even the description.
 - **Rules per image (Q40/Q41):** release pattern (x.y, x.y.z, YYYY.MM or your own regex) + tracked moving tags + an ignore pattern for CI junk; keep the newest N, optionally *older than X days*, end of life 30 days later. Moving tags are never deprecated. The **dry run** is literally the same function as saving.
 - New images start from the **registry's rule defaults**; without them, auto-approve is **off** (inbox only). Config images get discovery only if the file gives them `rules`.
 - Every automatic change is **audited** and the reason is kept on the tag (*auto-approved by rule …*). Users only ever see approved tags, newest first.

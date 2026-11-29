@@ -49,6 +49,16 @@ def run(c):
         user.api("PUT", "/prefs", {"catalogue_view": DEFAULT_VIEW, "font_size": 14})
     check("catalogue view (sort, grouping, ★ first, columns) is saved per user and validated", view_prefs)
 
+    def description_optional():
+        name = "e2e-nodesc"
+        admin.api("DELETE", f"/admin/images/{name}", ok=(204, 404))
+        im = admin.api("POST", "/admin/images", {"name": name, "registry": "local", "path": "base", "roles": [], "approved": True,
+                                                 "description": "", "tools": [], "group": "", "version": "", "source_url": "", "docs_url": "",
+                                                 "overrides": ["description"]}, ok=(201,))
+        assert im["description"] == "" and "description" in im["overrides"], im
+        admin.api("DELETE", f"/admin/images/{name}", ok=(204,))
+    check("metadata: every field is optional, an empty description is accepted", description_optional)
+
     def ssh_picker_search():
         cat = user.api("GET", "/catalogue")
         target = next((i for i in cat if i["name"] == "net-tools"), None)

@@ -619,6 +619,7 @@
     const toolSel = h('select', { 'aria-label': 'Tool filter', style: 'width:100%;margin-top:6px' }, h('option', { value: '' }, 'Tool: any'), C.allTools(cat).map((t) => h('option', { value: t }, 'Tool: ' + t)));
     const nameIn = h('input', { type: 'text', maxLength: 32, placeholder: 'optional', style: 'width:100%' });
     const imgCol = h('div', {}), tagCol = h('div', {}), detCol = h('div', {});
+    const pf = h('div', { class: 'pf' }, filterIn, toolSel);
     const err = h('div', { class: 'error-line' });
     const crumbs = h('span', { class: 'crumbs' });
     const visible = () => cat.filter((c) => C.matches(c, st.filter, st.tool));
@@ -627,7 +628,9 @@
     const draw = () => {
       const vis = visible();
       if (!vis.find((c) => c.name === st.img)) { st.img = vis[0] ? vis[0].name : null; st.tag = vis[0] ? pickDefaultTag(vis[0]) : null; }
-      A.clear(imgCol).append(h('div', { class: 'pf' }, filterIn, toolSel));
+      // Keep the search box in the DOM so it keeps the focus while typing.
+      while (imgCol.lastChild && imgCol.lastChild !== pf) imgCol.removeChild(imgCol.lastChild);
+      if (pf.parentNode !== imgCol) imgCol.prepend(pf);
       const favs = vis.filter((c) => c.favourite), rest = vis.filter((c) => !c.favourite);
       const row = (c) => h('div', { class: 'pi' + (c.name === st.img ? ' active' : ''), on: { click: () => { st.img = c.name; st.tag = pickDefaultTag(c); st.col = 1; draw(); } } },
         h('button', { class: 'star' + (c.favourite ? ' on' : ''), title: c.favourite ? 'Remove from favourites' : 'Add to favourites', on: { click: async (e) => { e.stopPropagation(); try { await A.api(c.favourite ? 'DELETE' : 'PUT', '/favourites/' + encodeURIComponent(c.name)); c.favourite = !c.favourite; cat.sort((a, b) => b.favourite - a.favourite); draw(); A.loadMe(); } catch (er) { err.textContent = A.errText(er); } } } }, '★'),

@@ -384,9 +384,6 @@ func (a *App) AdminSaveImage(ctx context.Context, act *Actor, in AdminImage, cre
 		}
 	}
 	ov := catalogue.BuildOverrides(m, overridden, det)
-	if strings.TrimSpace(catalogue.Effective(det.Metadata, ov).Description) == "" {
-		return nil, errf(http.StatusBadRequest, "description_required", "Description is required (nothing was detected from the labels).")
-	}
 	ovb, _ := json.Marshal(ov)
 	detb, _ := json.Marshal(det)
 	var id int64

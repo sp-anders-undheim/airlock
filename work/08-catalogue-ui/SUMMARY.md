@@ -40,5 +40,12 @@ flowchart LR
 - `make seed-catalogue`, log in as `alice`, avatar › *Image catalogue*.
 - As `admin`: *Admin › Image catalogue* and *Registries*.
 
+## Your feedback, round 1 ✅
+- Ubuntu's 768 tags now live in a scroll box with a search and 10/20/50/100 rows.
+- Changing a rule updates the *Rule result* column instantly — no reload, and the Rules card stays put (that was a real bug, well spotted).
+- Description is optional; *Nothing detected* got shorter; new registries start as *Anonymous*; pinned tags get the lock pill instead of 📌.
+- Searching the catalogue no longer kicks you out of the search box after every letter (the workspace picker had the same habit, also fixed). Hover the tool chips to see them all.
+- Default E2E: 36/36.
+
 ## Things you need to decide / look at
 - Nothing blocking. **Stage C is done.** Have a look, and say if anything in the UI feels off before we move on to the next stage.

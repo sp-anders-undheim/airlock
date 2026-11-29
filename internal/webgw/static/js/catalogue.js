@@ -45,17 +45,28 @@
     return { out, vis };
   }
 
+  // The toolbar is built once; drawBar only updates it, so the search field keeps the focus while typing.
+  const segs = {}, favCb = h('input', { type: 'checkbox' }), countEl = h('span', { class: 'dim', id: 'ccount' });
+  const colsBtn = h('button', { class: 'btn ccols', title: 'Columns (c)', on: { click: (e) => { e.stopPropagation(); toggleCols(); } } });
+  let toolsKey = '';
+  function buildBar() {
+    const seg = (val, label) => (segs[val] = h('button', { class: 'segb', on: { click: () => { view.group_by = val; saveView(); draw(); } } }, label));
+    favCb.addEventListener('change', () => { view.fav_first = favCb.checked; saveView(); draw(); });
+    bar.append(h('label', { class: 'csearch' }, A.icon('search'), searchIn, h('kbd', {}, '/')), toolSel,
+      h('span', { class: 'dim' }, 'Group by'), h('span', { class: 'seg' }, seg('group', 'Group'), seg('registry', 'Registry'), seg('none', 'None')),
+      h('label', { class: 'cfav' }, favCb, ' ★ first'), h('span', { class: 'spacer' }), countEl, colsBtn);
+  }
   function drawBar() {
     const tools = C.allTools(cat);
-    A.clear(toolSel).append(h('option', { value: '' }, 'Tool: any'), tools.map((t) => h('option', { value: t, selected: t === tool }, 'Tool: ' + t)));
-    const seg = (val, label) => h('button', { class: 'segb' + (view.group_by === val ? ' on' : ''), on: { click: () => { view.group_by = val; saveView(); draw(); } } }, label);
+    if (tools.join('\n') !== toolsKey) {
+      toolsKey = tools.join('\n');
+      A.clear(toolSel).append(h('option', { value: '' }, 'Tool: any'), tools.map((t) => h('option', { value: t, selected: t === tool }, 'Tool: ' + t)));
+    }
+    for (const [k, b] of Object.entries(segs)) b.classList.toggle('on', view.group_by === k);
+    favCb.checked = view.fav_first;
     const nh = view.hidden.length;
-    A.clear(bar).append(
-      h('label', { class: 'csearch' }, A.icon('search'), searchIn, h('kbd', {}, '/')), toolSel,
-      h('span', { class: 'dim' }, 'Group by'), h('span', { class: 'seg' }, seg('group', 'Group'), seg('registry', 'Registry'), seg('none', 'None')),
-      h('label', { class: 'cfav' }, h('input', { type: 'checkbox', checked: view.fav_first, on: { change: (e) => { view.fav_first = e.target.checked; saveView(); draw(); } } }), ' ★ first'),
-      h('span', { class: 'spacer' }), h('span', { class: 'dim', id: 'ccount' }),
-      h('button', { class: 'btn ccols' + (nh ? ' on' : ''), title: 'Columns (c)', on: { click: (e) => { e.stopPropagation(); toggleCols(); } } }, A.icon('columns'), ' Columns' + (nh ? ' ' + (5 - nh) + '/5' : '') + ' ▾'));
+    colsBtn.classList.toggle('on', nh > 0);
+    A.clear(colsBtn).append(A.icon('columns'), ' Columns' + (nh ? ' ' + (5 - nh) + '/5' : '') + ' ▾');
   }
 
   function toggleCols() {
@@ -84,7 +95,7 @@
     const hid = hidden();
     const { out, vis } = sections();
     const favN = cat.filter((c) => c.favourite).length;
-    A.$('#ccount').textContent = (vis.length === cat.length ? cat.length + ' image' + (cat.length === 1 ? '' : 's') : vis.length + ' of ' + cat.length + ' images') + (favN ? ' · ' + favN + ' favourite' + (favN === 1 ? '' : 's') : '');
+    countEl.textContent = (vis.length === cat.length ? cat.length + ' image' + (cat.length === 1 ? '' : 's') : vis.length + ' of ' + cat.length + ' images') + (favN ? ' · ' + favN + ' favourite' + (favN === 1 ? '' : 's') : '');
     A.clear(wrap);
     if (!cat.length) { wrap.append(h('div', { class: 'cempty' }, h('b', {}, 'No images are approved for you yet.'), h('p', { class: 'dim' }, 'Ask an Airlock admin to add one.'))); return; }
     if (!vis.length) {
@@ -159,6 +170,7 @@
     booted = true;
     view = Object.assign({}, DEFAULT, me.prefs.catalogue_view || {});
     view.hidden = (view.hidden || []).slice();
+    buildBar();
     root.append(bar, wrap, h('div', { class: 'ckeys' }, h('kbd', {}, '/'), ' search · ', h('kbd', {}, '↑'), h('kbd', {}, '↓'), ' move · ', h('kbd', {}, 'Enter'), ' start… · ', h('kbd', {}, 'f'), ' favourite · ', h('kbd', {}, 'c'), ' columns'));
     load();
   });

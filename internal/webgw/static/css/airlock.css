@@ -483,6 +483,8 @@ table.t.meta { table-layout:fixed; }
 .regcard { max-width:none; font-size:13px; }
 .footbar { position:sticky; bottom:0; display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin-bottom:12px; z-index:5; }
 .footbar .grow { flex:1; color:var(--dim); font-size:13px; }
+.tagscroll { overflow:auto; border:1px solid var(--line); border-radius:6px; }
+.tagscroll table.t th { position:sticky; top:0; background:var(--panel); z-index:1; }
 .rolecb { margin-right:6px; }
 .regform .fgrow { display:grid; grid-template-columns:150px 1fr; gap:12px; align-items:start; padding:6px 0; }
 .regform .fgrow > label { color:var(--dim); padding-top:6px; }

@@ -83,12 +83,29 @@ Human decisions E1–E5: [PLAN.md](PLAN.md) "Decisions (human)". Implementation 
 - `scripts/go.sh fmt ./internal/...` also reformatted a few files from work item 07 (whitespace only: `admin_catalogue.go`, `admin_images.go`, `catalogue.go`, `configapply.go`, `discovery.go`, `reconcile.go`, `catalogue/*.go`, `registry/fake_test.go`, `runtime/kubernetes/kubernetes.go`); committed with the first UI commit.
 - The SSH search E2E opens the picker from *Your sessions* › `i` (catalogue mode) so the session limit can't interfere.
 
+## Feedback round 1 (human, 2026-11-29)
+
+| Feedback | Change |
+|----------|--------|
+| Add image: long tag lists (`library/ubuntu`, 768 tags) | Tags card is a scroll box (sticky header) with a tag search and *Show 10/20/50/100 rows*; the controls are built once (focus kept) |
+| Changing a rule reloaded the tag list and the Rules card showed *Pick a path first.* (bug: every rule change re-ran `/detect`, which set `detecting` and blanked both cards) | Rule results are evaluated in the browser (`classify`, mirrors `catalogue.Evaluate` for a new image: ignore (searched, never tracked) → tracked → release pattern (anchored) → keep newest N / older than X among tags with a push time). Ticks follow the rules unless the admin ticked/unticked a tag by hand (`st.manual`). Only a changed ignore pattern (or a pattern JS can't compile) triggers a quiet `/detect` with the rules in the background (*updating the tag list*), because tags hidden by the old pattern were never listed. The Rules editor is no longer re-inserted on redraws |
+| Description should be optional | Core: the `description_required` check in `AdminSaveImage` is removed; UI: no `*`, no footer warning. Design change: Arch §6.2 v0.12 (the approved mockup's *Description is required* line is superseded) |
+| *Nothing detected* message too long | Now *Nothing detected. image:tag has no labels. Fill in the fields by hand.* |
+| Add registry should default to *Anonymous* | Done |
+| 📌 for config-pinned tags | Lock-icon pill (`.cfg`), tooltip *Pinned in the config file* |
+| User catalogue search lost focus on every key | `drawBar()` re-appended the search box; the toolbar is now built once (`buildBar`) and only updated. The workspace New session modal had the same pattern and is fixed too |
+| `+n` tool chips: show all tools on hover | `title` with the full list on the chips and on `+n` |
+
+E2E after the round: default **36/36** (new check: empty description accepted). LDAP/OIDC were not re-run (no auth-related change; last run 48/48 and 54/54).
+
 ## Known issues / gotchas
 
 - No JS unit tests (no runner, no build step by design). Use `node --check` in a container for syntax and the browser tools for behaviour.
 - The admin image table loads all images and the discovered list on every render (fine at 50; paginate if catalogues reach hundreds).
 - The *Images (n)* count only shows on the Images tab (other tabs don't load the image list).
 - The add-image page shows a detection error briefly while a partial path is typed (debounced 900 ms).
+- Client-side rule evaluation uses JS regexes; Go-only syntax (e.g. inline flags `(?i)`) falls back to a server `/detect` and shows *pattern not valid here*. The server stays the authority on save.
+- Docker Hub: only ≤ 5 tags get a push time at detection, so *keep newest N* marks nothing as *would be deprecated at once* there (same as the Core: unknown push time is never auto-deprecated).
 - `make seed-catalogue` creates role `security` and 48 images; `make unseed-catalogue` removes the images, not the role.
 - The registry modal can't test unsaved changes (saved settings only).
 - From work item 07, still open: tags deleted from the registry stay in the DB; Kubernetes image cleanup (`RemoveImage`) is not implemented.
