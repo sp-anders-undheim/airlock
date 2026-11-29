@@ -92,8 +92,8 @@ func (a *App) loadRegistries(ctx context.Context) error {
 	for _, r := range list {
 		fp := r.fingerprint()
 		if e, ok := old[r.Key]; ok && e.fp == fp && e.err == nil {
-			e.row = r
-			a.regs.byKey[r.Key] = e
+			// Same connection: keep the client (and its token cache), take the fresh row (status etc.).
+			a.regs.byKey[r.Key] = &regEntry{row: r, fp: fp, client: e.client}
 			continue
 		}
 		e := &regEntry{row: r, fp: fp}
@@ -483,6 +483,15 @@ func (a *App) AdminSaveRegistry(ctx context.Context, act *Actor, in RegistryInpu
 			return nil, errManaged
 		}
 		old = r
+	}
+	if old != nil {
+		// Omitted flags keep their stored values on edit.
+		if in.Catalog == nil {
+			in.Catalog = &old.Catalog
+		}
+		if in.AllowCustom == nil {
+			in.AllowCustom = &old.AllowCustom
+		}
 	}
 	cr := config.Registry{Key: in.Key, URL: in.URL, Auth: in.Auth, Username: strings.TrimSpace(in.Username), Catalog: in.Catalog, AllowCustom: in.AllowCustom}
 	if err := config.ValidateRegistry(&cr, false); err != nil {
