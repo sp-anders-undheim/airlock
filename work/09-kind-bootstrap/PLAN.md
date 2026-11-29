@@ -20,12 +20,12 @@ This WSL2 Ubuntu 24.04 host can run the stage E kind dev environment: pinned `ki
 - inotify already `max_user_instances=8192`, `max_user_watches=1048576` at runtime but **not persisted** in any sysctl.d file (set by something else, probably Docker Desktop). `ulimit -n` 1048576.
 
 ## Scope
-- [ ] Install kind and helm (pinned, SHA-256 verified against upstream checksums) into `/usr/local/bin`
-- [ ] Install `lvm2` and `thin-provisioning-tools` via apt
-- [ ] `scripts/dev/host-storage.sh up|down|status` (idempotent): sparse 40 GiB file `/var/lib/airlock-dev/airlock-vg.img`, loop device, PV + VG `airlock-vg`; installs/removes a systemd unit that re-attaches the loop device at boot
-- [ ] `/etc/sysctl.d/99-airlock-kind.conf` with the inotify limits; check cgroup v2 and ulimits
-- [ ] Smoke test: kind cluster (1 control-plane + 1 worker), nodes Ready, test pod, LVM/loop visibility from inside a node with and without a `/dev` extraMount; delete cluster
-- [ ] Work item docs: HANDOVER (versions, URLs, checksums, layout, usage, gotchas, make-target recipe, undo), SUMMARY, STATUS
+- [x] Install kind and helm (pinned, SHA-256 verified against upstream checksums) into `/usr/local/bin`
+- [x] Install `lvm2` and `thin-provisioning-tools` via apt
+- [x] `scripts/dev/host-storage.sh up|down|status` (idempotent): sparse 40 GiB file `/var/lib/airlock-dev/airlock-vg.img`, loop device, PV + VG `airlock-vg`; installs/removes a systemd unit that re-attaches the loop device at boot
+- [x] `/etc/sysctl.d/99-airlock-kind.conf` with the inotify limits; check cgroup v2 and ulimits
+- [x] Smoke test: kind cluster (1 control-plane + 1 worker), nodes Ready, test pod, LVM/loop visibility from inside a node with and without a `/dev` extraMount; delete cluster
+- [x] Work item docs: HANDOVER (versions, URLs, checksums, layout, usage, gotchas, make-target recipe, undo), SUMMARY, STATUS
 
 ## Out of scope
 - Any Airlock product code, Helm chart, `deploy/dev`, Makefile changes (work item 10).
