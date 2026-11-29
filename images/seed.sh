@@ -2,10 +2,12 @@
 # Seeding helper: builds the sample images inside the DinD daemon and pushes them to registry:5000.
 # It stands in for the external image pipeline (G9, C7); Airlock itself never builds images.
 #
-#   seed                     first run: base 1.0 + 1.1 (latest=1.1), net-tools 1.0, ansible 1.0 (skips if present)
+#   seed                     first run: base 1.0 + 1.1 (latest=1.1), net-tools 1.0, ansible 1.0, and base 1.1 in the
+#                            second feed registry:5000/dev (registry key local-dev) (skips if present)
 #   publish IMAGE VERSION    build images/IMAGE with VERSION, push it as VERSION and move latest to it
 set -eu
 REG=registry:5000/airlock
+DEV=registry:5000/dev
 
 build_push() { # image version [also-latest]
   img=$1; ver=$2
@@ -23,6 +25,13 @@ build_push() { # image version [also-latest]
 
 present() { docker pull -q "$REG/$1" >/dev/null 2>&1; }
 
+# The second feed on the same host (registry key local-dev, its own login in the Core's config).
+dev_copy() {
+  docker tag "$REG/base:1.1" "$DEV/base:1.1"
+  docker push -q "$DEV/base:1.1" >/dev/null
+  echo "seed: pushed $DEV/base:1.1"
+}
+
 login() {
   for i in 1 2 3 4 5 6 7 8 9 10; do docker info >/dev/null 2>&1 && break; sleep 2; done
   docker login -u airlock --password-stdin registry:5000 < /secrets/registry_password >/dev/null
@@ -31,7 +40,7 @@ login() {
 case "${1:-seed}" in
   seed)
     login
-    if present base:1.1 && present net-tools:1.0 && present ansible:1.0; then
+    if present base:1.1 && present net-tools:1.0 && present ansible:1.0 && docker pull -q "$DEV/base:1.1" >/dev/null 2>&1; then
       echo "seed: sample images already in the registry, nothing to do"
       exit 0
     fi
@@ -39,6 +48,7 @@ case "${1:-seed}" in
     present base:1.1 || build_push base 1.1 latest
     present net-tools:1.0 || build_push net-tools 1.0 latest
     present ansible:1.0 || build_push ansible 1.0 latest
+    docker pull -q "$DEV/base:1.1" >/dev/null 2>&1 || dev_copy
     echo "seed: done"
     ;;
   publish)

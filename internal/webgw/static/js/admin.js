@@ -465,9 +465,9 @@
 
   // ---------------------------------------------------------------- image catalogue
   async function images() {
-    const list = await A.api('GET', '/admin/images');
-    const roles = await A.api('GET', '/admin/roles');
-    body.append(h('h2', {}, 'Image catalogue'), h('p', { class: 'lead' }, 'Airlock never builds images; it pulls approved images from approved registries (' + ((info.registry_allow || []).join(', ') || 'any') + '). Deprecate a tag with an end-of-life date: it is flagged for users and blocked for new sessions after that date.'),
+    const [list, roles, regs] = await Promise.all([A.api('GET', '/admin/images'), A.api('GET', '/admin/roles'), A.api('GET', '/admin/registries')]);
+    const regList = regs.registries.map((r) => r.key + ' (' + r.ref_prefix + (r.status && r.status !== 'ok' ? ', ' + r.status : '') + ')').join(', ');
+    body.append(h('h2', {}, 'Image catalogue'), h('p', { class: 'lead' }, 'Airlock never builds images; it pulls approved images from the named registries (' + (regList || 'none configured') + '). An image is a registry plus a path. Deprecate a tag with an end-of-life date: it is flagged for users and blocked for new sessions after that date.'),
       h('div', { style: 'margin-bottom:12px' }, h('button', { class: 'btn', on: { click: () => A.api('POST', '/admin/images/check').then(() => A.toast('chk', { kind: 'info', title: 'Checking the registry', text: 'Tag digests refresh in the background (about a minute).' })) } }, A.icon('restart'), ' Check registry now')));
     for (const im of list) {
       const ro = im.managed_by === 'config';
@@ -485,29 +485,33 @@
       }
       const newTag = h('input', { type: 'text', placeholder: 'tag, e.g. 1.2', disabled: ro, style: 'width:120px' });
       body.append(h('div', { class: 'panel' },
-        h('div', { style: 'display:flex;align-items:center;gap:10px;flex-wrap:wrap' }, h('b', { class: 'mono', style: 'font-size:16px' }, im.name), h('span', { class: 'dim mono' }, im.repository),
+        h('div', { style: 'display:flex;align-items:center;gap:10px;flex-wrap:wrap' }, h('b', { class: 'mono', style: 'font-size:16px' }, im.name), h('span', { class: 'badge', title: 'Registry' }, im.registry), h('span', { class: 'dim mono' }, im.repository || im.path),
           im.approved ? null : h('span', { class: 'badge err' }, 'not approved'), im.roles.length ? h('span', { class: 'badge' }, 'only for: ' + im.roles.join(', ')) : null, managed(im.managed_by),
-          h('span', { style: 'flex:1' }), h('button', { class: 'btn sm', disabled: ro, on: { click: () => editImage(im, roles, false) } }, 'Edit'),
+          h('span', { style: 'flex:1' }), h('button', { class: 'btn sm', disabled: ro, on: { click: () => editImage(im, roles, regs.registries, false) } }, 'Edit'),
           h('button', { class: 'btn sm', disabled: ro, on: { click: async () => { if (await A.confirm('Remove ' + im.name + ' from the catalogue?', ['Running sessions are not affected.'], 'Remove', { danger: true })) A.api('DELETE', '/admin/images/' + im.name).then(render, fail); } } }, A.icon('trash'))),
         h('p', { style: 'margin:6px 0' }, im.description), im.tools.length ? h('div', { class: 'chips' }, im.tools.map((x) => h('span', {}, x))) : null, tt,
         ro ? null : h('div', { class: 'formrow', style: 'margin-top:8px' }, newTag, h('button', { class: 'btn sm', on: { click: () => saveTag(im.name, { tag: newTag.value.trim(), approved: true, deprecated: false, eol: '' }) } }, A.icon('plus'), ' Add tag'))));
     }
-    body.append(h('button', { class: 'btn primary', on: { click: () => editImage({ name: '', repository: (info.registry_allow || [''])[0] + 'airlock/', description: '', tools: [], roles: [], approved: true }, roles, true) } }, A.icon('plus'), ' Add image'));
+    body.append(h('button', { class: 'btn primary', disabled: !regs.registries.length, on: { click: () => editImage({ name: '', registry: (regs.registries[0] || {}).key, path: '', description: '', tools: [], roles: [], approved: true }, roles, regs.registries, true) } }, A.icon('plus'), ' Add image'));
   }
   const saveTag = (img, t) => A.api('PUT', '/admin/images/' + img + '/tags/' + encodeURIComponent(t.tag), t).then(render, fail);
-  function editImage(im, roles, create) {
+  function editImage(im, roles, registries, create) {
     const name = h('input', { type: 'text', value: im.name, disabled: !create, style: 'width:100%' });
-    const repo = h('input', { type: 'text', value: im.repository, style: 'width:100%' });
+    const reg = h('select', { style: 'width:100%' }, registries.map((r) => h('option', { value: r.key, selected: r.key === im.registry }, r.key + ' — ' + r.ref_prefix)));
+    const path = h('input', { type: 'text', value: im.path, placeholder: 'e.g. airlock/ansible', style: 'width:100%' });
+    const ref = h('div', { class: 'dim mono', style: 'font-size:12px;margin-top:4px' });
+    const showRef = () => { const r = registries.find((x) => x.key === reg.value); ref.textContent = r ? r.ref_prefix + (path.value.trim() || '<path>') : ''; };
+    reg.addEventListener('change', showRef); path.addEventListener('input', showRef); showRef();
     const desc = h('input', { type: 'text', value: im.description, style: 'width:100%' });
     const tools = h('input', { type: 'text', value: im.tools.join(', '), style: 'width:100%' });
     const appr = h('input', { type: 'checkbox', checked: im.approved });
     const rboxes = roles.map((r) => h('label', { style: 'margin-right:10px' }, h('input', { type: 'checkbox', value: r.name, checked: im.roles.includes(r.name) }), ' ' + r.name));
-    A.modal({ title: create ? 'Add image' : 'Edit ' + im.name, body: h('div', {}, h('label', { class: 'field' }, 'Name (as users see it)'), name, h('label', { class: 'field' }, 'Repository (without tag)'), repo,
+    A.modal({ title: create ? 'Add image' : 'Edit ' + im.name, body: h('div', {}, h('label', { class: 'field' }, 'Name (as users see it)'), name, h('label', { class: 'field' }, 'Registry'), reg, h('label', { class: 'field' }, 'Path in the registry (without tag)'), path, ref,
       h('label', { class: 'field' }, 'Description'), desc, h('label', { class: 'field' }, 'Tools (comma separated)'), tools,
       h('label', { class: 'field' }, 'Restrict to roles (none = everyone)'), h('div', {}, rboxes), h('label', { class: 'field' }, 'Approval'), h('label', {}, appr, ' approved'),
       create ? h('p', { class: 'dim', style: 'font-size:12px' }, 'The tag latest is added automatically; add more tags afterwards.') : null),
     buttons: [{ label: 'Cancel', link: true }, { label: 'Save', primary: true, onClick: async (close) => {
-      const body2 = { name: name.value.trim(), repository: repo.value.trim(), description: desc.value, tools: tools.value.split(',').map((x) => x.trim()).filter(Boolean),
+      const body2 = { name: name.value.trim(), registry: reg.value, path: path.value.trim(), description: desc.value, tools: tools.value.split(',').map((x) => x.trim()).filter(Boolean),
         roles: rboxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value), approved: appr.checked };
       try { await A.api(create ? 'POST' : 'PUT', create ? '/admin/images' : '/admin/images/' + im.name, body2); close(); render(); } catch (e) { fail(e); }
       return true;

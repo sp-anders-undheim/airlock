@@ -97,6 +97,15 @@
       ]
     },
     {
+      // The same base image from the second feed on registry:5000 (key local-dev, its own login).
+      "name": "base-dev",
+      "registry": "local-dev",
+      "path": "base",
+      "description": "The base toolbox from the dev feed: same registry host, different login.",
+      "tools": ["bash", "openssh-client", "git", "curl", "vim", "ping"],
+      "tags": [{ "tag": "1.1" }]
+    },
+    {
       "name": "ansible",
       "registry": "local",
       "path": "ansible",
