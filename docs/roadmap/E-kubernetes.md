@@ -1,6 +1,8 @@
 # Stage E — Kubernetes runtime and storage drivers
 
-> Status: **Draft v0.4** · Stage status: **in-progress** (branch `stage-e`) · Version: **v4** · Index: [README.md](README.md)
+> Status: **Draft v0.5** · Stage status: **in-progress** (on `main`; `stage-e` merged) · Version: **v4** · Index: [README.md](README.md)
+>
+> v0.5 (2026-11-30, decision by the human): `stage-e` was **merged into `main` early**, after work item 10, with `make test`, the default (36/36), LDAP (49/49) and OIDC (55/55) E2E suites green on kind. Acceptance criteria not yet verified at merge time (moved to work item 11, now on `main`): *Pull failed* in E2E, hard quota and online PVC growth through Airlock, two workers + cordoned node, two SSH gateway replicas, a server-side "restricted" check of session pods.
 >
 > v0.4 (2026-11-29, work item 10 as built): TopoLVM spike passed (reference backend confirmed, §E4); sample images are built on the host and pushed with `crane` instead of an in-cluster seeding Job (human decision H1, §E1); the Core reads JSON kubeconfigs only (H2, §E2); dev secrets are generated on the host and the chart only takes `existingSecret` (H3, §E7); the `runtime.Driver` reshape is recorded in §E3; make targets settled (§E1).
 >
@@ -32,8 +34,8 @@ Replace the Docker runtime with a `kubernetes` runtime driver and a `kubernetes`
 ## E0. Branch and removal plan (Q49)
 
 - Tag `dind-edition` marks the last commit with the DinD stack (annotated tag on `main`).
-- All stage E work happens on the branch **`stage-e`** (exception to AGENTS.md §5, recorded there). `main` stays on DinD until the merge. Avoid unrelated work on `main` meanwhile; if it happens, merge `main` into `stage-e`.
-- Merge `stage-e` → `main` when: `make test` passes and the full E2E suite (default, LDAP, OIDC checks) passes on kind.
+- All stage E work happened on the branch **`stage-e`** until the merge on 2026-11-30 (v0.5); since then it continues on `main` (AGENTS.md §5).
+- Merge `stage-e` → `main` when: `make test` passes and the full E2E suite (default, LDAP, OIDC checks) passes on kind. **Done 2026-11-30** (v0.5): merged after work item 10 at the human's request; the remaining acceptance criteria below are completed on `main` by work item 11.
 - Removed on the branch: `compose.yaml`, the `dind`/`seed-images`/`init-bin`/`secrets-init` Compose services, `internal/core/runtime/docker`, `storage.DockerVolumes`, the `runtime.docker` config section, DinD-specific README/Makefile content. Docker modes (Q19) are dropped.
 - The DinD-only soft-quota path stays in the Core **only if** the storage fallback (§E4) needs it; otherwise it is removed too.
 
@@ -212,7 +214,7 @@ One chart, `deploy/helm/airlock`, versioned with the release; `helm template` fo
 | Q56 | Per-gateway secrets, one-time SSH password login tickets, SSH key logins trusted to the hardened SSH gateway |
 | Q11 | Backups required before production (own stage) |
 
-## Acceptance criteria (merge `stage-e` → `main`)
+## Acceptance criteria (stage done; originally the `stage-e` → `main` merge gate, see v0.5)
 
 - On kind: create, attach (SSH and web), detach, takeover, restart with "keep current", stop, recreate and remove work as on DinD; LDAP and OIDC flows work with Samba AD and Keycloak running in kind; pull errors show the *Pull failed* step.
 - Home quota enforced by TopoLVM (or the documented fallback); growing a quota expands the PVC online.

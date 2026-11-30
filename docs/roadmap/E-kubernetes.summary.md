@@ -1,11 +1,11 @@
 # Stage E — Kubernetes (the short version)
 
-> Status: **Draft v0.4** · Human edition · **In progress** on branch `stage-e` · v4 · Full version: [E-kubernetes.md](E-kubernetes.md)
+> Status: **Draft v0.5** · Human edition · **In progress** on `main` (`stage-e` merged) · v4 · Full version: [E-kubernetes.md](E-kubernetes.md)
 
 ## The big moves
 - ⚠️ **DinD is gone.** Compose, DinD and the Docker drivers are deleted on `stage-e`. The last DinD state lives on as the tag **`dind-edition`**.
 - ⚠️ **Everything dev runs on kind**, including Samba AD, Keycloak and the registry. Those dev tools are **never** in the released Helm chart.
-- `stage-e` merges to `main` only when the E2E suite is green on kind.
+- ⚠️ **`stage-e` is merged into `main`** (2026-11-30, your call), with all three E2E suites green on kind. Still unverified, so work item 11 does it on `main`: *Pull failed*, quota + online growth, cordoned node, two SSH replicas, the "restricted" check.
 - **Only kind is claimed as tested** until a real k3s/RKE2 cluster has been validated.
 
 ## Storage: the plot twist

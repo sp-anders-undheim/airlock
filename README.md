@@ -4,7 +4,7 @@ A container-based replacement for our shared Linux jump hosts. Users connect ove
 
 This repository contains **Airlock as a local proof of concept on Kubernetes**: development and CI run on **kind** (Kubernetes in Docker), with TopoLVM for home volumes and a Helm chart for Airlock itself.
 
-> **Stage E (branch `stage-e`):** DinD and Docker Compose were replaced by Kubernetes on kind (work item 10). The last DinD state is the git tag `dind-edition`. See [docs/roadmap/E-kubernetes.md](docs/roadmap/E-kubernetes.md).
+> **Stage E (merged into `main`, stabilising in work item 11):** DinD and Docker Compose were replaced by Kubernetes on kind (work item 10). The last DinD state is the git tag `dind-edition`. See [docs/roadmap/E-kubernetes.md](docs/roadmap/E-kubernetes.md).
 
 - [Run it](#run-it) · [Demo credentials](#demo-credentials) · [LDAP mode](#ldap-mode-active-directory) · [OIDC mode](#oidc-mode-keycloak) · [Manual test checklist](#manual-test-checklist) · [Configuration](#configuration-hot-reload) · [Logs and audit](#logs-and-audit-events) · [Troubleshooting](#troubleshooting) · [Known limitations](#known-limitations-and-what-was-left-out)
 

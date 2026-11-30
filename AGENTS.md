@@ -56,7 +56,7 @@ If you change a full doc, update its `.summary.md` in the same commit.
 ## 5. Git
 
 - Commit directly to `main`. Make small, logical commits with a descriptive message prefixed with the work item, e.g. `[03-ssh-gateway] add session takeover`.
-- **Exception: stage branches.** A stage that replaces a large part of the system is built on its own branch, and the roadmap says so. **Currently: stage E is built on `stage-e`** (DinD → kind). While a stage branch is open, commit that stage's work items to the branch, not to `main`; merge to `main` only when the stage's merge criteria pass (stage E: `make test` and the full E2E suite on kind). The tag `dind-edition` marks the last DinD state of `main`.
+- **Exception: stage branches.** A stage that replaces a large part of the system is built on its own branch, and the roadmap says so. While a stage branch is open, commit that stage's work items to the branch, not to `main`; merge to `main` only when the stage's merge criteria pass. **Currently no stage branch is open:** `stage-e` (DinD → kind) was merged into `main` on 2026-11-30 at the human's request, before all of stage E's acceptance criteria were verified (see `docs/roadmap/E-kubernetes.md`); the rest of stage E is done on `main`. The tag `dind-edition` marks the last DinD state of `main`.
 - Check the branch before committing (`git branch --show-current`).
 - Include the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 - Never commit secrets, real credentials or large binaries. Test logs belong in `work/*/test-logs/` (git-ignored).
